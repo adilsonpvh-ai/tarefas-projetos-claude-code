@@ -4,9 +4,9 @@ Fonte: código do MCP e skill na versão 2.2.0. Este doc é normativo: mudar uma
 
 ## Fila
 
-1. Próxima tarefa = card "A fazer" do projeto cujas dependências estão todas "Concluída" ou "Arquivada" (`queue.js`).
+1. Próxima tarefa = primeiro o card "Em andamento" do projeto (interrompido ou PARCIAL), que é retomado; sem ele, o card "A fazer" cujas dependências estão todas "Concluída" ou "Arquivada" (`queue.js`).
 2. Dependências são os `TAR-N` da linha "Depende de" no corpo do card; o card não depende de si mesmo.
-3. Ordem: nome do card em ordem natural pt-BR (`DB2` antes de `DB10`); empate, menor número de TAR.
+3. Ordem (vale para "Em andamento" e para "A fazer"): nome do card em ordem natural pt-BR (`DB2` antes de `DB10`); empate, menor número de TAR.
 4. Projeto é identificado por nome (parte do nome, sem acento e sem diferenciar maiúsculas) ou pelo ID; nome que combina com mais de um projeto é recusado.
 
 ## Cards
@@ -22,7 +22,7 @@ Fonte: código do MCP e skill na versão 2.2.0. Este doc é normativo: mudar uma
 
 11. Começar a executar um card "A fazer" o põe em "Em andamento", sem perguntar.
 12. Commits citam o card: `TAR-N descrição` ao começar e `fecha TAR-N` ao terminar; `conferir_tarefa` lê isso.
-13. Ao terminar, a conferência e o fechamento acontecem na mesma resposta. Concluída só com evidência de todos os critérios; na dúvida, PARCIAL.
+13. Ao terminar, a conferência e o fechamento acontecem na mesma resposta. Concluída só com evidência de todos os critérios; na dúvida, PARCIAL. PARCIAL exige ao menos um critério atendido (nenhum atendido é NAO_CONCLUIDA); número de critério inexistente é recusado antes de gravar.
 14. Card "Concluída" ou "Arquivada" não é alterado sem pedido explícito do usuário.
 
 ## Permissões

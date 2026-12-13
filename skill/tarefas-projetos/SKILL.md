@@ -23,9 +23,16 @@ Status automático, sem perguntar ao usuário: card "A fazer" vira "Em andamento
 
 1. `proxima_tarefa(projeto)`: ela já marca a tarefa como "Em andamento". Use `iniciar: false` só se o usuário pedir apenas para ver a fila. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
    Card pedido pelo número ("faça o TAR-N"): `ler_tarefa(tar, iniciar: true)`, que faz o mesmo.
+   Se vier `retomada: true`, o card já estava "Em andamento" (interrompido ou PARCIAL): avise o usuário, rode `conferir_tarefa` para ver o que já foi feito e execute só o que falta.
 2. Mostre ao usuário TAR-N, nome e dependências em duas linhas e siga direto para a execução.
 3. Execute o prompt do card exatamente como está (ele já traz escopo, parada, critérios e validação). Se o usuário tiver a skill `etapa-com-revisao-codex`, siga-a para executar.
 4. Ao terminar, faça a seção 3 (conferir e fechar) na mesma resposta, sem esperar pedido: todos os critérios com evidência e testes passando → `CONCLUIDA`; qualquer pendência → `PARCIAL`.
+5. Ao encerrar um card e indicar o seguinte da fila (`proxima_tarefa` com `iniciar: false`), termine sempre com esta mensagem, no mesmo formato e antes de iniciar qualquer coisa:
+   `Pela fila, o próximo é o TAR-N (<código da etapa>, <nome>). A IA recomendada é <IA recomendada do card>, então troque com /model <alias> antes de começar.`
+   Exemplo: `Pela fila, o próximo é o TAR-238 (E15, portão de entrega local). A IA recomendada é Sonnet 5.5 · High, então troque com /model sonnet antes de começar.`
+   - `<alias>`: `haiku`, `sonnet` ou `opus`, conforme o modelo da IA recomendada do card.
+   - Não inicie o próximo card nem o marque "Em andamento": espere o usuário trocar o modelo e pedir.
+   - Fila vazia (`proxima: null`): não use esta mensagem; mostre as bloqueadas, como no passo 1.
 
 ## 2. Criar tarefa
 
@@ -130,7 +137,7 @@ Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendên
 3. Com commits: verifique cada critério no código ou rodando o comando de validação do card. Critério visual só conta com a tela vista (seção 4).
 4. Mostre a tabela `Critério | Atende? | Evidência` e chame `fechar_tarefa` em seguida, sem pedir confirmação:
    - todos com evidência → `CONCLUIDA`;
-   - parte → `PARCIAL`, com `criterios_atendidos` e `o_que_falta`;
+   - parte → `PARCIAL`, com `criterios_atendidos` (obrigatório, ao menos um) e `o_que_falta`;
    - nada → `NAO_CONCLUIDA`, com `o_que_falta`.
    Na dúvida, PARCIAL.
 5. Se ficou PARCIAL e o que falta é claro, ofereça criar o card complementar (seção 2) só com o que falta.

@@ -13,14 +13,106 @@ test('parseDeps e parseTar', () => {
 test('pickNext respeita dependências e a ordem do nome', () => {
   const tasks = [
     { numero: 214, tar: 'TAR-214', nome: '37 · TB1', status: 'Concluída' },
-    { numero: 215, tar: 'TAR-215', nome: '38 · DB1', status: 'Em andamento' },
     { numero: 216, tar: 'TAR-216', nome: '39 · DB2', status: 'A fazer' },
     { numero: 218, tar: 'TAR-218', nome: '41 · RC1', status: 'A fazer' },
+    { numero: 219, tar: 'TAR-219', nome: '42 · RC2', status: 'A fazer' },
   ];
-  const deps = { 216: [214, 215], 218: [] };
+  const deps = { 216: [214, 219], 218: [] };
   const r = pickNext(tasks, (t) => deps[t.numero] || []);
   assert.equal(r.next.tar, 'TAR-218');
-  assert.deepEqual(r.blocked, [{ tar: 'TAR-216', nome: '39 · DB2', espera: ['TAR-215'] }]);
+  assert.equal(r.retomada, false);
+  assert.deepEqual(r.blocked, [{ tar: 'TAR-216', nome: '39 · DB2', espera: ['TAR-219'] }]);
+});
+
+test('pickNext retoma card "Em andamento" antes de abrir um novo', () => {
+  const tasks = [
+    { numero: 1, tar: 'TAR-1', nome: '01 · A', status: 'A fazer' },
+    { numero: 3, tar: 'TAR-3', nome: '03 · C', status: 'Em andamento' },
+    { numero: 2, tar: 'TAR-2', nome: '02 · B', status: 'Em andamento' },
+  ];
+  const r = pickNext(tasks, () => []);
+  assert.equal(r.next.tar, 'TAR-2');
+  assert.equal(r.retomada, true);
+  const livre = pickNext(tasks.filter((t) => t.status === 'A fazer'), () => []);
+  assert.equal(livre.next.tar, 'TAR-1');
+  assert.equal(livre.retomada, false);
+});
+
+// Resposta falsa do Notion; retry-after 0 para o teste não esperar.
+const resp = (status, json = {}) => ({ ok: status < 400, status, headers: new Headers({ 'retry-after': '0' }), text: async () => JSON.stringify(json) });
+
+test('call repete 429 em qualquer método e 5xx só em leitura', async () => {
+  process.env.NOTION_TOKEN = 'x';
+  process.env.NOTION_TASKS_DB = 'db1';
+  let n = 0;
+  notion.setFetch(async () => (++n === 1 ? resp(429, { message: 'lento' }) : resp(200, { id: 'pg1' })));
+  assert.equal((await notion.getPage('pg1')).id, 'pg1');
+  assert.equal(n, 2, '429 repetido');
+
+  n = 0;
+  notion.setFetch(async () => (++n < 3 ? resp(503) : resp(200, { id: 'pg1' })));
+  assert.equal((await notion.getPage('pg1')).id, 'pg1');
+  assert.equal(n, 3, 'GET com 503 repetido');
+
+  n = 0;
+  notion.setFetch(async () => { n++; return resp(503, { message: 'fora' }); });
+  await assert.rejects(notion.getPage('pg1'), /Notion 503/);
+  assert.equal(n, 3, 'desiste após 3 tentativas');
+
+  n = 0;
+  notion.setFetch(async (url) => { n++; return url.endsWith('/databases/db1') ? resp(200, { properties: { Status: { type: 'select' } } }) : resp(502, { message: 'gw' }); });
+  await assert.rejects(notion.setStatus('pg1', 'A fazer'), /Notion 502/);
+  assert.equal(n, 2, 'escrita com 5xx não é repetida (pode ter sido gravada)');
+
+  n = 0;
+  notion.setFetch(async () => { n++; throw new DOMException('timeout', 'TimeoutError'); });
+  await assert.rejects(notion.getPage('pg1'), /não respondeu/);
+  assert.equal(n, 3, 'timeout em leitura é repetido');
+});
+
+test('createTask manda para a lixeira o card cujo corpo não foi gravado', async () => {
+  process.env.NOTION_TOKEN = 'x';
+  process.env.NOTION_TASKS_DB = 'db1';
+  const base = { projectId: 'p', nome: 'X · y', onde: 'a.js', corpo: { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v' } };
+  for (const caso of ['corpo falha', 'sem ID']) {
+    const calls = [];
+    notion.setFetch(async (url, opt) => {
+      const body = opt.body && JSON.parse(opt.body);
+      calls.push({ url, method: opt.method, body });
+      if (url.endsWith('/databases/db1')) return resp(200, { properties: { Status: { type: 'select' } } });
+      if (url.endsWith('/pages') && opt.method === 'POST') return resp(200, { id: 'pg1', url: 'u1' });
+      if (url.endsWith('/pages/pg1') && opt.method === 'GET') return resp(200, { id: 'pg1', url: 'u1', properties: caso === 'sem ID' ? {} : { ID: { type: 'unique_id', unique_id: { number: 9 } } } });
+      if (url.endsWith('/blocks/pg1/children')) return resp(400, { message: 'corpo inválido' });
+      return resp(200, {});
+    });
+    await assert.rejects(notion.createTask(base), /lixeira/, caso);
+    const arquivo = calls.find((c) => c.url.endsWith('/pages/pg1') && c.method === 'PATCH');
+    assert.deepEqual(arquivo?.body, { archived: true }, caso);
+  }
+});
+
+test('closeTask valida antes de gravar e grava a nota por último', async () => {
+  process.env.NOTION_TOKEN = 'x';
+  process.env.NOTION_TASKS_DB = 'db1';
+  const calls = [];
+  notion.setFetch(async (url, opt) => {
+    calls.push({ url, method: opt.method, body: opt.body && JSON.parse(opt.body) });
+    return resp(200, url.endsWith('/databases/db1') ? { properties: { Status: { type: 'status' } } } : {});
+  });
+  const crit = [{ id: 'c1', feito: true }, { id: 'c2', feito: false }, { id: 'c3', feito: false }];
+  await assert.rejects(notion.closeTask('pg1', crit, { veredito: 'PARCIAL', oQueFalta: 'x' }), /criterios_atendidos/);
+  await assert.rejects(notion.closeTask('pg1', crit, { veredito: 'PARCIAL', atendidos: [2, 7], oQueFalta: 'x' }), /Critério 7 não existe/);
+  await assert.rejects(notion.closeTask('pg1', crit, { veredito: 'NAO_CONCLUIDA' }), /o_que_falta/);
+  assert.equal(calls.length, 0, 'nada gravado quando a entrada é inválida');
+
+  assert.equal(await notion.closeTask('pg1', crit, { veredito: 'PARCIAL', atendidos: [1, 2], oQueFalta: 'falta c3' }), 'Em andamento');
+  const writes = calls.filter((c) => c.method === 'PATCH');
+  assert.deepEqual(writes.map((c) => c.url.split('/v1')[1]), ['/blocks/c2', '/pages/pg1', '/blocks/pg1/children']);
+  assert.deepEqual(writes[1].body, { properties: { Status: { status: { name: 'Em andamento' } } } });
+
+  calls.length = 0;
+  assert.equal(await notion.closeTask('pg1', crit, { veredito: 'CONCLUIDA' }), 'Concluída');
+  assert.deepEqual(calls.filter((c) => c.method === 'PATCH').map((c) => c.url.split('/v1')[1]), ['/blocks/c2', '/blocks/c3', '/pages/pg1']);
 });
 
 test('tasksDb exige NOTION_TASKS_DB (sem ID fixo de workspace)', () => {

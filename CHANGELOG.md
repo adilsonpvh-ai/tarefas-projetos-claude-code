@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0 · 2026-12-12
+- `proxima_tarefa` retoma primeiro um card "Em andamento" (interrompido ou PARCIAL), com `retomada: true`; antes ele saía da fila e nunca voltava.
+- Chamadas ao Notion com tempo limite de 30 s e até 3 tentativas: 429 em qualquer chamada; 5xx e falha de rede só em leitura, para não duplicar gravação.
+- `criar_tarefa`: se a gravação do corpo falhar, o card incompleto vai para a lixeira do Notion em vez de ficar vazio na fila. Base sem a propriedade `ID` agora dá erro em vez de gravar "TAR-null".
+- `fechar_tarefa` valida tudo antes de gravar: PARCIAL exige `criterios_atendidos` e recusa número de critério inexistente. Grava critérios e status antes da nota "O que falta", para repetir a chamada não duplicar a nota.
+
 ## 2.2.0 · 2026-12-12
 - `proxima_tarefa` já marca a tarefa como "Em andamento" (`iniciar: false` só para ver a fila); `ler_tarefa` ganhou `iniciar`.
 - A skill confere e fecha o card ao terminar, sem pedir confirmação.

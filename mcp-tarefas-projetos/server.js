@@ -9,7 +9,7 @@ import * as notion from './notion.js';
 import { pickNext } from './queue.js';
 
 const run = promisify(execFile);
-const server = new McpServer({ name: 'tarefas-projetos', version: '2.2.0' });
+const server = new McpServer({ name: 'tarefas-projetos', version: '2.3.0' });
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${err.message}` }] });
@@ -35,7 +35,7 @@ tool('listar_tarefas', 'Lista os cards de um projeto, com TAR-N, status e depend
   return { projeto: p.nome, revisao_codex: codexReviewOn(), total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) };
 });
 
-tool('proxima_tarefa', 'Devolve a próxima tarefa liberada de um projeto: status "A fazer" e todas as dependências "Concluída" ou "Arquivada". Traz o prompt completo do card e já o marca "Em andamento" (iniciar: false só para espiar a fila).', {
+tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto. Primeiro retoma um card "Em andamento" (interrompido ou PARCIAL, com retomada: true); senão, o primeiro "A fazer" com todas as dependências "Concluída" ou "Arquivada", já marcado "Em andamento" (iniciar: false só para espiar a fila). Traz o prompt completo do card.', {
   projeto: z.string().describe('Nome (ou parte do nome) do projeto'),
   iniciar: z.boolean().optional().describe('Padrão true: marca a tarefa devolvida como "Em andamento". false só quando o usuário quer apenas ver, sem executar.'),
 }, async ({ projeto, iniciar = true }) => {
@@ -43,14 +43,15 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa liberada de um projeto: status
   const tasks = await notion.tasksOfProject(p.id);
   const todo = tasks.filter((t) => t.status === 'A fazer');
   const bodies = new Map();
-  for (const t of todo) bodies.set(t.numero, await notion.readBody(t.page_id));
+  for (const t of tasks.filter((x) => x.status === 'A fazer' || x.status === 'Em andamento')) bodies.set(t.numero, await notion.readBody(t.page_id));
   const depsOf = (t) => notion.parseDeps(bodies.get(t.numero).texto).filter((n) => n !== t.numero);
-  const { next, blocked } = pickNext(tasks, depsOf);
+  const { next, retomada, blocked } = pickNext(tasks, depsOf);
   if (!next) return { projeto: p.nome, proxima: null, motivo: todo.length ? 'Todas as tarefas "A fazer" esperam dependências.' : 'Nenhuma tarefa "A fazer".', bloqueadas: blocked };
   const body = bodies.get(next.numero);
   if (iniciar) next.status = await startIfTodo(next);
-  return { projeto: p.nome, proxima: { ...next, depende_de: depsOf(next).map((n) => `TAR-${n}`), prompt: body.prompt, criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
-    como_seguir: 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.' };
+  return { projeto: p.nome, retomada, proxima: { ...next, depende_de: depsOf(next).map((n) => `TAR-${n}`), prompt: body.prompt, criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
+    como_seguir: (retomada ? 'Card já estava "Em andamento" (interrompido ou PARCIAL): rode conferir_tarefa para ver o que já foi feito e continue só o que falta. ' : '')
+      + 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.' };
 });
 
 tool('ler_tarefa', 'Lê um card pelo TAR-N: propriedades, prompt completo e critérios de aceite. Com iniciar: true (para executar o card), um card "A fazer" vira "Em andamento".', {
@@ -144,15 +145,7 @@ tool('fechar_tarefa', 'Registra o veredito da conferência no card. CONCLUIDA: m
   const t = notion.shapeTask(page);
   if (t.status === 'Arquivada') throw new Error(`${t.tar} está Arquivada; não altero.`);
   const body = await notion.readBody(page.id);
-  if (veredito !== 'CONCLUIDA' && !o_que_falta) throw new Error('Informe o_que_falta.');
-  const done = veredito === 'CONCLUIDA' ? body.criterios.map((_, i) => i + 1) : criterios_atendidos;
-  for (const [i, c] of body.criterios.entries()) {
-    const want = done.includes(i + 1);
-    if (c.feito !== want && (want || veredito !== 'CONCLUIDA')) await notion.checkTodo(c.id, want);
-  }
-  const status = { CONCLUIDA: 'Concluída', PARCIAL: 'Em andamento', NAO_CONCLUIDA: 'A fazer' }[veredito];
-  if (o_que_falta) await notion.appendNote(page.id, `O que falta (${new Date().toISOString().slice(0, 10)})`, o_que_falta);
-  await notion.setStatus(page.id, status);
+  const status = await notion.closeTask(page.id, body.criterios, { veredito, atendidos: criterios_atendidos, oQueFalta: o_que_falta });
   return `${t.tar} → ${status}`;
 });
 
