@@ -1,0 +1,255 @@
+// Acesso ao Notion pela API REST (sem biblioteca). Precisa de NOTION_TOKEN.
+// Bases: "Tarefas de projetos" e "Projetos analisados" da página "Prompt para projetos".
+
+const API = 'https://api.notion.com/v1';
+const VERSION = '2022-06-28';
+
+export const TASKS_DB = process.env.NOTION_TASKS_DB || '42cc80e413108174862ae38dde5ecb93';
+export const PROJECTS_DB = process.env.NOTION_PROJECTS_DB || '';
+
+export const STATUSES = ['A fazer', 'Em andamento', 'Concluída', 'Arquivada'];
+
+let fetchImpl = (...args) => fetch(...args);
+export function setFetch(fn) { fetchImpl = fn; } // só para teste
+
+async function call(method, path, body) {
+  const token = process.env.NOTION_TOKEN;
+  if (!token) throw new Error('NOTION_TOKEN não definido. Veja o LEIA-ME para criar a integração no Notion.');
+  const res = await fetchImpl(`${API}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Notion-Version': VERSION,
+      'Content-Type': 'application/json',
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json;
+  try { json = JSON.parse(text); } catch { json = { message: text.slice(0, 300) }; }
+  if (!res.ok) {
+    const hint = res.status === 404
+      ? ' (a integração foi compartilhada com a página "Prompt para projetos"?)'
+      : '';
+    throw new Error(`Notion ${res.status}: ${json.message || 'erro'}${hint}`);
+  }
+  return json;
+}
+
+let schemaCache = null;
+export async function tasksSchema() {
+  if (!schemaCache) schemaCache = (await call('GET', `/databases/${TASKS_DB}`)).properties;
+  return schemaCache;
+}
+
+const plain = (rich) => (rich || []).map((r) => r.plain_text ?? r.text?.content ?? '').join('');
+
+export function readProp(prop) {
+  if (!prop) return null;
+  switch (prop.type) {
+    case 'title': return plain(prop.title);
+    case 'rich_text': return plain(prop.rich_text);
+    case 'select': return prop.select?.name ?? null;
+    case 'status': return prop.status?.name ?? null;
+    case 'unique_id': return prop.unique_id?.number ?? null;
+    case 'relation': return (prop.relation || []).map((r) => r.id);
+    case 'people': return (prop.people || []).map((p) => p.id);
+    default: return null;
+  }
+}
+
+export function shapeTask(page) {
+  const p = page.properties;
+  const id = readProp(p.ID);
+  return {
+    tar: id == null ? null : `TAR-${id}`,
+    numero: id,
+    nome: readProp(p['Nome da tarefa']),
+    status: readProp(p.Status),
+    severidade: readProp(p.Severidade),
+    area: readProp(p['Área']),
+    especialista: readProp(p.Especialista),
+    prompt_tipo: readProp(p.Prompt),
+    onde: readProp(p.Onde),
+    projeto_ids: readProp(p.Projeto) || [],
+    page_id: page.id,
+    url: page.url,
+  };
+}
+
+export function parseTar(value) {
+  const m = String(value ?? '').match(/(\d+)/);
+  if (!m) throw new Error(`Informe a tarefa como TAR-N (recebido: "${value}")`);
+  return Number(m[1]);
+}
+
+async function queryAll(db, body) {
+  const out = [];
+  let cursor;
+  do {
+    const r = await call('POST', `/databases/${db}/query`, { ...body, page_size: 100, start_cursor: cursor });
+    out.push(...r.results);
+    cursor = r.has_more ? r.next_cursor : undefined;
+  } while (cursor);
+  return out;
+}
+
+export async function findTask(tar) {
+  const n = parseTar(tar);
+  const r = await call('POST', `/databases/${TASKS_DB}/query`, {
+    filter: { property: 'ID', unique_id: { equals: n } }, page_size: 1,
+  });
+  if (!r.results.length) throw new Error(`TAR-${n} não encontrado`);
+  return r.results[0];
+}
+
+export async function getPage(id) { return call('GET', `/pages/${id}`); }
+
+export async function listProjects() {
+  if (!PROJECTS_DB) {
+    // Sem a base de projetos configurada: descobre os projetos pelas relações dos cards
+    const pages = await queryAll(TASKS_DB, {});
+    const ids = [...new Set(pages.flatMap((p) => readProp(p.properties.Projeto) || []))];
+    const out = [];
+    for (const id of ids) {
+      const pg = await getPage(id);
+      const title = Object.values(pg.properties).find((x) => x.type === 'title');
+      out.push({ id, nome: readProp(title), url: pg.url });
+    }
+    return out;
+  }
+  const pages = await queryAll(PROJECTS_DB, {});
+  return pages.map((pg) => {
+    const title = Object.values(pg.properties).find((x) => x.type === 'title');
+    return { id: pg.id, nome: readProp(title), status: readProp(pg.properties.Status), url: pg.url };
+  });
+}
+
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+export async function resolveProject(nameOrId) {
+  const raw = String(nameOrId || '').trim();
+  if (/^[0-9a-f-]{32,36}$/i.test(raw)) return { id: raw, nome: raw };
+  const all = await listProjects();
+  const hits = all.filter((p) => norm(p.nome).includes(norm(raw)));
+  if (hits.length === 1) return hits[0];
+  const names = all.map((p) => p.nome).join('; ');
+  throw new Error(hits.length ? `Mais de um projeto combina com "${raw}": ${hits.map((p) => p.nome).join('; ')}` : `Projeto "${raw}" não encontrado. Existentes: ${names}`);
+}
+
+export async function tasksOfProject(projectId) {
+  const pages = await queryAll(TASKS_DB, { filter: { property: 'Projeto', relation: { contains: projectId } } });
+  return pages.map(shapeTask);
+}
+
+// ---------- corpo da página ----------
+async function children(blockId) {
+  const out = [];
+  let cursor;
+  do {
+    const r = await call('GET', `/blocks/${blockId}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`);
+    out.push(...r.results);
+    cursor = r.has_more ? r.next_cursor : undefined;
+  } while (cursor);
+  return out;
+}
+
+export async function readBody(pageId) {
+  const blocks = await children(pageId);
+  const lines = [];
+  let prompt = null;
+  const criterios = [];
+  for (const b of blocks) {
+    const t = b.type;
+    const text = plain(b[t]?.rich_text);
+    if (t === 'code') { if (prompt == null) prompt = text; lines.push('```\n' + text + '\n```'); }
+    else if (t === 'to_do') { criterios.push({ id: b.id, texto: text, feito: Boolean(b.to_do.checked) }); lines.push(`- [${b.to_do.checked ? 'x' : ' '}] ${text}`); }
+    else if (t.startsWith('heading_')) lines.push(`## ${text}`);
+    else if (t === 'bulleted_list_item') lines.push(`- ${text}`);
+    else if (text) lines.push(text);
+  }
+  return { texto: lines.join('\n'), prompt, criterios };
+}
+
+// "Depende de: TAR-214 e TAR-215" → [214, 215]. Lê o cabeçalho do corpo e o do prompt.
+export function parseDeps(text) {
+  const deps = new Set();
+  for (const m of String(text || '').matchAll(/Depende de:?\**:?\s*([^\n]*)/gi)) {
+    for (const n of m[1].matchAll(/TAR-(\d+)/g)) deps.add(Number(n[1]));
+  }
+  return [...deps];
+}
+
+const chunk = (s, n = 1900) => {
+  const out = [];
+  for (let i = 0; i < s.length; i += n) out.push(s.slice(i, i + n));
+  return out.length ? out : [''];
+};
+const rt = (s) => chunk(String(s)).map((c) => ({ type: 'text', text: { content: c } }));
+
+export function buildBlocks({ problema, depende_de, prompt, criterios, validacao }) {
+  const blocks = [
+    { type: 'heading_2', heading_2: { rich_text: rt('Problema e impacto') } },
+    ...String(problema).split(/\n{2,}/).filter(Boolean).map((p) => ({ type: 'paragraph', paragraph: { rich_text: rt(p) } })),
+    { type: 'paragraph', paragraph: { rich_text: rt(`Depende de: ${depende_de || 'nenhuma'}.`) } },
+    { type: 'heading_2', heading_2: { rich_text: rt('Prompt') } },
+    { type: 'code', code: { language: 'markdown', rich_text: rt(prompt) } },
+    { type: 'heading_2', heading_2: { rich_text: rt('Critérios de aceite') } },
+    ...criterios.map((c) => ({ type: 'to_do', to_do: { rich_text: rt(c), checked: false } })),
+    { type: 'heading_2', heading_2: { rich_text: rt('Validação') } },
+    { type: 'paragraph', paragraph: { rich_text: rt(validacao) } },
+  ];
+  return blocks.map((b) => ({ object: 'block', ...b }));
+}
+
+function statusProp(schema, name) {
+  const type = schema.Status?.type === 'status' ? 'status' : 'select';
+  return { [type]: { name } };
+}
+
+export async function createTask({ projectId, nome, severidade, area, especialista, prompt_tipo, onde, corpo }) {
+  const schema = await tasksSchema();
+  const props = {
+    'Nome da tarefa': { title: rt(nome) },
+    Projeto: { relation: [{ id: projectId }] },
+    Status: statusProp(schema, 'A fazer'),
+    Onde: { rich_text: rt(onde || '') },
+  };
+  const sel = { Severidade: severidade, 'Área': area, Especialista: especialista, Prompt: prompt_tipo };
+  for (const [k, v] of Object.entries(sel)) if (v && schema[k]) props[k] = { select: { name: v } };
+  if (process.env.NOTION_RESPONSAVEL_ID && schema['Responsável']) {
+    props['Responsável'] = { people: [{ id: process.env.NOTION_RESPONSAVEL_ID }] };
+  }
+  const page = await call('POST', '/pages', { parent: { database_id: TASKS_DB }, properties: props });
+  // O TAR-N só existe depois de criar: lê e troca o marcador "TAR-N" no corpo
+  const fresh = await getPage(page.id);
+  const n = readProp(fresh.properties.ID);
+  const tar = `TAR-${n}`;
+  const fix = (s) => String(s).replace(/TAR-N\b/g, tar);
+  const blocks = buildBlocks({
+    problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt),
+    criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao),
+  });
+  for (let i = 0; i < blocks.length; i += 90) {
+    await call('PATCH', `/blocks/${page.id}/children`, { children: blocks.slice(i, i + 90) });
+  }
+  return { tar, url: fresh.url, page_id: page.id };
+}
+
+export async function setStatus(pageId, name) {
+  const schema = await tasksSchema();
+  return call('PATCH', `/pages/${pageId}`, { properties: { Status: statusProp(schema, name) } });
+}
+
+export async function checkTodo(blockId, checked) {
+  return call('PATCH', `/blocks/${blockId}`, { to_do: { checked } });
+}
+
+export async function appendNote(pageId, title, text) {
+  return call('PATCH', `/blocks/${pageId}/children`, {
+    children: [
+      { object: 'block', type: 'heading_2', heading_2: { rich_text: rt(title) } },
+      ...String(text).split('\n').filter(Boolean).map((l) => ({ object: 'block', type: 'bulleted_list_item', bulleted_list_item: { rich_text: rt(l.replace(/^[-•]\s*/, '')) } })),
+    ],
+  });
+}
