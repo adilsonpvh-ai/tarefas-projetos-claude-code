@@ -1,6 +1,6 @@
 {
   "name": "tarefas-projetos",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Fila de tarefas de projetos no Notion para o Claude Code: próxima tarefa liberada, criar cards com prompt pronto, conferir no git e fechar. Revisão opcional dos cards pelo Codex.",
   "author": {
     "name": "adilsonpvh-ai",

@@ -26,9 +26,14 @@ Responda em português. O projeto é o do repositório aberto; se o nome não fo
 
 ## 2. Criar tarefa
 
-1. Leia o que orienta antes de arquivos soltos: `AGENTS.md`/`CLAUDE.md`, depois só os arquivos da área pedida. Leia o bloco inteiro de cada achado e quem o chama.
+1. Contexto dirigido, nunca o repositório inteiro. Nesta ordem, parando quando já souber onde mexer:
+   a. `AGENTS.md`/`CLAUDE.md` do repositório.
+   b. Se existir `docs/INDEX.md` (padrão da skill `padrao-docs`): leia-o e só os docs que ele aponta para a área pedida (arquitetura, regras, fluxos, `operations/erros.md`). Divergência entre doc e código vira achado do card.
+   c. Se existir `graphify-out/graph.json`: se houver commits depois da última geração, rode `graphify update .` (sem LLM, só o que mudou). Depois localize com `graphify query "<pergunta sobre a área>" --budget 1500`, `graphify explain "<símbolo>"` ou `graphify path "<A>" "<B>"`, e abra só os trechos apontados (leitura por faixa de linhas).
+   d. Sem grafo: se a skill `graphify` estiver instalada, gere uma vez com `/graphify .` e siga o passo c; as próximas análises reaproveitam o grafo. Sem ela, use Grep/Glob direcionados à área.
+   Leia o bloco inteiro de cada achado e quem o chama, e nada além disso.
 2. Divida em etapas pequenas (no máximo 8 arquivos em "Pode alterar" por etapa). Pedido visual sem desenho aprovado: mostre a proposta e espere o ok antes de criar o card.
-3. Escreva o prompt de cada etapa no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o texto `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo número real. Em "Depende de", use o TAR-N real dos cards anteriores.
+3. Escreva o prompt de cada etapa no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o texto `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo número real. Em "Depende de", use o TAR-N real dos cards anteriores. Achado visual: tire as capturas (seção 4) e envie os caminhos em `prints`.
    **Revisão pelo Codex (opcional).** Opção do plugin `revisao_codex` = `${user_config.revisao_codex}`.
    - `true`: antes de cada `criar_tarefa`, chame o agente `codex:codex-rescue` (do codex-plugin-cc) com o pedido: "Somente leitura, sem editar arquivos e sem `--write`: revise este card de tarefa. Aponte evidência fraca, escopo grande ou vago, critérios de aceite não verificáveis, validação que não prova o resultado e riscos. Responda em lista curta." e cole o rascunho (nome, onde, problema, prompt, critérios, validação). Aplique os ajustes pertinentes e envie em `revisao_codex` o parecer resumido e o que foi ajustado ou recusado, com o motivo. Nunca invente o parecer.
    - Se o agente não existir ou falhar: pare e avise. Para usar, instale com `/plugin marketplace add openai/codex-plugin-cc`, `/plugin install codex@openai-codex` e `/codex:setup` (exige conta ChatGPT ou chave da OpenAI); ou desative a opção em `/plugin` > tarefas-projetos > configurar.
@@ -104,7 +109,7 @@ Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendên
 ## 4. Ver a tela rodando
 
 1. Descubra como o projeto sobe para teste, nesta ordem: instruções de agentes, `package.json` (scripts `dev`, `e2e`, servidor de mock), `playwright.config.*`. Prefira o servidor de mock dos testes e2e, que não precisa de banco nem de login real.
-2. Suba o servidor em segundo plano e tire as capturas com o Playwright do próprio projeto (ou com o MCP de navegador, se houver), em 1440 px e 390 px de largura, página inteira. Salve em uma pasta temporária fora do repositório.
+2. Suba o servidor em segundo plano e tire as capturas com o Playwright (o do próprio projeto, o MCP do Playwright com `browser_take_screenshot` e `fullPage`, ou a skill `playwright-skill`), em 1440 px e 390 px de largura, página inteira. Salve em uma pasta temporária fora do repositório e guarde os caminhos absolutos.
 3. Abra as capturas e a referência aprovada (procure em `docs/referencias/` e no card) e compare bloco a bloco: ordem, espaços, tamanhos de letra, cores, textos cortados ou sobrepostos, rolagem lateral.
-4. Mostre as capturas ao usuário e liste as diferenças. Não corrija nada nesta etapa: diferença vira card (seção 2) ou entra no `o_que_falta` do card conferido.
+4. Mostre as capturas ao usuário e liste as diferenças. Não corrija nada nesta etapa: diferença vira card (seção 2), com os caminhos das capturas do problema em `prints` do `criar_tarefa` (o MCP anexa as imagens ao card em "Evidência visual"), ou entra no `o_que_falta` do card conferido.
 5. Encerre o servidor que você subiu.

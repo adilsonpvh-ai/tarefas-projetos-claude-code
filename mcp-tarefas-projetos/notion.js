@@ -1,5 +1,7 @@
 // Acesso ao Notion pela API REST (sem biblioteca). Precisa de NOTION_TOKEN e NOTION_TASKS_DB.
 // Bases: "Tarefas de projetos" (obrigatória) e "Projetos analisados" (opcional), do modelo descrito no README.
+import { readFile } from 'node:fs/promises';
+import { basename, extname } from 'node:path';
 
 const API = 'https://api.notion.com/v1';
 const VERSION = '2022-06-28';
@@ -14,20 +16,24 @@ export function tasksDb() {
 
 export const STATUSES = ['A fazer', 'Em andamento', 'Concluída', 'Arquivada'];
 
+const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+const MAX_UPLOAD = 20 * 1024 * 1024; // limite do envio simples do Notion
+
 let fetchImpl = (...args) => fetch(...args);
 export function setFetch(fn) { fetchImpl = fn; } // só para teste
 
 async function call(method, path, body) {
   const token = process.env.NOTION_TOKEN;
   if (!token) throw new Error('NOTION_TOKEN não definido. Configure o token do Notion na instalação do plugin (veja o README).');
+  const multipart = body instanceof FormData; // upload de arquivo: o fetch monta o boundary
   const res = await fetchImpl(`${API}${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
       'Notion-Version': VERSION,
-      'Content-Type': 'application/json',
+      ...(multipart ? {} : { 'Content-Type': 'application/json' }),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: multipart ? body : body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
   let json;
@@ -109,6 +115,19 @@ export async function findTask(tar) {
 }
 
 export async function getPage(id) { return call('GET', `/pages/${id}`); }
+
+// Envia uma captura local ao Notion e devolve o id para um bloco de imagem.
+export async function uploadImage(file) {
+  const type = IMAGE_TYPES[extname(file).toLowerCase()];
+  if (!type) throw new Error(`Print "${file}" não é imagem (png, jpg, webp ou gif).`);
+  const data = await readFile(file).catch(() => { throw new Error(`Print "${file}" não encontrado.`); });
+  if (data.length > MAX_UPLOAD) throw new Error(`Print "${file}" passa de 20 MB.`);
+  const up = await call('POST', '/file_uploads', {});
+  const form = new FormData();
+  form.append('file', new Blob([data], { type }), basename(file));
+  await call('POST', `/file_uploads/${up.id}/send`, form);
+  return { id: up.id, nome: basename(file) };
+}
 
 export async function listProjects() {
   if (!PROJECTS_DB) {
@@ -192,7 +211,11 @@ const chunk = (s, n = 1900) => {
 };
 const rt = (s) => chunk(String(s)).map((c) => ({ type: 'text', text: { content: c } }));
 
-export function buildBlocks({ problema, depende_de, prompt, criterios, validacao, revisao_codex }) {
+export function buildBlocks({ problema, depende_de, prompt, criterios, validacao, revisao_codex, imagens = [] }) {
+  const evidencia = imagens.length
+    ? [{ type: 'heading_2', heading_2: { rich_text: rt('Evidência visual') } },
+      ...imagens.map((im) => ({ type: 'image', image: { type: 'file_upload', file_upload: { id: im.id }, caption: rt(im.nome) } }))]
+    : [];
   const review = revisao_codex?.trim()
     ? [{ type: 'heading_2', heading_2: { rich_text: rt('Revisão Codex') } },
       ...revisao_codex.split(/\n{2,}/).filter(Boolean).map((p) => ({ type: 'paragraph', paragraph: { rich_text: rt(p) } }))]
@@ -201,6 +224,7 @@ export function buildBlocks({ problema, depende_de, prompt, criterios, validacao
     { type: 'heading_2', heading_2: { rich_text: rt('Problema e impacto') } },
     ...String(problema).split(/\n{2,}/).filter(Boolean).map((p) => ({ type: 'paragraph', paragraph: { rich_text: rt(p) } })),
     { type: 'paragraph', paragraph: { rich_text: rt(`Depende de: ${depende_de || 'nenhuma'}.`) } },
+    ...evidencia,
     { type: 'heading_2', heading_2: { rich_text: rt('Prompt') } },
     { type: 'code', code: { language: 'markdown', rich_text: rt(prompt) } },
     { type: 'heading_2', heading_2: { rich_text: rt('Critérios de aceite') } },
@@ -230,6 +254,8 @@ export async function createTask({ projectId, nome, severidade, area, especialis
   if (process.env.NOTION_RESPONSAVEL_ID && schema['Responsável']) {
     props['Responsável'] = { people: [{ id: process.env.NOTION_RESPONSAVEL_ID }] };
   }
+  const imagens = [];
+  for (const f of corpo.prints || []) imagens.push(await uploadImage(f)); // antes de criar: print inválido não deixa card pela metade
   const page = await call('POST', '/pages', { parent: { database_id: tasksDb() }, properties: props });
   // O TAR-N só existe depois de criar: lê e troca o marcador "TAR-N" no corpo
   const fresh = await getPage(page.id);
@@ -238,7 +264,7 @@ export async function createTask({ projectId, nome, severidade, area, especialis
   const fix = (s) => String(s).replace(/TAR-N\b/g, tar);
   const blocks = buildBlocks({
     problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt),
-    criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao), revisao_codex: corpo.revisao_codex,
+    criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao), revisao_codex: corpo.revisao_codex, imagens,
   });
   for (let i = 0; i < blocks.length; i += 90) {
     await call('PATCH', `/blocks/${page.id}/children`, { children: blocks.slice(i, i + 90) });

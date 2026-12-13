@@ -40,6 +40,36 @@ test('buildBlocks grava a revisão do Codex só quando enviada', () => {
   assert.equal(bs.at(-1).paragraph.rich_text[0].text.content, 'ajustei critério 2');
 });
 
+test('createTask envia os prints ao Notion e anexa como imagem', async () => {
+  const { writeFile, mkdtemp } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dir = await mkdtemp(join(tmpdir(), 'tp-'));
+  const png = join(dir, 'tela.png');
+  await writeFile(png, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  process.env.NOTION_TOKEN = 'x';
+  process.env.NOTION_TASKS_DB = 'db1';
+  const calls = [];
+  notion.setFetch(async (url, opt) => {
+    calls.push({ url, method: opt.method, body: opt.body, headers: opt.headers });
+    const json = url.endsWith('/databases/db1') ? { properties: { Status: { type: 'select' } } }
+      : url.endsWith('/file_uploads') ? { id: 'up1' }
+      : url.endsWith('/pages') ? { id: 'pg1' }
+      : url.endsWith('/pages/pg1') ? { id: 'pg1', url: 'u', properties: { ID: { type: 'unique_id', unique_id: { number: 301 } } } } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(json) };
+  });
+  const corpo = { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v', prints: [png] };
+  await notion.createTask({ projectId: 'p', nome: 'V · tela', onde: 'home', corpo });
+  const send = calls.find((c) => c.url.endsWith('/file_uploads/up1/send'));
+  assert.ok(send.body instanceof FormData && !send.headers['Content-Type'], 'upload vai em multipart');
+  const pageIdx = calls.findIndex((c) => c.url.endsWith('/pages') && c.method === 'POST');
+  assert.ok(calls.indexOf(send) < pageIdx, 'upload acontece antes de criar o card');
+  const img = calls.find((c) => c.method === 'PATCH').body && JSON.parse(calls.find((c) => c.method === 'PATCH').body).children.find((b) => b.type === 'image');
+  assert.deepEqual(img.image.file_upload, { id: 'up1' });
+  await assert.rejects(notion.createTask({ projectId: 'p', nome: 'V', onde: 'h', corpo: { ...corpo, prints: [join(dir, 'a.txt')] } }), /não é imagem/);
+  await assert.rejects(notion.createTask({ projectId: 'p', nome: 'V', onde: 'h', corpo: { ...corpo, prints: [join(dir, 'nao.png')] } }), /não encontrado/);
+});
+
 test('createTask troca TAR-N pelo número real e divide texto longo', async () => {
   process.env.NOTION_TOKEN = 'x';
   process.env.NOTION_TASKS_DB = 'db1';

@@ -9,7 +9,7 @@ import * as notion from './notion.js';
 import { pickNext } from './queue.js';
 
 const run = promisify(execFile);
-const server = new McpServer({ name: 'tarefas-projetos', version: '2.0.1' });
+const server = new McpServer({ name: 'tarefas-projetos', version: '2.1.0' });
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${err.message}` }] });
@@ -68,6 +68,7 @@ const corpoShape = {
   prompt: z.string().min(200).describe('Prompt completo no ESQUELETO da skill. Use "TAR-N" onde entra o número do próprio card (COMMITS e AVISO NO CHAT): é trocado pelo número real.'),
   criterios: z.array(z.string()).min(1).describe('Critérios de aceite verificáveis'),
   validacao: z.string().describe('Comandos ou checagens de validação'),
+  prints: z.array(z.string()).max(10).optional().describe('Caminhos absolutos de capturas de tela (png, jpg, webp ou gif, até 20 MB cada) do problema; vão anexadas ao card em "Evidência visual".'),
   revisao_codex: z.string().optional().describe('Parecer do Codex (codex-plugin-cc) sobre este card e o que foi ajustado. Obrigatório quando a revisão pelo Codex está ativada no plugin.'),
 };
 
@@ -91,7 +92,7 @@ tool('criar_tarefa', 'Cria um card em "Tarefas de projetos" com status "A fazer"
     if (!a.prompt.includes(sec)) throw new Error(`O prompt não tem a seção "${sec}" do esqueleto.`);
   }
   const r = await notion.createTask({ projectId: p.id, nome: a.nome, severidade: a.severidade, area: a.area, especialista: a.especialista, prompt_tipo: a.prompt_tipo, onde: a.onde,
-    corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao, revisao_codex: a.revisao_codex } });
+    corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao, revisao_codex: a.revisao_codex, prints: a.prints } });
   return { projeto: p.nome, ...r, status: 'A fazer' };
 });
 

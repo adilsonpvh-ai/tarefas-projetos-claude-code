@@ -11,7 +11,7 @@ Plugin para o Claude Code que transforma uma base do Notion numa fila de execuç
 | `proxima_tarefa` | Devolve a próxima tarefa "A fazer" com todas as dependências concluídas, com o prompt completo. |
 | `ler_tarefa` | Lê um card pelo TAR-N. |
 | `iniciar_tarefa` | Muda o card para "Em andamento". |
-| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca `TAR-N` pelo número real. |
+| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca `TAR-N` pelo número real e anexa capturas de tela (`prints`) em "Evidência visual". |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o TAR-N e os arquivos tocados. |
 | `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. |
 
@@ -21,6 +21,7 @@ A skill `tarefas-projetos` vem junto e ensina o Claude a usar a fila: próxima t
 
 - Claude Code com suporte a plugins e Node.js 18 ou superior.
 - Uma conta Notion e uma integração interna (gratuita).
+- Opcional, para análises mais rápidas e com prints: o pacote `graphify` (grafo do código, gerado uma vez e só atualizado depois), a skill `padrao-docs` (lê `docs/INDEX.md` em vez de varrer o repositório) e o Playwright (capturas de tela).
 - Opcional: [codex-plugin-cc](https://github.com/openai/codex-plugin-cc) e uma conta ChatGPT ou chave da OpenAI, para a revisão dos cards pelo Codex.
 
 ## 1. Montar as bases no Notion
@@ -89,7 +90,7 @@ No repositório do sistema, peça ao Claude:
 
 ## Privacidade
 
-O plugin roda na sua máquina e só se comunica com `api.notion.com`, usando o seu token. Não há telemetria nem servidor do autor no meio. `conferir_tarefa` só lê o git local. Com a revisão pelo Codex ligada, o rascunho do card é enviado à OpenAI pelo codex-plugin-cc, conforme os termos da sua conta OpenAI.
+O plugin roda na sua máquina e só se comunica com `api.notion.com`, usando o seu token. As capturas enviadas em `prints` vão para o seu Notion, anexadas ao card. Não há telemetria nem servidor do autor no meio. `conferir_tarefa` só lê o git local. Com a revisão pelo Codex ligada, o rascunho do card é enviado à OpenAI pelo codex-plugin-cc, conforme os termos da sua conta OpenAI.
 
 ## Licença e suporte
 
