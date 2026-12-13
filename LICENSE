@@ -13,13 +13,20 @@ propriedade do titular acima e é licenciado, não vendido.
       partes dele, inclusive em outros marketplaces ou repositórios;
    c) remover ou alterar avisos de autoria e desta licença.
 
-3. SERVIÇOS. Implantação, personalização, modelos e suporte são oferecidos
+3. CANAIS DE DISTRIBUIÇÃO. O titular autoriza a distribuição do software,
+   sem alterações, pelos canais em que ele próprio o publica, incluindo o
+   repositório e o marketplace github.com/adilsonpvh-ai/tarefas-projetos-claude-code
+   e o diretório de plugins da Anthropic (claude.ai/directory), bem como a
+   cópia, a instalação e a análise automatizada necessárias a essa
+   distribuição.
+
+4. SERVIÇOS. Implantação, personalização, modelos e suporte são oferecidos
    separadamente pelo titular, sob condições próprias.
 
-4. SEM GARANTIA. O software é fornecido "no estado em que se encontra", sem
+5. SEM GARANTIA. O software é fornecido "no estado em que se encontra", sem
    garantia de qualquer tipo. O titular não responde por danos, perda de
    dados ou lucros decorrentes do uso. O usuário é responsável pelo acesso
    que concede ao Notion, ao git e a serviços de terceiros (como a OpenAI).
 
-5. TÉRMINO. O descumprimento destas condições encerra a licença
+6. TÉRMINO. O descumprimento destas condições encerra a licença
    automaticamente.

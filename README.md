@@ -97,4 +97,4 @@ Uso gratuito sob licença proprietária: veja [LICENSE](LICENSE). Implantação,
 
 ## Desenvolvimento
 
-Em `mcp-tarefas-projetos/`: `npm ci`, `npm test` e `npm run build` (gera `dist/server.js`, arquivo único usado pelo plugin). A cada mudança no código: rode o build, commite o `dist/` e aumente `version` em `.claude-plugin/plugin.json`.
+Na raiz do repositório: `npm ci` e `npm test`. O código do MCP fica legível em `mcp-tarefas-projetos/` (sem bundle); o Claude Code instala as dependências do `package.json` ao instalar o plugin. A cada versão, aumente `version` em `.claude-plugin/plugin.json`.

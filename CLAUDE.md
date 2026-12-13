@@ -11,12 +11,12 @@ neste repositório pode editar arquivos, instalar dependências, commitar e dar 
 - `.claude-plugin/`: `plugin.json` (plugin = MCP + skill, token via userConfig no keychain) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`).
 - Remoto: `github.com/adilsonpvh-ai/tarefas-projetos-claude-code` (privado).
 
-## Comandos (em `mcp-tarefas-projetos/`)
+## Comandos (na raiz do repositório)
 - Instalar: `NODE_OPTIONS=--use-system-ca npm ci`
 - Testar: `npm test`
-- Build do plugin: `npm run build` (gera `dist/server.js`, que o plugin usa; commite o `dist/` junto com qualquer mudança no código)
-- Rodar: `node server.js` (precisa de `NOTION_TOKEN` e `NOTION_TASKS_DB` no ambiente; `TAREFAS_REVISAO_CODEX=true` exige parecer do Codex no `criar_tarefa`)
+- Rodar: `node mcp-tarefas-projetos/server.js` (precisa de `NOTION_TOKEN` e `NOTION_TASKS_DB` no ambiente; `TAREFAS_REVISAO_CODEX=true` exige parecer do Codex no `criar_tarefa`)
+- Sem bundle: o Claude Code instala as dependências do `package.json` + `package-lock.json` da raiz ao instalar o plugin. Mantenha os dois na raiz, só com dependências do registro npm. A cada versão, aumente `version` em `.claude-plugin/plugin.json`.
 
 ## Regras
 - `NOTION_TOKEN` só por variável de ambiente; nunca no código, em `.env` commitado ou em log.
-- Cópia de uso do MCP: `C:\Users\adils\mcp\tarefas-projetos-claude-code`. Depois de push, atualize-a com `git pull` + `npm ci`.
+- Cópia de uso do MCP: `C:\Users\adils\mcp\tarefas-projetos-claude-code`. Depois de push, atualize-a com `git pull` + `npm ci` (na raiz).
