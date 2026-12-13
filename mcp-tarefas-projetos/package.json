@@ -1,7 +1,7 @@
 {
   "name": "mcp-tarefas-projetos",
-  "version": "1.0.0",
-  "description": "MCP da fila de tarefas do Notion (Prompt para projetos) para o Claude Code",
+  "version": "2.0.0",
+  "description": "MCP da fila de tarefas de projetos no Notion para o Claude Code",
   "type": "module",
   "bin": {
     "mcp-tarefas-projetos": "server.js"

@@ -36662,13 +36662,17 @@ import { promisify } from "node:util";
 // notion.js
 var API = "https://api.notion.com/v1";
 var VERSION = "2022-06-28";
-var TASKS_DB = process.env.NOTION_TASKS_DB || "42cc80e413108174862ae38dde5ecb93";
 var PROJECTS_DB = process.env.NOTION_PROJECTS_DB || "";
+function tasksDb() {
+  const id = process.env.NOTION_TASKS_DB;
+  if (!id) throw new Error('NOTION_TASKS_DB n\xE3o definido: informe o ID da base "Tarefas de projetos" na configura\xE7\xE3o do plugin (veja o README).');
+  return id;
+}
 var STATUSES = ["A fazer", "Em andamento", "Conclu\xEDda", "Arquivada"];
 var fetchImpl = (...args) => fetch(...args);
 async function call(method, path, body) {
   const token = process.env.NOTION_TOKEN;
-  if (!token) throw new Error("NOTION_TOKEN n\xE3o definido. Veja o LEIA-ME para criar a integra\xE7\xE3o no Notion.");
+  if (!token) throw new Error("NOTION_TOKEN n\xE3o definido. Configure o token do Notion na instala\xE7\xE3o do plugin (veja o README).");
   const res = await fetchImpl(`${API}${path}`, {
     method,
     headers: {
@@ -36686,14 +36690,14 @@ async function call(method, path, body) {
     json2 = { message: text.slice(0, 300) };
   }
   if (!res.ok) {
-    const hint = res.status === 404 ? ' (a integra\xE7\xE3o foi compartilhada com a p\xE1gina "Prompt para projetos"?)' : "";
+    const hint = res.status === 404 ? " (a integra\xE7\xE3o do Notion foi conectada \xE0 p\xE1gina que cont\xE9m as bases?)" : "";
     throw new Error(`Notion ${res.status}: ${json2.message || "erro"}${hint}`);
   }
   return json2;
 }
 var schemaCache = null;
 async function tasksSchema() {
-  if (!schemaCache) schemaCache = (await call("GET", `/databases/${TASKS_DB}`)).properties;
+  if (!schemaCache) schemaCache = (await call("GET", `/databases/${tasksDb()}`)).properties;
   return schemaCache;
 }
 var plain = (rich) => (rich || []).map((r) => r.plain_text ?? r.text?.content ?? "").join("");
@@ -36753,7 +36757,7 @@ async function queryAll(db, body) {
 }
 async function findTask(tar) {
   const n = parseTar(tar);
-  const r = await call("POST", `/databases/${TASKS_DB}/query`, {
+  const r = await call("POST", `/databases/${tasksDb()}/query`, {
     filter: { property: "ID", unique_id: { equals: n } },
     page_size: 1
   });
@@ -36765,7 +36769,7 @@ async function getPage(id) {
 }
 async function listProjects() {
   if (!PROJECTS_DB) {
-    const pages2 = await queryAll(TASKS_DB, {});
+    const pages2 = await queryAll(tasksDb(), {});
     const ids = [...new Set(pages2.flatMap((p) => readProp(p.properties.Projeto) || []))];
     const out = [];
     for (const id of ids) {
@@ -36792,7 +36796,7 @@ async function resolveProject(nameOrId) {
   throw new Error(hits.length ? `Mais de um projeto combina com "${raw}": ${hits.map((p) => p.nome).join("; ")}` : `Projeto "${raw}" n\xE3o encontrado. Existentes: ${names}`);
 }
 async function tasksOfProject(projectId) {
-  const pages = await queryAll(TASKS_DB, { filter: { property: "Projeto", relation: { contains: projectId } } });
+  const pages = await queryAll(tasksDb(), { filter: { property: "Projeto", relation: { contains: projectId } } });
   return pages.map(shapeTask);
 }
 async function children(blockId) {
@@ -36838,7 +36842,11 @@ var chunk = (s, n = 1900) => {
   return out.length ? out : [""];
 };
 var rt = (s) => chunk(String(s)).map((c) => ({ type: "text", text: { content: c } }));
-function buildBlocks({ problema, depende_de, prompt, criterios, validacao }) {
+function buildBlocks({ problema, depende_de, prompt, criterios, validacao, revisao_codex }) {
+  const review = revisao_codex?.trim() ? [
+    { type: "heading_2", heading_2: { rich_text: rt("Revis\xE3o Codex") } },
+    ...revisao_codex.split(/\n{2,}/).filter(Boolean).map((p) => ({ type: "paragraph", paragraph: { rich_text: rt(p) } }))
+  ] : [];
   const blocks = [
     { type: "heading_2", heading_2: { rich_text: rt("Problema e impacto") } },
     ...String(problema).split(/\n{2,}/).filter(Boolean).map((p) => ({ type: "paragraph", paragraph: { rich_text: rt(p) } })),
@@ -36848,7 +36856,8 @@ function buildBlocks({ problema, depende_de, prompt, criterios, validacao }) {
     { type: "heading_2", heading_2: { rich_text: rt("Crit\xE9rios de aceite") } },
     ...criterios.map((c) => ({ type: "to_do", to_do: { rich_text: rt(c), checked: false } })),
     { type: "heading_2", heading_2: { rich_text: rt("Valida\xE7\xE3o") } },
-    { type: "paragraph", paragraph: { rich_text: rt(validacao) } }
+    { type: "paragraph", paragraph: { rich_text: rt(validacao) } },
+    ...review
   ];
   return blocks.map((b) => ({ object: "block", ...b }));
 }
@@ -36869,7 +36878,7 @@ async function createTask({ projectId, nome, severidade, area, especialista, pro
   if (process.env.NOTION_RESPONSAVEL_ID && schema["Respons\xE1vel"]) {
     props["Respons\xE1vel"] = { people: [{ id: process.env.NOTION_RESPONSAVEL_ID }] };
   }
-  const page = await call("POST", "/pages", { parent: { database_id: TASKS_DB }, properties: props });
+  const page = await call("POST", "/pages", { parent: { database_id: tasksDb() }, properties: props });
   const fresh = await getPage(page.id);
   const n = readProp(fresh.properties.ID);
   const tar = `TAR-${n}`;
@@ -36879,7 +36888,8 @@ async function createTask({ projectId, nome, severidade, area, especialista, pro
     depende_de: corpo.depende_de,
     prompt: fix(corpo.prompt),
     criterios: corpo.criterios.map(fix),
-    validacao: fix(corpo.validacao)
+    validacao: fix(corpo.validacao),
+    revisao_codex: corpo.revisao_codex
   });
   for (let i = 0; i < blocks.length; i += 90) {
     await call("PATCH", `/blocks/${page.id}/children`, { children: blocks.slice(i, i + 90) });
@@ -36919,7 +36929,7 @@ function pickNext(tasks, depsOf) {
 
 // server.js
 var run = promisify(execFile);
-var server = new McpServer({ name: "tarefas-projetos", version: "1.0.0" });
+var server = new McpServer({ name: "tarefas-projetos", version: "2.0.0" });
 var ok = (data) => ({ content: [{ type: "text", text: typeof data === "string" ? data : JSON.stringify(data, null, 2) }] });
 var fail = (err) => ({ isError: true, content: [{ type: "text", text: `Erro: ${err.message}` }] });
 var tool = (name, description, shape, fn) => server.registerTool(
@@ -36983,8 +36993,10 @@ var corpoShape = {
   depende_de: external_exports.string().optional().describe('Ex.: "TAR-214 e TAR-215" ou vazio'),
   prompt: external_exports.string().min(200).describe('Prompt completo no ESQUELETO da skill. Use "TAR-N" onde entra o n\xFAmero do pr\xF3prio card (COMMITS e AVISO NO CHAT): \xE9 trocado pelo n\xFAmero real.'),
   criterios: external_exports.array(external_exports.string()).min(1).describe("Crit\xE9rios de aceite verific\xE1veis"),
-  validacao: external_exports.string().describe("Comandos ou checagens de valida\xE7\xE3o")
+  validacao: external_exports.string().describe("Comandos ou checagens de valida\xE7\xE3o"),
+  revisao_codex: external_exports.string().optional().describe("Parecer do Codex (codex-plugin-cc) sobre este card e o que foi ajustado. Obrigat\xF3rio quando a revis\xE3o pelo Codex est\xE1 ativada no plugin.")
 };
+var codexReviewOn = () => process.env.TAREFAS_REVISAO_CODEX === "true";
 tool("criar_tarefa", 'Cria um card em "Tarefas de projetos" com status "A fazer", l\xEA o TAR-N gerado e grava o corpo (problema, prompt em bloco de c\xF3digo, crit\xE9rios em lista de marcar e valida\xE7\xE3o). Crie na ordem de depend\xEAncia.', {
   projeto: external_exports.string(),
   nome: external_exports.string().describe('T\xEDtulo no padr\xE3o "<c\xF3digo> \xB7 <tarefa>", ex.: "DB4 \xB7 Vis\xE3o Geral: acertar espa\xE7amentos"'),
@@ -36995,6 +37007,9 @@ tool("criar_tarefa", 'Cria um card em "Tarefas de projetos" com status "A fazer"
   onde: external_exports.string().describe("Arquivos e linhas, ou telas"),
   ...corpoShape
 }, async (a) => {
+  if (codexReviewOn() && !a.revisao_codex?.trim()) {
+    throw new Error('A revis\xE3o pelo Codex est\xE1 ativada: antes de criar, pe\xE7a ao agente codex:codex-rescue (somente leitura) que revise este card, aplique os ajustes e envie o parecer em "revisao_codex". Sem o codex-plugin-cc, desative a op\xE7\xE3o na configura\xE7\xE3o do plugin.');
+  }
   const p = await resolveProject(a.projeto);
   for (const sec of ["# PAPEL", "# CONTEXTO", "# OBJETIVO", "# TAREFAS", "# ESCOPO E PARADA", "# CRIT\xC9RIOS DE ACEITE", "# VALIDA\xC7\xC3O", "# COMMITS", "# AVISO NO CHAT"]) {
     if (!a.prompt.includes(sec)) throw new Error(`O prompt n\xE3o tem a se\xE7\xE3o "${sec}" do esqueleto.`);
@@ -37007,7 +37022,7 @@ tool("criar_tarefa", 'Cria um card em "Tarefas de projetos" com status "A fazer"
     especialista: a.especialista,
     prompt_tipo: a.prompt_tipo,
     onde: a.onde,
-    corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao }
+    corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao, revisao_codex: a.revisao_codex }
   });
   return { projeto: p.nome, ...r, status: "A fazer" };
 });

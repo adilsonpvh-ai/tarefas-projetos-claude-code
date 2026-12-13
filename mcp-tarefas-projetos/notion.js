@@ -1,11 +1,16 @@
-// Acesso ao Notion pela API REST (sem biblioteca). Precisa de NOTION_TOKEN.
-// Bases: "Tarefas de projetos" e "Projetos analisados" da página "Prompt para projetos".
+// Acesso ao Notion pela API REST (sem biblioteca). Precisa de NOTION_TOKEN e NOTION_TASKS_DB.
+// Bases: "Tarefas de projetos" (obrigatória) e "Projetos analisados" (opcional), do modelo descrito no README.
 
 const API = 'https://api.notion.com/v1';
 const VERSION = '2022-06-28';
 
-export const TASKS_DB = process.env.NOTION_TASKS_DB || '42cc80e413108174862ae38dde5ecb93';
 export const PROJECTS_DB = process.env.NOTION_PROJECTS_DB || '';
+
+export function tasksDb() {
+  const id = process.env.NOTION_TASKS_DB;
+  if (!id) throw new Error('NOTION_TASKS_DB não definido: informe o ID da base "Tarefas de projetos" na configuração do plugin (veja o README).');
+  return id;
+}
 
 export const STATUSES = ['A fazer', 'Em andamento', 'Concluída', 'Arquivada'];
 
@@ -14,7 +19,7 @@ export function setFetch(fn) { fetchImpl = fn; } // só para teste
 
 async function call(method, path, body) {
   const token = process.env.NOTION_TOKEN;
-  if (!token) throw new Error('NOTION_TOKEN não definido. Veja o LEIA-ME para criar a integração no Notion.');
+  if (!token) throw new Error('NOTION_TOKEN não definido. Configure o token do Notion na instalação do plugin (veja o README).');
   const res = await fetchImpl(`${API}${path}`, {
     method,
     headers: {
@@ -29,7 +34,7 @@ async function call(method, path, body) {
   try { json = JSON.parse(text); } catch { json = { message: text.slice(0, 300) }; }
   if (!res.ok) {
     const hint = res.status === 404
-      ? ' (a integração foi compartilhada com a página "Prompt para projetos"?)'
+      ? ' (a integração do Notion foi conectada à página que contém as bases?)'
       : '';
     throw new Error(`Notion ${res.status}: ${json.message || 'erro'}${hint}`);
   }
@@ -38,7 +43,7 @@ async function call(method, path, body) {
 
 let schemaCache = null;
 export async function tasksSchema() {
-  if (!schemaCache) schemaCache = (await call('GET', `/databases/${TASKS_DB}`)).properties;
+  if (!schemaCache) schemaCache = (await call('GET', `/databases/${tasksDb()}`)).properties;
   return schemaCache;
 }
 
@@ -96,7 +101,7 @@ async function queryAll(db, body) {
 
 export async function findTask(tar) {
   const n = parseTar(tar);
-  const r = await call('POST', `/databases/${TASKS_DB}/query`, {
+  const r = await call('POST', `/databases/${tasksDb()}/query`, {
     filter: { property: 'ID', unique_id: { equals: n } }, page_size: 1,
   });
   if (!r.results.length) throw new Error(`TAR-${n} não encontrado`);
@@ -108,7 +113,7 @@ export async function getPage(id) { return call('GET', `/pages/${id}`); }
 export async function listProjects() {
   if (!PROJECTS_DB) {
     // Sem a base de projetos configurada: descobre os projetos pelas relações dos cards
-    const pages = await queryAll(TASKS_DB, {});
+    const pages = await queryAll(tasksDb(), {});
     const ids = [...new Set(pages.flatMap((p) => readProp(p.properties.Projeto) || []))];
     const out = [];
     for (const id of ids) {
@@ -138,7 +143,7 @@ export async function resolveProject(nameOrId) {
 }
 
 export async function tasksOfProject(projectId) {
-  const pages = await queryAll(TASKS_DB, { filter: { property: 'Projeto', relation: { contains: projectId } } });
+  const pages = await queryAll(tasksDb(), { filter: { property: 'Projeto', relation: { contains: projectId } } });
   return pages.map(shapeTask);
 }
 
@@ -187,7 +192,11 @@ const chunk = (s, n = 1900) => {
 };
 const rt = (s) => chunk(String(s)).map((c) => ({ type: 'text', text: { content: c } }));
 
-export function buildBlocks({ problema, depende_de, prompt, criterios, validacao }) {
+export function buildBlocks({ problema, depende_de, prompt, criterios, validacao, revisao_codex }) {
+  const review = revisao_codex?.trim()
+    ? [{ type: 'heading_2', heading_2: { rich_text: rt('Revisão Codex') } },
+      ...revisao_codex.split(/\n{2,}/).filter(Boolean).map((p) => ({ type: 'paragraph', paragraph: { rich_text: rt(p) } }))]
+    : [];
   const blocks = [
     { type: 'heading_2', heading_2: { rich_text: rt('Problema e impacto') } },
     ...String(problema).split(/\n{2,}/).filter(Boolean).map((p) => ({ type: 'paragraph', paragraph: { rich_text: rt(p) } })),
@@ -198,6 +207,7 @@ export function buildBlocks({ problema, depende_de, prompt, criterios, validacao
     ...criterios.map((c) => ({ type: 'to_do', to_do: { rich_text: rt(c), checked: false } })),
     { type: 'heading_2', heading_2: { rich_text: rt('Validação') } },
     { type: 'paragraph', paragraph: { rich_text: rt(validacao) } },
+    ...review,
   ];
   return blocks.map((b) => ({ object: 'block', ...b }));
 }
@@ -220,7 +230,7 @@ export async function createTask({ projectId, nome, severidade, area, especialis
   if (process.env.NOTION_RESPONSAVEL_ID && schema['Responsável']) {
     props['Responsável'] = { people: [{ id: process.env.NOTION_RESPONSAVEL_ID }] };
   }
-  const page = await call('POST', '/pages', { parent: { database_id: TASKS_DB }, properties: props });
+  const page = await call('POST', '/pages', { parent: { database_id: tasksDb() }, properties: props });
   // O TAR-N só existe depois de criar: lê e troca o marcador "TAR-N" no corpo
   const fresh = await getPage(page.id);
   const n = readProp(fresh.properties.ID);
@@ -228,7 +238,7 @@ export async function createTask({ projectId, nome, severidade, area, especialis
   const fix = (s) => String(s).replace(/TAR-N\b/g, tar);
   const blocks = buildBlocks({
     problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt),
-    criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao),
+    criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao), revisao_codex: corpo.revisao_codex,
   });
   for (let i = 0; i < blocks.length; i += 90) {
     await call('PATCH', `/blocks/${page.id}/children`, { children: blocks.slice(i, i + 90) });

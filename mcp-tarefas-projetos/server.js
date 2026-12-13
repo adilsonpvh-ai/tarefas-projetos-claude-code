@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// MCP "tarefas-projetos": fila de tarefas do Notion (Prompt para projetos) para o Claude Code.
+// MCP "tarefas-projetos": fila de tarefas de projetos no Notion para o Claude Code.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -9,7 +9,7 @@ import * as notion from './notion.js';
 import { pickNext } from './queue.js';
 
 const run = promisify(execFile);
-const server = new McpServer({ name: 'tarefas-projetos', version: '1.0.0' });
+const server = new McpServer({ name: 'tarefas-projetos', version: '2.0.0' });
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${err.message}` }] });
@@ -68,7 +68,10 @@ const corpoShape = {
   prompt: z.string().min(200).describe('Prompt completo no ESQUELETO da skill. Use "TAR-N" onde entra o número do próprio card (COMMITS e AVISO NO CHAT): é trocado pelo número real.'),
   criterios: z.array(z.string()).min(1).describe('Critérios de aceite verificáveis'),
   validacao: z.string().describe('Comandos ou checagens de validação'),
+  revisao_codex: z.string().optional().describe('Parecer do Codex (codex-plugin-cc) sobre este card e o que foi ajustado. Obrigatório quando a revisão pelo Codex está ativada no plugin.'),
 };
+
+const codexReviewOn = () => process.env.TAREFAS_REVISAO_CODEX === 'true';
 
 tool('criar_tarefa', 'Cria um card em "Tarefas de projetos" com status "A fazer", lê o TAR-N gerado e grava o corpo (problema, prompt em bloco de código, critérios em lista de marcar e validação). Crie na ordem de dependência.', {
   projeto: z.string(),
@@ -80,12 +83,15 @@ tool('criar_tarefa', 'Cria um card em "Tarefas de projetos" com status "A fazer"
   onde: z.string().describe('Arquivos e linhas, ou telas'),
   ...corpoShape,
 }, async (a) => {
+  if (codexReviewOn() && !a.revisao_codex?.trim()) {
+    throw new Error('A revisão pelo Codex está ativada: antes de criar, peça ao agente codex:codex-rescue (somente leitura) que revise este card, aplique os ajustes e envie o parecer em "revisao_codex". Sem o codex-plugin-cc, desative a opção na configuração do plugin.');
+  }
   const p = await notion.resolveProject(a.projeto);
   for (const sec of ['# PAPEL', '# CONTEXTO', '# OBJETIVO', '# TAREFAS', '# ESCOPO E PARADA', '# CRITÉRIOS DE ACEITE', '# VALIDAÇÃO', '# COMMITS', '# AVISO NO CHAT']) {
     if (!a.prompt.includes(sec)) throw new Error(`O prompt não tem a seção "${sec}" do esqueleto.`);
   }
   const r = await notion.createTask({ projectId: p.id, nome: a.nome, severidade: a.severidade, area: a.area, especialista: a.especialista, prompt_tipo: a.prompt_tipo, onde: a.onde,
-    corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao } });
+    corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao, revisao_codex: a.revisao_codex } });
   return { projeto: p.nome, ...r, status: 'A fazer' };
 });
 

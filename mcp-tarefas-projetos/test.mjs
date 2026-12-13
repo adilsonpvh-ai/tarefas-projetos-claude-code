@@ -23,12 +23,30 @@ test('pickNext respeita dependências e a ordem do nome', () => {
   assert.deepEqual(r.blocked, [{ tar: 'TAR-216', nome: '39 · DB2', espera: ['TAR-215'] }]);
 });
 
+test('tasksDb exige NOTION_TASKS_DB (sem ID fixo de workspace)', () => {
+  delete process.env.NOTION_TASKS_DB;
+  assert.throws(() => notion.tasksDb(), /NOTION_TASKS_DB/);
+  process.env.NOTION_TASKS_DB = 'db1';
+  assert.equal(notion.tasksDb(), 'db1');
+});
+
+test('buildBlocks grava a revisão do Codex só quando enviada', () => {
+  const base = { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v' };
+  const heads = (bs) => bs.filter((b) => b.type === 'heading_2').map((b) => b.heading_2.rich_text[0].text.content);
+  assert.ok(!heads(notion.buildBlocks(base)).includes('Revisão Codex'));
+  assert.ok(!heads(notion.buildBlocks({ ...base, revisao_codex: '  ' })).includes('Revisão Codex'));
+  const bs = notion.buildBlocks({ ...base, revisao_codex: 'ok\n\najustei critério 2' });
+  assert.equal(heads(bs).at(-1), 'Revisão Codex');
+  assert.equal(bs.at(-1).paragraph.rich_text[0].text.content, 'ajustei critério 2');
+});
+
 test('createTask troca TAR-N pelo número real e divide texto longo', async () => {
   process.env.NOTION_TOKEN = 'x';
+  process.env.NOTION_TASKS_DB = 'db1';
   const calls = [];
   notion.setFetch(async (url, opt) => {
     calls.push({ url, method: opt.method, body: opt.body && JSON.parse(opt.body) });
-    const json = url.endsWith('/databases/' + notion.TASKS_DB) ? { properties: { Status: { type: 'select' }, Severidade: {}, 'Área': {}, Especialista: {}, Prompt: {} } }
+    const json = url.endsWith('/databases/db1') ? { properties: { Status: { type: 'select' }, Severidade: {}, 'Área': {}, Especialista: {}, Prompt: {} } }
       : opt.method === 'POST' ? { id: 'pg1' }
       : url.endsWith('/pages/pg1') ? { id: 'pg1', url: 'u', properties: { ID: { type: 'unique_id', unique_id: { number: 300 } } } } : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(json) };

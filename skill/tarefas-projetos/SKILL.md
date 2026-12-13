@@ -1,6 +1,6 @@
 ---
 name: tarefas-projetos
-description: Fila de tarefas dos projetos no Notion (Prompt para projetos), direto no Claude Code. Use quando o usuário pedir a próxima tarefa, pedir para criar tarefa ou prompt de correção, conferir se um TAR-N foi feito, ou ver a tela rodando e comparar com o desenho aprovado.
+description: Fila de tarefas dos projetos no Notion, direto no Claude Code. Use quando o usuário pedir a próxima tarefa, pedir para criar tarefa ou prompt de correção, conferir se um TAR-N foi feito, ou ver a tela rodando e comparar com o desenho aprovado.
 ---
 
 # Tarefas de projetos
@@ -29,6 +29,10 @@ Responda em português. O projeto é o do repositório aberto; se o nome não fo
 1. Leia o que orienta antes de arquivos soltos: `AGENTS.md`/`CLAUDE.md`, depois só os arquivos da área pedida. Leia o bloco inteiro de cada achado e quem o chama.
 2. Divida em etapas pequenas (no máximo 8 arquivos em "Pode alterar" por etapa). Pedido visual sem desenho aprovado: mostre a proposta e espere o ok antes de criar o card.
 3. Escreva o prompt de cada etapa no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o texto `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo número real. Em "Depende de", use o TAR-N real dos cards anteriores.
+   **Revisão pelo Codex (opcional).** Opção do plugin `revisao_codex` = `${user_config.revisao_codex}`.
+   - `true`: antes de cada `criar_tarefa`, chame o agente `codex:codex-rescue` (do codex-plugin-cc) com o pedido: "Somente leitura, sem editar arquivos e sem `--write`: revise este card de tarefa. Aponte evidência fraca, escopo grande ou vago, critérios de aceite não verificáveis, validação que não prova o resultado e riscos. Responda em lista curta." e cole o rascunho (nome, onde, problema, prompt, critérios, validação). Aplique os ajustes pertinentes e envie em `revisao_codex` o parecer resumido e o que foi ajustado ou recusado, com o motivo. Nunca invente o parecer.
+   - Se o agente não existir ou falhar: pare e avise. Para usar, instale com `/plugin marketplace add openai/codex-plugin-cc`, `/plugin install codex@openai-codex` e `/codex:setup` (exige conta ChatGPT ou chave da OpenAI); ou desative a opção em `/plugin` > tarefas-projetos > configurar.
+   - `false` ou vazio: não chame o Codex e não envie `revisao_codex`.
 4. No fim, mostre a tabela `Ordem | TAR-N | Etapa | Depende de | Status` com os links.
 
 ### Esqueleto do prompt

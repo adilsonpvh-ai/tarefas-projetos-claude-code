@@ -1,7 +1,7 @@
 {
   "name": "tarefas-projetos",
-  "version": "1.0.0",
-  "description": "Fila de tarefas dos projetos no Notion (Prompt para projetos): proxima tarefa, criar, conferir e fechar cards TAR-N direto no Claude Code.",
+  "version": "2.0.0",
+  "description": "Fila de tarefas de projetos no Notion para o Claude Code: próxima tarefa liberada, criar cards com prompt pronto, conferir no git e fechar. Revisão opcional dos cards pelo Codex.",
   "author": {
     "name": "adilsonpvh-ai",
     "url": "https://github.com/adilsonpvh-ai"
@@ -21,8 +21,10 @@
       ],
       "env": {
         "NOTION_TOKEN": "${user_config.notion_token}",
+        "NOTION_TASKS_DB": "${user_config.notion_tasks_db}",
+        "NOTION_PROJECTS_DB": "${user_config.notion_projects_db}",
         "NOTION_RESPONSAVEL_ID": "${user_config.notion_responsavel_id}",
-        "NOTION_PROJECTS_DB": "${user_config.notion_projects_db}"
+        "TAREFAS_REVISAO_CODEX": "${user_config.revisao_codex}"
       }
     }
   },
@@ -34,22 +36,35 @@
       "sensitive": true,
       "required": true
     },
-    "notion_responsavel_id": {
+    "notion_tasks_db": {
       "type": "string",
-      "title": "ID do responsavel (opcional)",
-      "description": "ID do usuario no Notion para preencher \"Responsavel\" nos cards novos. Vazio: nao preenche.",
-      "default": ""
+      "title": "ID da base Tarefas de projetos",
+      "description": "ID da base de tarefas do seu Notion (os 32 caracteres no link da base). Veja o README.",
+      "required": true
     },
     "notion_projects_db": {
       "type": "string",
       "title": "ID da base Projetos analisados (opcional)",
       "description": "Acelera a listagem de projetos. Vazio: o MCP procura a base sozinho.",
       "default": ""
+    },
+    "notion_responsavel_id": {
+      "type": "string",
+      "title": "ID do responsavel (opcional)",
+      "description": "ID do usuario no Notion para preencher \"Responsavel\" nos cards novos. Vazio: nao preenche.",
+      "default": ""
+    },
+    "revisao_codex": {
+      "type": "boolean",
+      "title": "Revisar cards com o Codex",
+      "description": "Antes de criar cada card, o Codex (codex-plugin-cc da OpenAI) revisa o prompt e os critérios. Exige o plugin codex instalado e uma conta ChatGPT ou chave da OpenAI.",
+      "default": false
     }
   },
   "network": {
     "hosts": [
       "api.notion.com"
     ]
-  }
+  },
+  "license": "LicenseRef-Proprietary"
 }

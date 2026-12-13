@@ -15,7 +15,7 @@ neste repositório pode editar arquivos, instalar dependências, commitar e dar 
 - Instalar: `NODE_OPTIONS=--use-system-ca npm ci`
 - Testar: `npm test`
 - Build do plugin: `npm run build` (gera `dist/server.js`, que o plugin usa; commite o `dist/` junto com qualquer mudança no código)
-- Rodar: `node server.js` (precisa de `NOTION_TOKEN` no ambiente)
+- Rodar: `node server.js` (precisa de `NOTION_TOKEN` e `NOTION_TASKS_DB` no ambiente; `TAREFAS_REVISAO_CODEX=true` exige parecer do Codex no `criar_tarefa`)
 
 ## Regras
 - `NOTION_TOKEN` só por variável de ambiente; nunca no código, em `.env` commitado ou em log.
