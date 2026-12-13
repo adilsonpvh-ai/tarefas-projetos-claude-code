@@ -1,7 +1,7 @@
 // Acesso ao Notion pela API REST (sem biblioteca). Precisa de NOTION_TOKEN e NOTION_TASKS_DB.
 // Bases: "Tarefas de projetos" (obrigatória) e "Projetos analisados" (opcional), do modelo descrito no README.
-import { readFile } from 'node:fs/promises';
-import { basename, extname } from 'node:path';
+import { lstat, readFile } from 'node:fs/promises';
+import { basename, extname, isAbsolute } from 'node:path';
 
 const API = 'https://api.notion.com/v1';
 const VERSION = '2022-06-28';
@@ -19,8 +19,17 @@ export const STATUSES = ['A fazer', 'Em andamento', 'Concluída', 'Arquivada'];
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
 const MAX_UPLOAD = 20 * 1024 * 1024; // limite do envio simples do Notion
 
+// Confere a assinatura do arquivo: só sobe imagem de verdade, não um arquivo qualquer renomeado.
+export function isImageData(data, type) {
+  const head = (a, b) => data.subarray(a, b).toString('latin1');
+  if (type === 'image/png') return head(0, 8) === '\x89PNG\r\n\x1a\n';
+  if (type === 'image/jpeg') return data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+  if (type === 'image/gif') return head(0, 4) === 'GIF8';
+  return head(0, 4) === 'RIFF' && head(8, 12) === 'WEBP';
+}
+
 let fetchImpl = (...args) => fetch(...args);
-export function setFetch(fn) { fetchImpl = fn; } // só para teste
+export function setFetch(fn) { fetchImpl = fn; schemaCache = null; } // só para teste
 
 async function call(method, path, body) {
   const token = process.env.NOTION_TOKEN;
@@ -81,6 +90,7 @@ export function shapeTask(page) {
     area: readProp(p['Área']),
     especialista: readProp(p.Especialista),
     prompt_tipo: readProp(p.Prompt),
+    ia_recomendada: readProp(p['IA recomendada']),
     onde: readProp(p.Onde),
     projeto_ids: readProp(p.Projeto) || [],
     page_id: page.id,
@@ -118,10 +128,15 @@ export async function getPage(id) { return call('GET', `/pages/${id}`); }
 
 // Envia uma captura local ao Notion e devolve o id para um bloco de imagem.
 export async function uploadImage(file) {
+  // Caminho de rede (\\host, //host, \\?\) faria o Windows enviar a credencial NTLM ao abrir: recusa antes de tocar no disco.
+  if (!isAbsolute(file) || /^[\\/]{2}/.test(file)) throw new Error(`Print "${file}" precisa ser um caminho absoluto local (sem caminho de rede).`);
   const type = IMAGE_TYPES[extname(file).toLowerCase()];
   if (!type) throw new Error(`Print "${file}" não é imagem (png, jpg, webp ou gif).`);
-  const data = await readFile(file).catch(() => { throw new Error(`Print "${file}" não encontrado.`); });
-  if (data.length > MAX_UPLOAD) throw new Error(`Print "${file}" passa de 20 MB.`);
+  const info = await lstat(file).catch(() => { throw new Error(`Print "${file}" não encontrado.`); });
+  if (!info.isFile()) throw new Error(`Print "${file}" não é um arquivo comum (atalhos e pastas são recusados).`);
+  if (info.size > MAX_UPLOAD) throw new Error(`Print "${file}" passa de 20 MB.`);
+  const data = await readFile(file);
+  if (!isImageData(data, type)) throw new Error(`Print "${file}" não é uma imagem válida.`);
   const up = await call('POST', '/file_uploads', {});
   const form = new FormData();
   form.append('file', new Blob([data], { type }), basename(file));
@@ -241,15 +256,21 @@ function statusProp(schema, name) {
   return { [type]: { name } };
 }
 
-export async function createTask({ projectId, nome, severidade, area, especialista, prompt_tipo, onde, corpo }) {
+export async function createTask({ projectId, nome, severidade, area, especialista, prompt_tipo, onde, ia_recomendada, corpo }) {
   const schema = await tasksSchema();
+  const iaCol = schema['IA recomendada'];
+  if (ia_recomendada && iaCol?.select) {
+    const opcoes = (iaCol.select.options || []).map((o) => o.name);
+    // o Notion criaria a opção nova sozinho; a base só aceita as que já existem
+    if (!opcoes.includes(ia_recomendada)) throw new Error(`"${ia_recomendada}" não é opção de "IA recomendada". Use uma de: ${opcoes.join(' | ')}.`);
+  }
   const props = {
     'Nome da tarefa': { title: rt(nome) },
     Projeto: { relation: [{ id: projectId }] },
     Status: statusProp(schema, 'A fazer'),
     Onde: { rich_text: rt(onde || '') },
   };
-  const sel = { Severidade: severidade, 'Área': area, Especialista: especialista, Prompt: prompt_tipo };
+  const sel = { Severidade: severidade, 'Área': area, Especialista: especialista, Prompt: prompt_tipo, 'IA recomendada': ia_recomendada };
   for (const [k, v] of Object.entries(sel)) if (v && schema[k]) props[k] = { select: { name: v } };
   if (process.env.NOTION_RESPONSAVEL_ID && schema['Responsável']) {
     props['Responsável'] = { people: [{ id: process.env.NOTION_RESPONSAVEL_ID }] };

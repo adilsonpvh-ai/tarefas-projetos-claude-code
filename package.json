@@ -1,6 +1,6 @@
 {
   "name": "mcp-tarefas-projetos",
-  "version": "2.1.0",
+  "version": "2.1.2",
   "description": "MCP da fila de tarefas de projetos no Notion para o Claude Code",
   "type": "module",
   "bin": {

@@ -46,7 +46,9 @@ test('createTask envia os prints ao Notion e anexa como imagem', async () => {
   const { tmpdir } = await import('node:os');
   const dir = await mkdtemp(join(tmpdir(), 'tp-'));
   const png = join(dir, 'tela.png');
-  await writeFile(png, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  await writeFile(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]));
+  const fake = join(dir, "fake.png");
+  await writeFile(fake, "NOTION_TOKEN=segredo");
   process.env.NOTION_TOKEN = 'x';
   process.env.NOTION_TASKS_DB = 'db1';
   const calls = [];
@@ -68,6 +70,11 @@ test('createTask envia os prints ao Notion e anexa como imagem', async () => {
   assert.deepEqual(img.image.file_upload, { id: 'up1' });
   await assert.rejects(notion.createTask({ projectId: 'p', nome: 'V', onde: 'h', corpo: { ...corpo, prints: [join(dir, 'a.txt')] } }), /não é imagem/);
   await assert.rejects(notion.createTask({ projectId: 'p', nome: 'V', onde: 'h', corpo: { ...corpo, prints: [join(dir, 'nao.png')] } }), /não encontrado/);
+  for (const bad of ['\\\\atacante\\share\\x.png', '//atacante/share/x.png', '\\\\?\\C:\\x.png', 'relativo/x.png']) {
+    await assert.rejects(notion.uploadImage(bad), /caminho absoluto local/, bad);
+  }
+  await assert.rejects(notion.uploadImage(fake), /não é uma imagem válida/);
+  assert.equal(calls.filter((c) => c.url.endsWith('/file_uploads')).length, 1, 'nenhum upload extra após os casos recusados');
 });
 
 test('createTask troca TAR-N pelo número real e divide texto longo', async () => {
@@ -90,4 +97,25 @@ test('createTask troca TAR-N pelo número real e divide texto longo', async () =
   assert.ok(code[0].text.content.startsWith('fecha TAR-300'));
   assert.equal(patch.body.children.find((b) => b.type === 'to_do').to_do.rich_text[0].text.content, 'c1 TAR-300');
   assert.deepEqual(calls.find((c) => c.method === 'POST').body.properties.Status, { select: { name: 'A fazer' } });
+});
+
+test('IA recomendada: grava só opção existente e volta no shapeTask', async () => {
+  process.env.NOTION_TOKEN = 'x';
+  process.env.NOTION_TASKS_DB = 'db1';
+  const calls = [];
+  notion.setFetch(async (url, opt) => {
+    calls.push({ url, method: opt.method, body: opt.body && JSON.parse(opt.body) });
+    const json = url.endsWith('/databases/db1') ? { properties: { Status: { type: 'status' }, 'IA recomendada': { type: 'select', select: { options: [{ name: 'Sonnet 5.5 · Medium' }] } } } }
+      : opt.method === 'POST' ? { id: 'pg1' }
+      : url.endsWith('/pages/pg1') ? { id: 'pg1', url: 'u', properties: { ID: { type: 'unique_id', unique_id: { number: 7 } } } } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(json) };
+  });
+  const base = { projectId: 'p', nome: 'X · y', severidade: 'Médio', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a.js',
+    corpo: { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v' } };
+  await assert.rejects(notion.createTask({ ...base, ia_recomendada: 'GPT-9' }), /não é opção de "IA recomendada".*Sonnet 5\.5 · Medium/);
+  assert.equal(calls.filter((c) => c.method === 'POST').length, 0);
+  await notion.createTask({ ...base, ia_recomendada: 'Sonnet 5.5 · Medium' });
+  assert.deepEqual(calls.find((c) => c.method === 'POST').body.properties['IA recomendada'], { select: { name: 'Sonnet 5.5 · Medium' } });
+  const t = notion.shapeTask({ id: 'pg1', url: 'u', properties: { 'IA recomendada': { type: 'select', select: { name: 'Opus 5.5 · High' } } } });
+  assert.equal(t.ia_recomendada, 'Opus 5.5 · High');
 });

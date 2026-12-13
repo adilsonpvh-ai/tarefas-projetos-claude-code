@@ -11,7 +11,7 @@ Plugin para o Claude Code que transforma uma base do Notion numa fila de execuç
 | `proxima_tarefa` | Devolve a próxima tarefa "A fazer" com todas as dependências concluídas, com o prompt completo. |
 | `ler_tarefa` | Lê um card pelo TAR-N. |
 | `iniciar_tarefa` | Muda o card para "Em andamento". |
-| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca `TAR-N` pelo número real e anexa capturas de tela (`prints`) em "Evidência visual". |
+| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca `TAR-N` pelo número real e anexa capturas de tela (`prints`) em "Evidência visual"; preenche `IA recomendada` (modelo por card). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o TAR-N e os arquivos tocados. |
 | `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. |
 
@@ -44,6 +44,7 @@ Crie uma página (ex.: "Tarefas de projetos") com duas bases. Os nomes das propr
 | `Especialista` | Seleção | não | `Arquitetura`, `Front-end`, `Back-end`, `Banco de dados`, `Segurança`, `Performance`, `UI/UX`, `Acessibilidade`, `QA`, `DevOps` |
 | `Prompt` | Seleção | não | `Prompt 1 - Críticas`, `Prompt 2 - Código`, `Prompt 3 - Visual`, `Prompt 4 - Ajustes` |
 | `Responsável` | Pessoa | não | |
+| `IA recomendada` | Seleção | não | Modelo e esforço por card (ex.: `Sonnet 5.5 · Medium`); o `criar_tarefa` só aceita opções que já existem |
 
 O ID de uma base são os 32 caracteres do link dela: `notion.so/<espaço>/`**`0123456789abcdef0123456789abcdef`**`?v=...`.
 

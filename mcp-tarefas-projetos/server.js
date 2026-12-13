@@ -9,7 +9,7 @@ import * as notion from './notion.js';
 import { pickNext } from './queue.js';
 
 const run = promisify(execFile);
-const server = new McpServer({ name: 'tarefas-projetos', version: '2.1.0' });
+const server = new McpServer({ name: 'tarefas-projetos', version: '2.1.2' });
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${err.message}` }] });
@@ -82,6 +82,7 @@ tool('criar_tarefa', 'Cria um card em "Tarefas de projetos" com status "A fazer"
   especialista: z.enum(['Arquitetura', 'Front-end', 'Back-end', 'Banco de dados', 'Segurança', 'Performance', 'UI/UX', 'Acessibilidade', 'QA', 'DevOps']),
   prompt_tipo: z.enum(['Prompt 1 - Críticas', 'Prompt 2 - Código', 'Prompt 3 - Visual', 'Prompt 4 - Ajustes']),
   onde: z.string().describe('Arquivos e linhas, ou telas'),
+  ia_recomendada: z.string().optional().describe('Modelo e esforço para executar no Claude Code, igual a uma opção da coluna "IA recomendada" da base (ex.: "Sonnet 5.5 · Medium"). Ignorado se a base não tiver a coluna.'),
   ...corpoShape,
 }, async (a) => {
   if (codexReviewOn() && !a.revisao_codex?.trim()) {
@@ -91,7 +92,7 @@ tool('criar_tarefa', 'Cria um card em "Tarefas de projetos" com status "A fazer"
   for (const sec of ['# PAPEL', '# CONTEXTO', '# OBJETIVO', '# TAREFAS', '# ESCOPO E PARADA', '# CRITÉRIOS DE ACEITE', '# VALIDAÇÃO', '# COMMITS', '# AVISO NO CHAT']) {
     if (!a.prompt.includes(sec)) throw new Error(`O prompt não tem a seção "${sec}" do esqueleto.`);
   }
-  const r = await notion.createTask({ projectId: p.id, nome: a.nome, severidade: a.severidade, area: a.area, especialista: a.especialista, prompt_tipo: a.prompt_tipo, onde: a.onde,
+  const r = await notion.createTask({ projectId: p.id, nome: a.nome, severidade: a.severidade, area: a.area, especialista: a.especialista, prompt_tipo: a.prompt_tipo, onde: a.onde, ia_recomendada: a.ia_recomendada,
     corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao, revisao_codex: a.revisao_codex, prints: a.prints } });
   return { projeto: p.nome, ...r, status: 'A fazer' };
 });

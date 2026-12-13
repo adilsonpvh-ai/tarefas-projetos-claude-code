@@ -32,8 +32,32 @@ Responda em português. O projeto é o do repositório aberto; se o nome não fo
    c. Se existir `graphify-out/graph.json`: se houver commits depois da última geração, rode `graphify update .` (sem LLM, só o que mudou). Depois localize com `graphify query "<pergunta sobre a área>" --budget 1500`, `graphify explain "<símbolo>"` ou `graphify path "<A>" "<B>"`, e abra só os trechos apontados (leitura por faixa de linhas).
    d. Sem grafo: se a skill `graphify` estiver instalada, gere uma vez com `/graphify .` e siga o passo c; as próximas análises reaproveitam o grafo. Sem ela, use Grep/Glob direcionados à área.
    Leia o bloco inteiro de cada achado e quem o chama, e nada além disso.
+   Analise só com as lentes que se aplicam, os mesmos valores do campo Especialista: Arquitetura, Front-end, Back-end, Banco de dados, Segurança, Performance, UI/UX, Acessibilidade, QA, DevOps.
+   - Só entra achado com evidência (arquivo:linha, ou tela e elemento). O que não deu para confirmar é "a verificar", não problema.
+   - Severidade: Crítico (quebra, perde dados ou expõe segurança) · Alto (bug relevante ou experiência muito ruim) · Médio (qualidade e manutenção) · Baixo (polimento).
+   - Segredo encontrado no código é achado Crítico; nunca repita o valor no chat, no prompt ou no card.
+   - Anote também o que funciona e deve ser preservado (vai em "Preservar" no prompt).
 2. Divida em etapas pequenas (no máximo 8 arquivos em "Pode alterar" por etapa). Pedido visual sem desenho aprovado: mostre a proposta e espere o ok antes de criar o card.
-3. Escreva o prompt de cada etapa no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o texto `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo número real. Em "Depende de", use o TAR-N real dos cards anteriores. Achado visual: tire as capturas (seção 4) e envie os caminhos em `prints`.
+3. **Confirmação antes do Notion.** Mostre a tabela `ID | Severidade | Área | Onde | Problema | Etapa` e o prompt de cada etapa, e pergunte quais etapas o usuário confirma. Só etapa confirmada vira card; as outras ficam só no chat. Item "a verificar" confirmado vira card com nome iniciando por "Verificar" e prompt que pede a checagem e o relato, sem alterar código.
+   Antes de criar, chame `listar_tarefas(projeto)`: se já existir card com o mesmo nome, não duplique; avise e mostre o TAR-N existente.
+   Escreva o prompt de cada etapa confirmada no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o texto `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo número real. Em "Depende de", use o TAR-N real dos cards anteriores. Achado visual: tire as capturas (seção 4) e envie os caminhos em `prints`.
+   Envie também `ia_recomendada` em todo card, com o nome exato de uma opção da coluna "IA recomendada" da base (se a skill `ia-recomendada-tarefas` estiver instalada, siga a tabela dela). Sem ela: Haiku 5.5 · Low para ajuste mecânico em um arquivo; Sonnet 5.5 · Medium para correção comum em poucos arquivos; Sonnet 5.5 · High para vários arquivos ou lógica de negócio; Opus 5.5 · High para segurança, banco, migração ou severidade Crítico; Opus 5.5 · Max para refatoração ampla ou bug sem causa conhecida. Na dúvida entre dois níveis, suba se a severidade for Alto ou Crítico. Se a base não tiver a coluna, a ferramenta ignora o campo. Ao mostrar `ler_tarefa` ou `proxima_tarefa`, diga a IA recomendada antes do prompt.
+   **Skills e MCP no prompt.** Indique só o que resolve uma tarefa concreta da etapa, sempre como opcional, dizendo para quê e em qual tarefa. Primeiro as skills do próprio projeto (`.claude/skills/`, citadas no AGENTS.md ou CLAUDE.md). Depois, pelo achado:
+
+   | Achado | Skill | MCP |
+   |---|---|---|
+   | Visual genérico, sem hierarquia ou inconsistente | `frontend-design` | Figma, shadcn |
+   | Layout diferente do design | `frontend-design` | Figma ("o frame [link] é a fonte da verdade") |
+   | Gráficos ou dashboards confusos | `dataviz` | — |
+   | Bug em fluxo de tela | — | Playwright (percorrer o fluxo depois da correção), Chrome DevTools |
+   | Página lenta, erro de console ou de rede | — | Chrome DevTools (console, rede, trace) |
+   | Uso errado ou antigo de biblioteca | — | Context7 ("consulte a documentação atual de [biblioteca] antes de alterar") |
+   | Banco, permissões, consultas | — | Supabase (projeto de desenvolvimento, somente leitura) ou o do banco usado |
+   | Erros em produção | — | Sentry |
+   | Sistema gera ou lê docx, pdf, xlsx ou pptx | `docx`, `pdf`, `xlsx`, `pptx` | — |
+   | Trabalho com issues ou PR | — | GitHub |
+
+   O prompt roda em outra ferramenta (Lovable, Cursor, Antigravity): ela pode não ter a skill ou o MCP. Nesse caso, escreva a orientação como instrução dentro do prompt e avise o usuário do que ele precisa instalar ou conectar.
    **Revisão pelo Codex (opcional).** Opção do plugin `revisao_codex` = `${user_config.revisao_codex}`.
    - `true`: antes de cada `criar_tarefa`, chame o agente `codex:codex-rescue` (do codex-plugin-cc) com o pedido: "Somente leitura, sem editar arquivos e sem `--write`: revise este card de tarefa. Aponte evidência fraca, escopo grande ou vago, critérios de aceite não verificáveis, validação que não prova o resultado e riscos. Responda em lista curta." e cole o rascunho (nome, onde, problema, prompt, critérios, validação). Aplique os ajustes pertinentes e envie em `revisao_codex` o parecer resumido e o que foi ajustado ou recusado, com o motivo. Nunca invente o parecer.
    - Se o agente não existir ou falhar: pare e avise. Para usar, instale com `/plugin marketplace add openai/codex-plugin-cc`, `/plugin install codex@openai-codex` e `/codex:setup` (exige conta ChatGPT ou chave da OpenAI); ou desative a opção em `/plugin` > tarefas-projetos > configurar.
@@ -62,9 +86,11 @@ Preservar: [o que já funciona].
 2. Abra só o citado em TAREFAS e chamadas diretas.
 3. Escreva o plano em até 5 linhas e siga direto para a edição.
 
-# SKILLS DO SISTEMA
-- Use `[nome]` ([caminho]): [para quê].
-(Se nenhuma: "Nenhuma skill específica para esta etapa.")
+# SKILLS E MCP (use se estiverem disponíveis)
+- Skill `[nome]` ([caminho, se for do projeto]): [para quê], na tarefa [N].
+- MCP [nome]: [para quê], na tarefa [N] ou na validação.
+Se algum não estiver disponível, siga sem ele e avise no final.
+(Se nenhum: "Nenhuma skill ou MCP específico para esta etapa.")
 
 # TAREFAS (na ordem)
 1. `[arquivo:linha ou tela/elemento]` — Problema: [...]. Correção: [...].
