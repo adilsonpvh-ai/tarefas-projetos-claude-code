@@ -7,7 +7,7 @@ neste repositório pode editar arquivos, instalar dependências, commitar e dar 
 ## O que é
 - `mcp-tarefas-projetos/`: servidor MCP (stdio, Node 18+, ESM) que lê e grava os cards da base "Tarefas de projetos" do Notion.
   - `server.js`: registro das ferramentas MCP. `notion.js`: API REST do Notion. `queue.js`: regra da próxima tarefa (`pickNext`).
-- `skill/tarefas-projetos/SKILL.md`: skill com as regras de uso do MCP.
+- `skill/tarefas-projetos/SKILL.md`: skill com as regras de uso do MCP. Fora do plugin de propósito (sem `"skills"` no `plugin.json`): instalada como skill pessoal em `~/.claude/skills/tarefas-projetos/` para o comando ser só `/tarefas-projetos`.
 - `.claude-plugin/`: `plugin.json` (plugin = MCP + skill, token via userConfig no keychain) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`).
 - Remoto: `github.com/adilsonpvh-ai/tarefas-projetos-claude-code` (privado).
 

@@ -9,28 +9,36 @@ import * as notion from './notion.js';
 import { pickNext } from './queue.js';
 
 const run = promisify(execFile);
-const server = new McpServer({ name: 'tarefas-projetos', version: '2.1.3' });
+const server = new McpServer({ name: 'tarefas-projetos', version: '2.2.0' });
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${err.message}` }] });
 const tool = (name, description, shape, fn) => server.registerTool(name, { description, inputSchema: shape },
   async (args) => { try { return ok(await fn(args)); } catch (err) { return fail(err); } });
 
+// Card "A fazer" vira "Em andamento" ao começar; outros status ficam como estão.
+async function startIfTodo(t) {
+  if (t.status !== 'A fazer') return t.status;
+  await notion.setStatus(t.page_id, 'Em andamento');
+  return 'Em andamento';
+}
+
 tool('listar_projetos', 'Lista os projetos (sistemas) registrados no Notion.', {}, () => notion.listProjects());
 
-tool('listar_tarefas', 'Lista os cards de um projeto, com TAR-N, status e dependências. Use para ver a fila.', {
+tool('listar_tarefas', 'Lista os cards de um projeto, com TAR-N, status e dependências, e diz se a revisão pelo Codex está ativada (revisao_codex). Use para ver a fila.', {
   projeto: z.string().describe('Nome (ou parte do nome) do projeto, ex.: "Pagamentos IAAMO"'),
   status: z.enum(notion.STATUSES).optional().describe('Filtra por status'),
 }, async ({ projeto, status }) => {
   const p = await notion.resolveProject(projeto);
   const tasks = (await notion.tasksOfProject(p.id)).filter((t) => !status || t.status === status);
   tasks.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }));
-  return { projeto: p.nome, total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) };
+  return { projeto: p.nome, revisao_codex: codexReviewOn(), total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) };
 });
 
-tool('proxima_tarefa', 'Devolve a próxima tarefa liberada de um projeto: status "A fazer" e todas as dependências "Concluída" ou "Arquivada". Traz o prompt completo do card. Não muda o status.', {
+tool('proxima_tarefa', 'Devolve a próxima tarefa liberada de um projeto: status "A fazer" e todas as dependências "Concluída" ou "Arquivada". Traz o prompt completo do card e já o marca "Em andamento" (iniciar: false só para espiar a fila).', {
   projeto: z.string().describe('Nome (ou parte do nome) do projeto'),
-}, async ({ projeto }) => {
+  iniciar: z.boolean().optional().describe('Padrão true: marca a tarefa devolvida como "Em andamento". false só quando o usuário quer apenas ver, sem executar.'),
+}, async ({ projeto, iniciar = true }) => {
   const p = await notion.resolveProject(projeto);
   const tasks = await notion.tasksOfProject(p.id);
   const todo = tasks.filter((t) => t.status === 'A fazer');
@@ -40,16 +48,20 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa liberada de um projeto: status
   const { next, blocked } = pickNext(tasks, depsOf);
   if (!next) return { projeto: p.nome, proxima: null, motivo: todo.length ? 'Todas as tarefas "A fazer" esperam dependências.' : 'Nenhuma tarefa "A fazer".', bloqueadas: blocked };
   const body = bodies.get(next.numero);
+  if (iniciar) next.status = await startIfTodo(next);
   return { projeto: p.nome, proxima: { ...next, depende_de: depsOf(next).map((n) => `TAR-${n}`), prompt: body.prompt, criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
-    como_seguir: 'Chame iniciar_tarefa antes de editar; siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.' };
+    como_seguir: 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.' };
 });
 
-tool('ler_tarefa', 'Lê um card pelo TAR-N: propriedades, prompt completo e critérios de aceite.', {
+tool('ler_tarefa', 'Lê um card pelo TAR-N: propriedades, prompt completo e critérios de aceite. Com iniciar: true (para executar o card), um card "A fazer" vira "Em andamento".', {
   tar: z.string().describe('Ex.: "TAR-216"'),
-}, async ({ tar }) => {
+  iniciar: z.boolean().optional().describe('true quando o card vai ser executado agora; omita para só ler ou conferir.'),
+}, async ({ tar, iniciar = false }) => {
   const page = await notion.findTask(tar);
   const body = await notion.readBody(page.id);
-  return { ...notion.shapeTask(page), depende_de: notion.parseDeps(body.texto).map((n) => `TAR-${n}`), prompt: body.prompt, criterios: body.criterios.map(({ texto, feito }) => ({ texto, feito })), corpo: body.prompt ? undefined : body.texto };
+  const t = notion.shapeTask(page);
+  if (iniciar) t.status = await startIfTodo(t);
+  return { ...t, depende_de: notion.parseDeps(body.texto).map((n) => `TAR-${n}`), prompt: body.prompt, criterios: body.criterios.map(({ texto, feito }) => ({ texto, feito })), corpo: body.prompt ? undefined : body.texto };
 });
 
 tool('iniciar_tarefa', 'Marca o card como "Em andamento". Só aceita card "A fazer".', {

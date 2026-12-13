@@ -19,10 +19,13 @@ Responda em português. O projeto é o do repositório aberto; se o nome não fo
 
 ## 1. Próxima tarefa
 
-1. `proxima_tarefa(projeto)`. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
-2. Mostre ao usuário TAR-N, nome e dependências em duas linhas e chame `iniciar_tarefa`.
+Status automático, sem perguntar ao usuário: card "A fazer" vira "Em andamento" ao começar; ao terminar sem pendência, vira "Concluída".
+
+1. `proxima_tarefa(projeto)`: ela já marca a tarefa como "Em andamento". Use `iniciar: false` só se o usuário pedir apenas para ver a fila. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
+   Card pedido pelo número ("faça o TAR-N"): `ler_tarefa(tar, iniciar: true)`, que faz o mesmo.
+2. Mostre ao usuário TAR-N, nome e dependências em duas linhas e siga direto para a execução.
 3. Execute o prompt do card exatamente como está (ele já traz escopo, parada, critérios e validação). Se o usuário tiver a skill `etapa-com-revisao-codex`, siga-a para executar.
-4. Ao terminar, faça a seção 3 (conferir) antes de dizer que acabou.
+4. Ao terminar, faça a seção 3 (conferir e fechar) na mesma resposta, sem esperar pedido: todos os critérios com evidência e testes passando → `CONCLUIDA`; qualquer pendência → `PARCIAL`.
 
 ## 2. Criar tarefa
 
@@ -58,7 +61,7 @@ Responda em português. O projeto é o do repositório aberto; se o nome não fo
    | Trabalho com issues ou PR | — | GitHub |
 
    O prompt roda em outra ferramenta (Lovable, Cursor, Antigravity): ela pode não ter a skill ou o MCP. Nesse caso, escreva a orientação como instrução dentro do prompt e avise o usuário do que ele precisa instalar ou conectar.
-   **Revisão pelo Codex (opcional).** Opção do plugin `revisao_codex` = `${user_config.revisao_codex}`.
+   **Revisão pelo Codex (opcional).** O campo `revisao_codex` do `listar_tarefas` (chamado antes de criar) diz se a opção do plugin está ligada.
    - `true`: antes de cada `criar_tarefa`, chame o agente `codex:codex-rescue` (do codex-plugin-cc) com o pedido: "Somente leitura, sem editar arquivos e sem `--write`: revise este card de tarefa. Aponte evidência fraca, escopo grande ou vago, critérios de aceite não verificáveis, validação que não prova o resultado e riscos. Responda em lista curta." e cole o rascunho (nome, onde, problema, prompt, critérios, validação). Aplique os ajustes pertinentes e envie em `revisao_codex` o parecer resumido e o que foi ajustado ou recusado, com o motivo. Nunca invente o parecer.
    - Se o agente não existir ou falhar: pare e avise. Para usar, instale com `/plugin marketplace add openai/codex-plugin-cc`, `/plugin install codex@openai-codex` e `/codex:setup` (exige conta ChatGPT ou chave da OpenAI); ou desative a opção em `/plugin` > tarefas-projetos > configurar.
    - `false` ou vazio: não chame o Codex e não envie `revisao_codex`.
@@ -125,7 +128,7 @@ Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendên
 1. `conferir_tarefa(tar, repo)` com o caminho absoluto do repositório.
 2. Sem commits: veredito NAO_CONCLUIDA, sem olhar mais nada.
 3. Com commits: verifique cada critério no código ou rodando o comando de validação do card. Critério visual só conta com a tela vista (seção 4).
-4. Mostre a tabela `Critério | Atende? | Evidência` e chame `fechar_tarefa`:
+4. Mostre a tabela `Critério | Atende? | Evidência` e chame `fechar_tarefa` em seguida, sem pedir confirmação:
    - todos com evidência → `CONCLUIDA`;
    - parte → `PARCIAL`, com `criterios_atendidos` e `o_que_falta`;
    - nada → `NAO_CONCLUIDA`, com `o_que_falta`.

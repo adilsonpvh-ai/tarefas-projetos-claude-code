@@ -65,7 +65,10 @@ No Claude Code:
    - **ID da base Tarefas de projetos** (obrigatório).
    - ID da base Projetos e ID do responsável (opcionais).
    - **Revisar cards com o Codex** (opcional, desligado por padrão).
-4. Rode `/reload-plugins` e confira em `/mcp`.
+4. Instale a skill como skill pessoal, para o comando aparecer só como `/tarefas-projetos` (skill dentro de plugin sempre vira `/tarefas-projetos:tarefas-projetos`). No Git Bash:
+   `mkdir -p ~/.claude/skills/tarefas-projetos && cp ~/.claude/plugins/marketplaces/adilsonpvh-ai/skill/tarefas-projetos/SKILL.md ~/.claude/skills/tarefas-projetos/`
+   Repita o `cp` depois de cada `/plugin marketplace update adilsonpvh-ai`.
+5. Rode `/reload-plugins` e confira em `/mcp`.
 
 Para mudar a configuração depois: `/plugin` > tarefas-projetos > configurar.
 
