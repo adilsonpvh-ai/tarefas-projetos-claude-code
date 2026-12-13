@@ -11,26 +11,24 @@ Duas peças:
 2. Copie o segredo da integração (começa com `ntn_` ou `secret_`).
 3. No Notion, abra a página "Prompt para projetos" > menu "..." > Conexões > adicione a integração. Isso libera as duas bases que ficam dentro dela.
 
-## 2. Instalar o MCP (modo global)
+## 2. Instalar como plugin (recomendado)
 
-Copie a pasta `mcp-tarefas-projetos` para um lugar fixo, por exemplo `C:\Users\adils\mcp-tarefas-projetos`, e nela rode:
+O repositório é um marketplace do Claude Code com o plugin `tarefas-projetos` (MCP + skill). No Claude Code:
 
-    npm install
+1. `/plugin marketplace add adilsonpvh-ai/tarefas-projetos-claude-code`
+2. `/plugin install tarefas-projetos@adilsonpvh-ai`
+3. Na janela de configuração, cole o token do Notion (fica no keychain do sistema). Os IDs de responsável e da base de projetos são opcionais.
+4. Reinicie o Claude Code e confira em `/plugin` e `/mcp`.
 
-Depois registre no Claude Code para todos os projetos (troque o caminho e o segredo):
+Repositório privado: o Claude Code usa as credenciais do git (`gh auth login` basta). Para atualização automática em segundo plano, defina `GITHUB_TOKEN` no ambiente.
 
-    claude mcp add --scope user --env NOTION_TOKEN=SEU_SEGREDO --transport stdio tarefas-projetos -- node C:\Users\adils\mcp-tarefas-projetos\server.js
+## 3. Instalação manual (alternativa)
 
-Opcional, na mesma linha, antes de `--transport`:
+Clone o repositório num lugar fixo e registre o MCP (troque o segredo):
 
-- `--env NOTION_RESPONSAVEL_ID=<id do usuário no Notion>` para preencher "Responsável" nos cards novos.
-- `--env NOTION_PROJECTS_DB=<id da base Projetos analisados>` para listar projetos mais rápido.
+    claude mcp add --scope user --env NOTION_TOKEN=SEU_SEGREDO --transport stdio tarefas-projetos -- node C:/caminho/tarefas-projetos-claude-code/mcp-tarefas-projetos/dist/server.js
 
-Confira com `claude mcp list`.
-
-## 3. Instalar a skill (modo global)
-
-Copie a pasta `skill/tarefas-projetos` para `C:\Users\adils\.claude\skills\tarefas-projetos`.
+Opcional, antes de `--transport`: `--env NOTION_RESPONSAVEL_ID=<id>` e `--env NOTION_PROJECTS_DB=<id>`. Copie `skill/tarefas-projetos` para `~/.claude/skills/tarefas-projetos`. Não use junto com o plugin: duplica o MCP e a skill.
 
 ## 4. Usar
 
@@ -47,8 +45,8 @@ Dentro do Claude Code, no repositório do sistema:
 
 `conferir_tarefa` só lê o git (`git log`, `git show`, `git status`). Nenhuma ferramenta edita código.
 
-## Teste
+## Desenvolvimento
 
-    npm test
+Em `mcp-tarefas-projetos/`: `npm ci`, `npm test`, e `npm run build` para gerar `dist/server.js` (arquivo único, sem `node_modules`, usado pelo plugin). Sempre rode o build e commite o `dist/` depois de mudar o código.
 
 Testa a escolha da próxima tarefa, a leitura de dependências e a montagem do card com o Notion simulado.

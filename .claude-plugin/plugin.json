@@ -1,0 +1,55 @@
+{
+  "name": "tarefas-projetos",
+  "version": "1.0.0",
+  "description": "Fila de tarefas dos projetos no Notion (Prompt para projetos): proxima tarefa, criar, conferir e fechar cards TAR-N direto no Claude Code.",
+  "author": {
+    "name": "adilsonpvh-ai",
+    "url": "https://github.com/adilsonpvh-ai"
+  },
+  "repository": "https://github.com/adilsonpvh-ai/tarefas-projetos-claude-code",
+  "keywords": [
+    "notion",
+    "tarefas",
+    "mcp"
+  ],
+  "skills": "./skill/",
+  "mcpServers": {
+    "tarefas-projetos": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/mcp-tarefas-projetos/dist/server.js"
+      ],
+      "env": {
+        "NOTION_TOKEN": "${user_config.notion_token}",
+        "NOTION_RESPONSAVEL_ID": "${user_config.notion_responsavel_id}",
+        "NOTION_PROJECTS_DB": "${user_config.notion_projects_db}"
+      }
+    }
+  },
+  "userConfig": {
+    "notion_token": {
+      "type": "string",
+      "title": "Token do Notion",
+      "description": "Segredo da integracao interna do Notion (ntn_... ou secret_...). Fica no keychain do sistema, nunca em arquivo.",
+      "sensitive": true,
+      "required": true
+    },
+    "notion_responsavel_id": {
+      "type": "string",
+      "title": "ID do responsavel (opcional)",
+      "description": "ID do usuario no Notion para preencher \"Responsavel\" nos cards novos. Vazio: nao preenche.",
+      "default": ""
+    },
+    "notion_projects_db": {
+      "type": "string",
+      "title": "ID da base Projetos analisados (opcional)",
+      "description": "Acelera a listagem de projetos. Vazio: o MCP procura a base sozinho.",
+      "default": ""
+    }
+  },
+  "network": {
+    "hosts": [
+      "api.notion.com"
+    ]
+  }
+}

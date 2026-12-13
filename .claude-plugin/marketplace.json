@@ -1,0 +1,14 @@
+{
+  "name": "adilsonpvh-ai",
+  "owner": {
+    "name": "adilsonpvh-ai"
+  },
+  "plugins": [
+    {
+      "name": "tarefas-projetos",
+      "source": "./",
+      "description": "Fila de tarefas dos projetos no Notion (MCP + skill) para o Claude Code."
+    }
+  ],
+  "description": "Plugins de adilsonpvh-ai para o Claude Code."
+}
