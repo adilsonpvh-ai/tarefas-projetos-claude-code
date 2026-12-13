@@ -11,12 +11,12 @@ Quando usar: versão nova pronta no `main` local, ou versão publicada com defei
 
 ### Pré-checagens (Git Bash, na raiz do repo)
 1. `npm test` → `pass 7`, `fail 0` (ou o total atual).
-2. `grep -n '"version"' .claude-plugin/plugin.json package.json && grep -n "version:" mcp-tarefas-projetos/server.js` → o mesmo número novo nos três.
+2. `grep -n '"version"' .claude-plugin/plugin.json package.json && sed -n 1,10p package-lock.json | grep version && grep -n "version:" mcp-tarefas-projetos/server.js` → o mesmo número novo em todos.
 3. `CHANGELOG.md` com a entrada da versão.
 
 ### Publicar
 1. `git commit` com a mensagem terminando em `(vX.Y.Z)`.
-2. `git tag vX.Y.Z` (as versões 2.1.2 a 2.2.0 foram publicadas sem tag).
+2. `git tag -a vX.Y.Z -m "vX.Y.Z"` (tag anotada, como as anteriores).
 3. `git push origin main --tags`.
 4. Na máquina do usuário, no Claude Code: `/plugin marketplace update adilsonpvh-ai`, depois `/plugin` > tarefas-projetos > atualizar, depois `/reload-plugins`.
 5. Se `SKILL.md` mudou: `cp ~/.claude/plugins/marketplaces/adilsonpvh-ai/skill/tarefas-projetos/SKILL.md ~/.claude/skills/tarefas-projetos/`.

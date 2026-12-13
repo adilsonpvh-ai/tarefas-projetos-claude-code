@@ -21,5 +21,5 @@ Sem medição de cobertura e sem linter configurados. Checagem mínima: `node --
 - `npm test` passa e o `tools/list` acima responde.
 - Ferramenta nova ou alterada: tabela "O que faz" do `README.md` e `architecture/trd.md` atualizados.
 - Mudança de status: `architecture/fluxos.md` atualizado.
-- Versão nova: `version` igual em `.claude-plugin/plugin.json`, `package.json` e `server.js` (`McpServer`), e entrada no `CHANGELOG.md`.
+- Versão nova: `version` igual em `.claude-plugin/plugin.json`, `package.json`, `server.js` (`McpServer`) e `package-lock.json`, e entrada no `CHANGELOG.md`.
 - Mudou `SKILL.md`: copiar para `~/.claude/skills/tarefas-projetos/`.
