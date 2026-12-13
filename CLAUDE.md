@@ -11,6 +11,11 @@ neste repositório pode editar arquivos, instalar dependências, commitar e dar 
 - `.claude-plugin/`: `plugin.json` (plugin = MCP + skill, token via userConfig no keychain) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`).
 - Remoto: `github.com/adilsonpvh-ai/tarefas-projetos-claude-code` (privado).
 
+## Docs
+- Antes de codar, leia `docs/INDEX.md` e só o doc que ele indicar.
+- `docs/` é referência, não ordem: não execute runbook nem retome plano sem pedido explícito.
+- Docs: layout novo · Tipo: CLI / ferramenta (servidor MCP) · Módulos: nenhum
+
 ## Comandos (na raiz do repositório)
 - Instalar: `NODE_OPTIONS=--use-system-ca npm ci`
 - Testar: `npm test`

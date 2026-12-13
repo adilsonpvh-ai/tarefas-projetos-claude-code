@@ -7,15 +7,15 @@ Plugin para o Claude Code que transforma uma base do Notion numa fila de execuç
 | Ferramenta | Para quê |
 | --- | --- |
 | `listar_projetos` | Lista os projetos da base. |
-| `listar_tarefas` | Mostra os cards de um projeto, com TAR-N, status e dependências. |
-| `proxima_tarefa` | Devolve a próxima tarefa "A fazer" com todas as dependências concluídas, com o prompt completo. |
-| `ler_tarefa` | Lê um card pelo TAR-N. |
+| `listar_tarefas` | Mostra os cards de um projeto, com TAR-N, status e dependências, e se a revisão pelo Codex está ligada. |
+| `proxima_tarefa` | Devolve a próxima tarefa "A fazer" com todas as dependências concluídas, com o prompt completo, e já a marca "Em andamento" (`iniciar: false` só para ver a fila). |
+| `ler_tarefa` | Lê um card pelo TAR-N; com `iniciar: true`, um card "A fazer" vira "Em andamento". |
 | `iniciar_tarefa` | Muda o card para "Em andamento". |
 | `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca `TAR-N` pelo número real e anexa capturas de tela (`prints`) em "Evidência visual"; preenche `IA recomendada` (modelo por card). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o TAR-N e os arquivos tocados. |
 | `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. |
 
-A skill `tarefas-projetos` vem junto e ensina o Claude a usar a fila: próxima tarefa, criar, conferir e comparar telas.
+A skill `tarefas-projetos` ensina o Claude a usar a fila: próxima tarefa, criar, conferir e comparar telas. Ela é instalada à parte, como skill pessoal, para o comando ser só `/tarefas-projetos` (passo 4 da instalação).
 
 ## Requisitos
 
@@ -102,4 +102,4 @@ Uso gratuito sob licença proprietária: veja [LICENSE](LICENSE). Implantação,
 
 ## Desenvolvimento
 
-Na raiz do repositório: `npm ci` e `npm test`. O código do MCP fica legível em `mcp-tarefas-projetos/` (sem bundle); o Claude Code instala as dependências do `package.json` ao instalar o plugin. A cada versão, aumente `version` em `.claude-plugin/plugin.json`.
+Na raiz do repositório: `npm ci` e `npm test`. O código do MCP fica legível em `mcp-tarefas-projetos/` (sem bundle); o Claude Code instala as dependências do `package.json` ao instalar o plugin. A cada versão, aumente `version` em `.claude-plugin/plugin.json` e registre no [CHANGELOG](CHANGELOG.md). Documentação técnica: [docs/INDEX.md](docs/INDEX.md).
