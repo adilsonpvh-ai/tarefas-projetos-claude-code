@@ -1,0 +1,20 @@
+# tarefas-projetos-claude-code
+
+Este repositório é código próprio em desenvolvimento, não um "sistema analisado".
+As regras de somente leitura e de "só entregar prompts" do `../CLAUDE.md` (pasta "Projetos - IA") **não se aplicam aqui**:
+neste repositório pode editar arquivos, instalar dependências, commitar e dar push (sempre a pedido).
+
+## O que é
+- `mcp-tarefas-projetos/`: servidor MCP (stdio, Node 18+, ESM) que lê e grava os cards da base "Tarefas de projetos" do Notion.
+  - `server.js`: registro das ferramentas MCP. `notion.js`: API REST do Notion. `queue.js`: regra da próxima tarefa (`pickNext`).
+- `skill/tarefas-projetos/SKILL.md`: skill com as regras de uso do MCP.
+- Remoto: `github.com/adilsonpvh-ai/tarefas-projetos-claude-code` (privado).
+
+## Comandos (em `mcp-tarefas-projetos/`)
+- Instalar: `NODE_OPTIONS=--use-system-ca npm ci`
+- Testar: `npm test`
+- Rodar: `node server.js` (precisa de `NOTION_TOKEN` no ambiente)
+
+## Regras
+- `NOTION_TOKEN` só por variável de ambiente; nunca no código, em `.env` commitado ou em log.
+- Cópia de uso do MCP: `C:\Users\adils\mcp\tarefas-projetos-claude-code`. Depois de push, atualize-a com `git pull` + `npm ci`.
