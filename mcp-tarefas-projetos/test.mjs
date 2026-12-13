@@ -70,7 +70,7 @@ test('createTask envia os prints ao Notion e anexa como imagem', async () => {
   assert.deepEqual(img.image.file_upload, { id: 'up1' });
   await assert.rejects(notion.createTask({ projectId: 'p', nome: 'V', onde: 'h', corpo: { ...corpo, prints: [join(dir, 'a.txt')] } }), /não é imagem/);
   await assert.rejects(notion.createTask({ projectId: 'p', nome: 'V', onde: 'h', corpo: { ...corpo, prints: [join(dir, 'nao.png')] } }), /não encontrado/);
-  for (const bad of ['\\\\atacante\\share\\x.png', '//atacante/share/x.png', '\\\\?\\C:\\x.png', 'relativo/x.png']) {
+  for (const bad of ['\\\\atacante\\share\\x.png', '//atacante/share/x.png', '\\\\?\\C:\\x.png', '\\??\\UNC\\atacante\\share\\x.png', '\\x.png', 'relativo/x.png']) {
     await assert.rejects(notion.uploadImage(bad), /caminho absoluto local/, bad);
   }
   await assert.rejects(notion.uploadImage(fake), /não é uma imagem válida/);

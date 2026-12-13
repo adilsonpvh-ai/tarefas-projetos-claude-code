@@ -1,7 +1,7 @@
 // Acesso ao Notion pela API REST (sem biblioteca). Precisa de NOTION_TOKEN e NOTION_TASKS_DB.
 // Bases: "Tarefas de projetos" (obrigatória) e "Projetos analisados" (opcional), do modelo descrito no README.
 import { lstat, readFile } from 'node:fs/promises';
-import { basename, extname, isAbsolute } from 'node:path';
+import { basename, extname } from 'node:path';
 
 const API = 'https://api.notion.com/v1';
 const VERSION = '2022-06-28';
@@ -128,8 +128,10 @@ export async function getPage(id) { return call('GET', `/pages/${id}`); }
 
 // Envia uma captura local ao Notion e devolve o id para um bloco de imagem.
 export async function uploadImage(file) {
-  // Caminho de rede (\\host, //host, \\?\) faria o Windows enviar a credencial NTLM ao abrir: recusa antes de tocar no disco.
-  if (!isAbsolute(file) || /^[\\/]{2}/.test(file)) throw new Error(`Print "${file}" precisa ser um caminho absoluto local (sem caminho de rede).`);
+  // Caminho de rede (\\host, //host, \\?\, \??\UNC) faria o Windows enviar a credencial NTLM ao abrir:
+  // só aceita letra de unidade (Windows) ou /raiz (demais), recusando antes de tocar no disco.
+  const local = process.platform === 'win32' ? /^[A-Za-z]:[\\/]/ : /^\/(?!\/)/;
+  if (!local.test(file)) throw new Error(`Print "${file}" precisa ser um caminho absoluto local (sem caminho de rede).`);
   const type = IMAGE_TYPES[extname(file).toLowerCase()];
   if (!type) throw new Error(`Print "${file}" não é imagem (png, jpg, webp ou gif).`);
   const info = await lstat(file).catch(() => { throw new Error(`Print "${file}" não encontrado.`); });

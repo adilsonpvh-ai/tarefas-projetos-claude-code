@@ -9,7 +9,7 @@ import * as notion from './notion.js';
 import { pickNext } from './queue.js';
 
 const run = promisify(execFile);
-const server = new McpServer({ name: 'tarefas-projetos', version: '2.1.2' });
+const server = new McpServer({ name: 'tarefas-projetos', version: '2.1.3' });
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${err.message}` }] });
