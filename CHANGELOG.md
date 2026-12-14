@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0 · 2026-12-14
+- Antes de executar qualquer card, o Claude mostra a IA recomendada (`/model` e `/effort`) e as skills e MCP do card, e espera o ok. Antes ele iniciava direto.
+- `proxima_tarefa` não marca mais "Em andamento" por padrão (`iniciar` passou a ser `false`). O card só começa com `iniciar_tarefa` depois do ok.
+- `proxima_tarefa` e `ler_tarefa` devolvem `antes_de_executar` (`linha` + `skills_e_mcp`).
+- O servidor MCP envia `instructions` com essa regra: vale em toda sessão com o plugin instalado, mesmo sem a skill carregada.
+
 ## 2.3.0 · 2026-12-12
 - `proxima_tarefa` retoma primeiro um card "Em andamento" (interrompido ou PARCIAL), com `retomada: true`; antes ele saía da fila e nunca voltava.
 - Chamadas ao Notion com tempo limite de 30 s e até 3 tentativas: 429 em qualquer chamada; 5xx e falha de rede só em leitura, para não duplicar gravação.

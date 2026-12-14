@@ -20,7 +20,7 @@ Fonte: código do MCP e skill na versão 2.2.0. Este doc é normativo: mudar uma
 
 ## Execução e fechamento
 
-11. Começar a executar um card "A fazer" o põe em "Em andamento", sem perguntar.
+11. Antes de executar qualquer card, o Claude mostra a IA recomendada e as skills e MCP do card, e espera o ok do usuário. Com o ok, um card "A fazer" vai para "Em andamento", sem nova pergunta.
 12. Commits citam o card: `TAR-N descrição` ao começar e `fecha TAR-N` ao terminar; `conferir_tarefa` lê isso.
 13. Ao terminar, a conferência e o fechamento acontecem na mesma resposta. Concluída só com evidência de todos os critérios; na dúvida, PARCIAL. PARCIAL exige ao menos um critério atendido (nenhum atendido é NAO_CONCLUIDA); número de critério inexistente é recusado antes de gravar.
 14. Card "Concluída" ou "Arquivada" não é alterado sem pedido explícito do usuário.

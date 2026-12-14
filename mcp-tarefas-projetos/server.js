@@ -6,10 +6,17 @@ import { z } from 'zod';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import * as notion from './notion.js';
-import { pickNext } from './queue.js';
+import { pickNext, orientacao } from './queue.js';
 
 const run = promisify(execFile);
-const server = new McpServer({ name: 'tarefas-projetos', version: '2.3.0' });
+// O Claude Code põe estas instruções no system prompt de toda sessão com o plugin, mesmo sem a skill carregada.
+const INSTRUCOES = [
+  'Antes de executar qualquer card ("faça o TAR-N", "o próximo", "os em andamento"), leia sem iniciar: ler_tarefa(tar) ou proxima_tarefa(projeto), que por padrão não mudam o status.',
+  'Mostre ao usuário o antes_de_executar devolvido: a linha, terminada com "Esta sessão está em <modelo atual>.", e as skills e MCP do card, dizendo quais não estão disponíveis nesta sessão e precisam ser instalados ou conectados.',
+  'Pare e espere o ok do usuário, mesmo que a sessão já esteja no modelo recomendado. Não inicie, não marque "Em andamento" e não edite nada antes disso.',
+  'Depois do ok: iniciar_tarefa(tar) se o card estiver "A fazer", e então execute o prompt. Vários cards pedidos: uma orientação por card, na ordem de execução, e espere o ok para o primeiro.',
+].join('\n');
+const server = new McpServer({ name: 'tarefas-projetos', version: '2.4.0' }, { instructions: INSTRUCOES });
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${err.message}` }] });
@@ -35,10 +42,10 @@ tool('listar_tarefas', 'Lista os cards de um projeto, com TAR-N, status e depend
   return { projeto: p.nome, revisao_codex: codexReviewOn(), total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) };
 });
 
-tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto. Primeiro retoma um card "Em andamento" (interrompido ou PARCIAL, com retomada: true); senão, o primeiro "A fazer" com todas as dependências "Concluída" ou "Arquivada", já marcado "Em andamento" (iniciar: false só para espiar a fila). Traz o prompt completo do card.', {
+tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o status. Primeiro retoma um card "Em andamento" (interrompido ou PARCIAL, com retomada: true); senão, o primeiro "A fazer" com todas as dependências "Concluída" ou "Arquivada". Traz o prompt completo e antes_de_executar (IA recomendada, skills e MCP), que deve ser mostrado ao usuário antes de executar.', {
   projeto: z.string().describe('Nome (ou parte do nome) do projeto'),
-  iniciar: z.boolean().optional().describe('Padrão true: marca a tarefa devolvida como "Em andamento". false só quando o usuário quer apenas ver, sem executar.'),
-}, async ({ projeto, iniciar = true }) => {
+  iniciar: z.boolean().optional().describe('Padrão false. true marca a tarefa "Em andamento": só depois que o usuário viu antes_de_executar e deu o ok.'),
+}, async ({ projeto, iniciar = false }) => {
   const p = await notion.resolveProject(projeto);
   const tasks = await notion.tasksOfProject(p.id);
   const todo = tasks.filter((t) => t.status === 'A fazer');
@@ -49,20 +56,29 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto. Primeiro retoma
   if (!next) return { projeto: p.nome, proxima: null, motivo: todo.length ? 'Todas as tarefas "A fazer" esperam dependências.' : 'Nenhuma tarefa "A fazer".', bloqueadas: blocked };
   const body = bodies.get(next.numero);
   if (iniciar) next.status = await startIfTodo(next);
+  const retomar = retomada ? 'Card já estava "Em andamento" (interrompido ou PARCIAL): rode conferir_tarefa para ver o que já foi feito e continue só o que falta. ' : '';
+  const executar = 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.';
   return { projeto: p.nome, retomada, proxima: { ...next, depende_de: depsOf(next).map((n) => `TAR-${n}`), prompt: body.prompt, criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
-    como_seguir: (retomada ? 'Card já estava "Em andamento" (interrompido ou PARCIAL): rode conferir_tarefa para ver o que já foi feito e continue só o que falta. ' : '')
-      + 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.' };
+    ...(iniciar ? { como_seguir: retomar + executar } : { antes_de_executar: orientacao(next, body.prompt), como_seguir: comoSeguirSemIniciar(next, retomar + executar) }) };
 });
 
-tool('ler_tarefa', 'Lê um card pelo TAR-N: propriedades, prompt completo e critérios de aceite. Com iniciar: true (para executar o card), um card "A fazer" vira "Em andamento".', {
+// Leitura sem iniciar: o card só começa depois do ok do usuário à orientação.
+function comoSeguirSemIniciar(t, depois) {
+  return 'PARE: mostre antes_de_executar ao usuário e espere o ok, sem executar nem mudar o status. Depois do ok: '
+    + (t.status === 'A fazer' ? 'iniciar_tarefa; ' : '') + depois;
+}
+
+tool('ler_tarefa', 'Lê um card pelo TAR-N: propriedades, prompt completo, critérios de aceite e, para card "A fazer" ou "Em andamento", antes_de_executar (IA recomendada, skills e MCP), que deve ser mostrado ao usuário antes de executar. Com iniciar: true, um card "A fazer" vira "Em andamento".', {
   tar: z.string().describe('Ex.: "TAR-216"'),
-  iniciar: z.boolean().optional().describe('true quando o card vai ser executado agora; omita para só ler ou conferir.'),
+  iniciar: z.boolean().optional().describe('true só depois que o usuário viu antes_de_executar e deu o ok; omita para ler, conferir ou mostrar a orientação.'),
 }, async ({ tar, iniciar = false }) => {
   const page = await notion.findTask(tar);
   const body = await notion.readBody(page.id);
   const t = notion.shapeTask(page);
   if (iniciar) t.status = await startIfTodo(t);
-  return { ...t, depende_de: notion.parseDeps(body.texto).map((n) => `TAR-${n}`), prompt: body.prompt, criterios: body.criterios.map(({ texto, feito }) => ({ texto, feito })), corpo: body.prompt ? undefined : body.texto };
+  const aberto = !iniciar && (t.status === 'A fazer' || t.status === 'Em andamento');
+  return { ...t, depende_de: notion.parseDeps(body.texto).map((n) => `TAR-${n}`), prompt: body.prompt, criterios: body.criterios.map(({ texto, feito }) => ({ texto, feito })), corpo: body.prompt ? undefined : body.texto,
+    ...(aberto && { antes_de_executar: orientacao(t, body.prompt ?? body.texto), como_seguir: comoSeguirSemIniciar(t, 'siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.') }) };
 });
 
 tool('iniciar_tarefa', 'Marca o card como "Em andamento". Só aceita card "A fazer".', {

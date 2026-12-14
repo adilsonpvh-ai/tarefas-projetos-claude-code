@@ -17,3 +17,4 @@
 2026-12-12 [decisão] Skill sai do plugin para o comando ser só `/tarefas-projetos` (ADR 0001). Status automático: começar põe "Em andamento", terminar sem pendência põe "Concluída" (v2.2.0).
 2026-12-12 [docs] Criado `docs/` no padrão padrao-docs.
 2026-12-12 [decisão] Revisão do sistema: fila retoma card "Em andamento", Notion com tempo limite e retentativa, card incompleto vai para a lixeira, `fechar_tarefa` valida antes de gravar (v2.3.0).
+2026-12-14 [decisão] Orientação antes de executar: o Claude mostra IA recomendada e skills/MCP e espera o ok; `proxima_tarefa` deixa de iniciar por padrão; regra nas `instructions` do MCP. Causa: o padrão `iniciar = true` e o `como_seguir` "Siga o prompt" venciam a regra do CLAUDE.md pessoal (v2.4.0).

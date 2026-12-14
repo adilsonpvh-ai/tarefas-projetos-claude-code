@@ -19,18 +19,20 @@ Responda em português. O projeto é o do repositório aberto; se o nome não fo
 
 ## 1. Próxima tarefa
 
-Status automático, sem perguntar ao usuário: card "A fazer" vira "Em andamento" ao começar; ao terminar sem pendência, vira "Concluída".
+Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usuário manda começar; ao terminar sem pendência, vira "Concluída".
 
-1. `proxima_tarefa(projeto)`: ela já marca a tarefa como "Em andamento". Use `iniciar: false` só se o usuário pedir apenas para ver a fila. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
-   Card pedido pelo número ("faça o TAR-N"): `ler_tarefa(tar, iniciar: true)`, que faz o mesmo.
-   Se vier `retomada: true`, o card já estava "Em andamento" (interrompido ou PARCIAL): avise o usuário, rode `conferir_tarefa` para ver o que já foi feito e execute só o que falta.
-2. Mostre ao usuário TAR-N, nome e dependências em duas linhas e siga direto para a execução.
-3. Execute o prompt do card exatamente como está (ele já traz escopo, parada, critérios e validação). Se o usuário tiver a skill `etapa-com-revisao-codex`, siga-a para executar.
+1. **Ler sem iniciar.** Fila: `proxima_tarefa(projeto)`. Card pelo número ("faça o TAR-N"): `ler_tarefa(tar)`. Nenhuma das duas muda o status por padrão. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
+2. **Orientação antes de executar (sempre, mesmo que a sessão já esteja no modelo recomendado).** Mostre o `antes_de_executar` devolvido:
+   - a `linha`, terminada com `Esta sessão está em <modelo atual>.`. Ex.: `TAR-238 (E15, portão de entrega local): IA recomendada Sonnet 5.5 · High. Troque com /model sonnet e /effort high e me peça para começar. Esta sessão está em Opus 5.5.`;
+   - TAR-N das dependências;
+   - `skills_e_mcp` do card, marcando cada um como disponível ou não nesta sessão; o que faltar, diga como instalar ou conectar. Lista vazia: "Nenhuma skill ou MCP específico".
+   Card sem "IA recomendada": aplique a tabela da skill `ia-recomendada-tarefas` e diga que o card não tinha o campo.
+   Vários cards pedidos: uma orientação por card, na ordem de execução.
+   **Pare aqui e espere o ok.** Não inicie, não marque "Em andamento" e não edite nada antes disso.
+3. Depois do ok: `iniciar_tarefa(tar)` se o card estiver "A fazer". Se for `retomada: true` (já estava "Em andamento", interrompido ou PARCIAL), rode `conferir_tarefa` para ver o que já foi feito e execute só o que falta.
+   Execute o prompt do card exatamente como está (ele já traz escopo, parada, critérios e validação). Se o usuário tiver a skill `etapa-com-revisao-codex`, siga-a para executar.
 4. Ao terminar, faça a seção 3 (conferir e fechar) na mesma resposta, sem esperar pedido: todos os critérios com evidência e testes passando → `CONCLUIDA`; qualquer pendência → `PARCIAL`.
-5. Ao encerrar um card e indicar o seguinte da fila (`proxima_tarefa` com `iniciar: false`), termine sempre com esta mensagem, no mesmo formato e antes de iniciar qualquer coisa:
-   `Pela fila, o próximo é o TAR-N (<código da etapa>, <nome>). A IA recomendada é <IA recomendada do card>, então troque com /model <alias> antes de começar.`
-   Exemplo: `Pela fila, o próximo é o TAR-238 (E15, portão de entrega local). A IA recomendada é Sonnet 5.5 · High, então troque com /model sonnet antes de começar.`
-   - `<alias>`: `haiku`, `sonnet` ou `opus`, conforme o modelo da IA recomendada do card.
+5. Ao encerrar um card, chame `proxima_tarefa(projeto)` (não inicia) e termine a resposta com `Pela fila, o próximo é:` seguido da orientação do passo 2 para esse card.
    - Não inicie o próximo card nem o marque "Em andamento": espere o usuário trocar o modelo e pedir.
    - Fila vazia (`proxima: null`): não use esta mensagem; mostre as bloqueadas, como no passo 1.
 

@@ -31,7 +31,7 @@ Não há requisito de latência ou volume definido.
 | Ferramenta | Grava no Notion? |
 |---|---|
 | `listar_projetos`, `listar_tarefas`, `conferir_tarefa` | não |
-| `proxima_tarefa` | sim, status "Em andamento" (exceto com `iniciar: false`) |
+| `proxima_tarefa` | só com `iniciar: true` (padrão `false`) |
 | `ler_tarefa` | só com `iniciar: true` |
 | `iniciar_tarefa` | sim, status |
 | `criar_tarefa` | sim, card novo, corpo e prints |

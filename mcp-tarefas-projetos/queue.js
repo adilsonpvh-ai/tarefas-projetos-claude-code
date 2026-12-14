@@ -17,3 +17,21 @@ export function pickNext(tasks, depsOf) {
   }
   return { next: doing[0] ?? next, retomada: doing.length > 0, blocked };
 }
+
+// O que o usuário vê antes de executar um card: IA recomendada (vira /model e /effort) e as skills e MCP do prompt.
+export function orientacao(t, prompt = '') {
+  const nome = String(t.nome ?? '').replace(' · ', ', ');
+  const [modelo = '', nivel = ''] = String(t.ia_recomendada ?? '').split('·').map((s) => s.trim());
+  const troca = [`/model ${modelo.split(' ')[0].toLowerCase()}`, nivel && `/effort ${nivel.toLowerCase()}`].filter(Boolean).join(' e ');
+  const ia = t.ia_recomendada
+    ? `IA recomendada ${t.ia_recomendada}. Troque com ${troca}`
+    : 'card sem "IA recomendada" (aplique a tabela da skill ia-recomendada-tarefas)';
+  const linhas = String(prompt).split('\n');
+  const ini = linhas.findIndex((l) => /^#\s*SKILLS E MCP/i.test(l));
+  const fim = ini < 0 ? ini : linhas.findIndex((l, i) => i > ini && /^#\s/.test(l));
+  const secao = ini < 0 ? [] : linhas.slice(ini + 1, fim < 0 ? undefined : fim);
+  return {
+    linha: `${t.tar} (${nome}): ${ia} e me peça para começar.`,
+    skills_e_mcp: secao.map((l) => l.trim()).filter((l) => l.startsWith('- ')).map((l) => l.slice(2)),
+  };
+}

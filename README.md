@@ -8,8 +8,8 @@ Plugin para o Claude Code que transforma uma base do Notion numa fila de execuç
 | --- | --- |
 | `listar_projetos` | Lista os projetos da base. |
 | `listar_tarefas` | Mostra os cards de um projeto, com TAR-N, status e dependências, e se a revisão pelo Codex está ligada. |
-| `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas e já a marca "Em andamento" (`iniciar: false` só para ver a fila). Sempre com o prompt completo. |
-| `ler_tarefa` | Lê um card pelo TAR-N; com `iniciar: true`, um card "A fazer" vira "Em andamento". |
+| `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status (`iniciar: true` só depois do ok). Sempre com o prompt completo e `antes_de_executar` (IA recomendada, skills e MCP), que o Claude mostra antes de executar. |
+| `ler_tarefa` | Lê um card pelo TAR-N, com `antes_de_executar` se estiver "A fazer" ou "Em andamento"; com `iniciar: true`, um card "A fazer" vira "Em andamento". |
 | `iniciar_tarefa` | Muda o card para "Em andamento". |
 | `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca `TAR-N` pelo número real e anexa capturas de tela (`prints`) em "Evidência visual"; preenche `IA recomendada` (modelo por card). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o TAR-N e os arquivos tocados. |

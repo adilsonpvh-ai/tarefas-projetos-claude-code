@@ -2,7 +2,7 @@
 
 ## Testes
 
-- Unitários com `node:test` em `mcp-tarefas-projetos/test.mjs` (11 testes): `parseDeps`/`parseTar`, `pickNext` (dependências e retomada de "Em andamento"), `tasksDb`, `buildBlocks`, `createTask` com prints, troca de `TAR-N`, card incompleto para a lixeira, "IA recomendada", retentativa e tempo limite do `call` e `closeTask`. O Notion é simulado com `notion.setFetch`. O teste de tempo limite espera cerca de 3 s (espera entre tentativas).
+- Unitários com `node:test` em `mcp-tarefas-projetos/test.mjs` (12 testes): `parseDeps`/`parseTar`, `pickNext` (dependências e retomada de "Em andamento"), `orientacao` (IA recomendada e skills/MCP antes de executar), `tasksDb`, `buildBlocks`, `createTask` com prints, troca de `TAR-N`, card incompleto para a lixeira, "IA recomendada", retentativa e tempo limite do `call` e `closeTask`. O Notion é simulado com `notion.setFetch`. O teste de tempo limite espera cerca de 3 s (espera entre tentativas).
 - Rodar: `npm test`.
 - `server.js` não tem teste unitário (conecta ao stdio ao ser importado). Valide que sobe e expõe as ferramentas (Git Bash):
 

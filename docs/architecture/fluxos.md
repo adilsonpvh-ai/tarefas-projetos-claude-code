@@ -7,7 +7,7 @@ Estados: `A fazer`, `Em andamento`, `Concluída`, `Arquivada` (`STATUSES` em `no
 | De | Para | Quem faz |
 |---|---|---|
 | (novo) | A fazer | `criar_tarefa` |
-| A fazer | Em andamento | `proxima_tarefa` (padrão), `ler_tarefa` com `iniciar: true`, `iniciar_tarefa` |
+| A fazer | Em andamento | `iniciar_tarefa`, `proxima_tarefa` ou `ler_tarefa` com `iniciar: true` (só depois do ok do usuário) |
 | qualquer, exceto Arquivada | Concluída | `fechar_tarefa` com `CONCLUIDA` (marca todos os critérios) |
 | qualquer, exceto Arquivada | Em andamento | `fechar_tarefa` com `PARCIAL` (marca os atendidos e grava "O que falta") |
 | qualquer, exceto Arquivada | A fazer | `fechar_tarefa` com `NAO_CONCLUIDA` (grava "O que falta") |
@@ -26,7 +26,8 @@ Estados: `A fazer`, `Em andamento`, `Concluída`, `Arquivada` (`STATUSES` em `no
 
 ## Execução de uma tarefa (skill)
 
-1. `proxima_tarefa` ou `ler_tarefa(iniciar: true)`: card vai para Em andamento. Se `proxima_tarefa` vier com `retomada: true`, o card já estava Em andamento: `conferir_tarefa` mostra o que já foi feito e só o resto é executado.
-2. O Claude executa o prompt do card; commits `TAR-N descrição` e `fecha TAR-N`.
-3. `conferir_tarefa` lê os commits; o Claude confere cada critério.
-4. `fechar_tarefa` na mesma resposta, sem pedir confirmação: tudo com evidência → Concluída; pendência → PARCIAL.
+1. `proxima_tarefa` ou `ler_tarefa`, sem iniciar: o Claude mostra `antes_de_executar` (IA recomendada com `/model` e `/effort`, skills e MCP do card) e espera o ok. Regra também nas `instructions` do servidor MCP.
+2. Depois do ok: `iniciar_tarefa` põe o card em Em andamento. Se `proxima_tarefa` veio com `retomada: true`, o card já estava Em andamento: `conferir_tarefa` mostra o que já foi feito e só o resto é executado.
+3. O Claude executa o prompt do card; commits `TAR-N descrição` e `fecha TAR-N`.
+4. `conferir_tarefa` lê os commits; o Claude confere cada critério.
+5. `fechar_tarefa` na mesma resposta, sem pedir confirmação: tudo com evidência → Concluída; pendência → PARCIAL.

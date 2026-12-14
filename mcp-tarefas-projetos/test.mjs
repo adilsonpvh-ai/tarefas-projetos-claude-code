@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pickNext } from './queue.js';
+import { pickNext, orientacao } from './queue.js';
 import * as notion from './notion.js';
 
 test('parseDeps e parseTar', () => {
@@ -36,6 +36,16 @@ test('pickNext retoma card "Em andamento" antes de abrir um novo', () => {
   const livre = pickNext(tasks.filter((t) => t.status === 'A fazer'), () => []);
   assert.equal(livre.next.tar, 'TAR-1');
   assert.equal(livre.retomada, false);
+});
+
+test('orientacao monta a linha da IA recomendada e lista skills e MCP do prompt', () => {
+  const prompt = '# OBJETIVO\nx\n\n# SKILLS E MCP (use se estiverem disponíveis)\n- Skill `frontend-design`: layout, na tarefa 1.\n- MCP Playwright: validação.\nSe algum não estiver disponível, siga sem ele.\n\n# TAREFAS (na ordem)\n- não é skill';
+  const o = orientacao({ tar: 'TAR-9', nome: 'E2 · tela de login', ia_recomendada: 'Sonnet 5.5 · High' }, prompt);
+  assert.equal(o.linha, 'TAR-9 (E2, tela de login): IA recomendada Sonnet 5.5 · High. Troque com /model sonnet e /effort high e me peça para começar.');
+  assert.deepEqual(o.skills_e_mcp, ['Skill `frontend-design`: layout, na tarefa 1.', 'MCP Playwright: validação.']);
+  const sem = orientacao({ tar: 'TAR-1', nome: 'Sem código', ia_recomendada: null }, '');
+  assert.match(sem.linha, /^TAR-1 \(Sem código\): card sem "IA recomendada"/);
+  assert.deepEqual(sem.skills_e_mcp, []);
 });
 
 // Resposta falsa do Notion; retry-after 0 para o teste não esperar.
