@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.4.1 · 2026-12-16
+- A skill `tarefas-projetos` passa a usar a `prompt-master` (quando instalada) para redigir o prompt de cada etapa antes do `criar_tarefa`. O esqueleto de 9 seções continua obrigatório; sem a skill, nada muda.
+
 ## 2.4.0 · 2026-12-14
 - Antes de executar qualquer card, o Claude mostra a IA recomendada (`/model` e `/effort`) e as skills e MCP do card, e espera o ok. Antes ele iniciava direto.
 - `proxima_tarefa` não marca mais "Em andamento" por padrão (`iniciar` passou a ser `false`). O card só começa com `iniciar_tarefa` depois do ok.

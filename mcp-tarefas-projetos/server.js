@@ -16,7 +16,7 @@ const INSTRUCOES = [
   'Pare e espere o ok do usuário, mesmo que a sessão já esteja no modelo recomendado. Não inicie, não marque "Em andamento" e não edite nada antes disso.',
   'Depois do ok: iniciar_tarefa(tar) se o card estiver "A fazer", e então execute o prompt. Vários cards pedidos: uma orientação por card, na ordem de execução, e espere o ok para o primeiro.',
 ].join('\n');
-const server = new McpServer({ name: 'tarefas-projetos', version: '2.4.0' }, { instructions: INSTRUCOES });
+const server = new McpServer({ name: 'tarefas-projetos', version: '2.4.1' }, { instructions: INSTRUCOES });
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${err.message}` }] });
