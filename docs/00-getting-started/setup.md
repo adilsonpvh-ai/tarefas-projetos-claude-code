@@ -4,7 +4,7 @@
 
 - Node.js 18 ou superior (`engines` do `package.json`).
 - git (usado por `conferir_tarefa`).
-- Para rodar contra o Notion de verdade: token de uma integração interna e o ID da base "Tarefas de projetos" (como obter: `README.md`, seções 1 e 2).
+- Para rodar contra o Plane de verdade: chave de API pessoal, URL da instância e slug do workspace (como obter: `README.md`, seções 1 e 2).
 
 ## Instalação e testes (na raiz do repositório)
 
@@ -28,10 +28,9 @@ Não há `.env.example`. A lista é o bloco `mcpServers.tarefas-projetos.env` de
 
 | Variável | Obrigatória | Para quê |
 |---|---|---|
-| `NOTION_TOKEN` | sim | Segredo da integração do Notion (ver `operations/security.md`) |
-| `NOTION_TASKS_DB` | sim | ID da base "Tarefas de projetos" |
-| `NOTION_PROJECTS_DB` | não | ID da base de projetos; vazio: os projetos são descobertos pelas relações dos cards |
-| `NOTION_RESPONSAVEL_ID` | não | Usuário do Notion gravado em "Responsável" nos cards novos |
+| `PLANE_API_KEY` | sim | Chave de API pessoal do Plane (ver `operations/security.md`) |
+| `PLANE_BASE_URL` | sim | URL da instância (ex.: `https://app.plane.so`), sem barra no fim |
+| `PLANE_WORKSPACE` | sim | Slug do workspace |
 | `TAREFAS_REVISAO_CODEX` | não | `true` exige parecer do Codex no `criar_tarefa` |
 
 ## Skill

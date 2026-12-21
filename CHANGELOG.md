@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.0 · 2026-12-21
+- **Mudança de base: o plugin passa a gravar no Plane, não no Notion.** A camada de API foi reescrita (`notion.js` saiu, `plane.js` entrou); as 8 ferramentas, a fila (`pickNext`) e as travas de status continuam iguais.
+- Cada sistema é um **project** do Plane e cada etapa um **work item**. O identificador deixa de ser global (`TAR-N`) e passa a ser o do Plane, por projeto: `SIGLA-N` (ex.: `APP-12`).
+- Status lido pelo **grupo** do state (`unstarted`/`backlog`, `started`, `completed`, `cancelled`), não pelo nome: renomear os states do project não quebra a fila.
+- Severidade vira **priority** (Crítico → Urgent, Alto → High, Médio → Medium, Baixo → Low). Área, Especialista e Prompt viram **labels** (`Área:`, `Esp:`, `Prompt:`), que precisam existir no project — o `criar_tarefa` recusa e diz quais faltam.
+- Configuração nova: `PLANE_API_KEY`, `PLANE_BASE_URL` e `PLANE_WORKSPACE` no lugar de `NOTION_TOKEN` e `NOTION_TASKS_DB`. Reconfigure o plugin em `/plugin` > tarefas-projetos > configurar.
+- `prints` (anexar capturas ao card) não é suportado: o `criar_tarefa` recusa em vez de criar o card sem a evidência.
+- `fechar_tarefa` grava critérios e status numa escrita só, em vez de uma chamada por bloco.
+- O caminho `/work-items/` cai para `/issues/` em instâncias mais antigas do Plane.
+
 ## 2.4.1 · 2026-12-16
 - A skill `tarefas-projetos` passa a usar a `prompt-master` (quando instalada) para redigir o prompt de cada etapa antes do `criar_tarefa`. O esqueleto de 9 seções continua obrigatório; sem a skill, nada muda.
 

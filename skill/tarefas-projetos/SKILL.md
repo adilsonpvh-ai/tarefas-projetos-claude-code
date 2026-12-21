@@ -1,11 +1,13 @@
 ---
 name: tarefas-projetos
-description: Fila de tarefas dos projetos no Notion, direto no Claude Code. Use quando o usuário pedir a próxima tarefa, pedir para criar tarefa ou prompt de correção, conferir se um TAR-N foi feito, ou ver a tela rodando e comparar com o desenho aprovado.
+description: Fila de tarefas dos projetos no Plane, direto no Claude Code. Use quando o usuário pedir a próxima tarefa, pedir para criar tarefa ou prompt de correção, conferir se um card (SIGLA-N) foi feito, ou ver a tela rodando e comparar com o desenho aprovado.
 ---
 
 # Tarefas de projetos
 
-Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `criar_tarefa`, `conferir_tarefa`, `fechar_tarefa`). Se elas não estiverem disponíveis, avise e pare: não use outro caminho para gravar no Notion.
+Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `criar_tarefa`, `conferir_tarefa`, `fechar_tarefa`). Se elas não estiverem disponíveis, avise e pare: não use outro caminho (nem o MCP oficial do Plane) para gravar.
+
+O identificador do card é o do Plane: `SIGLA-N` (ex.: `APP-12`), único por projeto. Cite sempre o ID completo; não existe numeração global.
 
 Responda em português. O projeto é o do repositório aberto; se o nome não for óbvio, chame `listar_projetos` e pergunte.
 
@@ -14,17 +16,17 @@ Responda em português. O projeto é o do repositório aberto; se o nome não fo
 - Um card = uma etapa. O título leva o código da etapa: `<código> · <tarefa>`.
 - Nunca altere card "Concluída" ou "Arquivada" sem pedido explícito do usuário.
 - Só cite arquivo, linha, skill ou comando que você confirmou neste repositório.
-- Commit: `TAR-N descrição` ao começar e `fecha TAR-N` ao terminar.
+- Commit: `APP-12 descrição` ao começar e `fecha APP-12` ao terminar (o ID real do card).
 - Não escreva OK se os testes não rodaram.
 
 ## 1. Próxima tarefa
 
 Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usuário manda começar; ao terminar sem pendência, vira "Concluída".
 
-1. **Ler sem iniciar.** Fila: `proxima_tarefa(projeto)`. Card pelo número ("faça o TAR-N"): `ler_tarefa(tar)`. Nenhuma das duas muda o status por padrão. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
+1. **Ler sem iniciar.** Fila: `proxima_tarefa(projeto)`. Card pelo ID ("faça o APP-12"): `ler_tarefa(tar)`. Nenhuma das duas muda o status por padrão. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
 2. **Orientação antes de executar (sempre, mesmo que a sessão já esteja no modelo recomendado).** Mostre o `antes_de_executar` devolvido:
-   - a `linha`, terminada com `Esta sessão está em <modelo atual>.`. Ex.: `TAR-238 (E15, portão de entrega local): IA recomendada Sonnet 5.5 · High. Troque com /model sonnet e /effort high e me peça para começar. Esta sessão está em Opus 5.5.`;
-   - TAR-N das dependências;
+   - a `linha`, terminada com `Esta sessão está em <modelo atual>.`. Ex.: `APP-15 (E15, portão de entrega local): IA recomendada Sonnet 5.5 · High. Troque com /model sonnet e /effort high e me peça para começar. Esta sessão está em Opus 5.5.`;
+   - o ID das dependências;
    - `skills_e_mcp` do card, marcando cada um como disponível ou não nesta sessão; o que faltar, diga como instalar ou conectar. Lista vazia: "Nenhuma skill ou MCP específico".
    Card sem "IA recomendada": aplique a tabela da skill `ia-recomendada-tarefas` e diga que o card não tinha o campo.
    Vários cards pedidos: uma orientação por card, na ordem de execução.
@@ -50,11 +52,13 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
    - Segredo encontrado no código é achado Crítico; nunca repita o valor no chat, no prompt ou no card.
    - Anote também o que funciona e deve ser preservado (vai em "Preservar" no prompt).
 2. Divida em etapas pequenas (no máximo 8 arquivos em "Pode alterar" por etapa). Pedido visual sem desenho aprovado: mostre a proposta e espere o ok antes de criar o card.
-3. **Confirmação antes do Notion.** Mostre a tabela `ID | Severidade | Área | Onde | Problema | Etapa` e o prompt de cada etapa, e pergunte quais etapas o usuário confirma. Só etapa confirmada vira card; as outras ficam só no chat. Item "a verificar" confirmado vira card com nome iniciando por "Verificar" e prompt que pede a checagem e o relato, sem alterar código.
-   Antes de criar, chame `listar_tarefas(projeto)`: se já existir card com o mesmo nome, não duplique; avise e mostre o TAR-N existente.
-   Escreva o prompt de cada etapa confirmada no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o texto `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo número real. Em "Depende de", use o TAR-N real dos cards anteriores. Achado visual: tire as capturas (seção 4) e envie os caminhos em `prints`.
+3. **Confirmação antes do Plane.** Mostre a tabela `ID | Severidade | Área | Onde | Problema | Etapa` e o prompt de cada etapa, e pergunte quais etapas o usuário confirma. Só etapa confirmada vira card; as outras ficam só no chat. Item "a verificar" confirmado vira card com nome iniciando por "Verificar" e prompt que pede a checagem e o relato, sem alterar código.
+   Antes de criar, chame `listar_tarefas(projeto)`: se já existir card com o mesmo nome, não duplique; avise e mostre o ID existente.
+   Escreva o prompt de cada etapa confirmada no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o marcador `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo ID real do Plane. Em "Depende de", use o ID real dos cards anteriores.
+   O card herda as labels `Área:`, `Esp:` e `Prompt:`, que precisam existir no project: se o `criar_tarefa` recusar dizendo quais faltam, crie-as no Plane e repita.
+   Achado visual: `prints` não é suportado no Plane. Guarde as capturas fora do repositório, cite os caminhos em "Onde" e descreva a diferença no prompt.
    **Redação do prompt (`prompt-master`).** Se a skill `prompt-master` estiver instalada, use-a para redigir e enxugar o texto de cada seção do esqueleto antes do `criar_tarefa`. A ferramenta de destino é a "Ferramenta de destino" da pasta do sistema; não pergunte de novo. O esqueleto e as 9 seções valem sempre: não use o formato de saída dela ("🎯 Target", aviso de ferramenta agêntica) nem troque as seções por um bloco único. Sem a skill, escreva direto no esqueleto.
-   Envie também `ia_recomendada` em todo card, com o nome exato de uma opção da coluna "IA recomendada" da base (se a skill `ia-recomendada-tarefas` estiver instalada, siga a tabela dela). Sem ela: Haiku 5.5 · Low para ajuste mecânico em um arquivo; Sonnet 5.5 · Medium para correção comum em poucos arquivos; Sonnet 5.5 · High para vários arquivos ou lógica de negócio; Opus 5.5 · High para segurança, banco, migração ou severidade Crítico; Opus 5.5 · Max para refatoração ampla ou bug sem causa conhecida. Na dúvida entre dois níveis, suba se a severidade for Alto ou Crítico. Se a base não tiver a coluna, a ferramenta ignora o campo. Ao mostrar `ler_tarefa` ou `proxima_tarefa`, diga a IA recomendada antes do prompt.
+   Envie também `ia_recomendada` em todo card (se a skill `ia-recomendada-tarefas` estiver instalada, siga a tabela dela). Sem ela: Haiku 5.5 · Low para ajuste mecânico em um arquivo; Sonnet 5.5 · Medium para correção comum em poucos arquivos; Sonnet 5.5 · High para vários arquivos ou lógica de negócio; Opus 5.5 · High para segurança, banco, migração ou severidade Crítico; Opus 5.5 · Max para refatoração ampla ou bug sem causa conhecida. Na dúvida entre dois níveis, suba se a severidade for Alto ou Crítico. Se a base não tiver a coluna, a ferramenta ignora o campo. Ao mostrar `ler_tarefa` ou `proxima_tarefa`, diga a IA recomendada antes do prompt.
    **Skills e MCP no prompt.** Indique só o que resolve uma tarefa concreta da etapa, sempre como opcional, dizendo para quê e em qual tarefa. Primeiro as skills do próprio projeto (`.claude/skills/`, citadas no AGENTS.md ou CLAUDE.md). Depois, pelo achado:
 
    | Achado | Skill | MCP |
@@ -75,7 +79,7 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
    - `true`: antes de cada `criar_tarefa`, chame o agente `codex:codex-rescue` (do codex-plugin-cc) com o pedido: "Somente leitura, sem editar arquivos e sem `--write`: revise este card de tarefa. Aponte evidência fraca, escopo grande ou vago, critérios de aceite não verificáveis, validação que não prova o resultado e riscos. Responda em lista curta." e cole o rascunho (nome, onde, problema, prompt, critérios, validação). Aplique os ajustes pertinentes e envie em `revisao_codex` o parecer resumido e o que foi ajustado ou recusado, com o motivo. Nunca invente o parecer.
    - Se o agente não existir ou falhar: pare e avise. Para usar, instale com `/plugin marketplace add openai/codex-plugin-cc`, `/plugin install codex@openai-codex` e `/codex:setup` (exige conta ChatGPT ou chave da OpenAI); ou desative a opção em `/plugin` > tarefas-projetos > configurar.
    - `false` ou vazio: não chame o Codex e não envie `revisao_codex`.
-4. No fim, mostre a tabela `Ordem | TAR-N | Etapa | Depende de | Status` com os links.
+4. No fim, mostre a tabela `Ordem | ID | Etapa | Depende de | Status` com os links.
 
 ### Esqueleto do prompt
 
@@ -150,5 +154,5 @@ Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendên
 1. Descubra como o projeto sobe para teste, nesta ordem: instruções de agentes, `package.json` (scripts `dev`, `e2e`, servidor de mock), `playwright.config.*`. Prefira o servidor de mock dos testes e2e, que não precisa de banco nem de login real.
 2. Suba o servidor em segundo plano e tire as capturas com o Playwright (o do próprio projeto, o MCP do Playwright com `browser_take_screenshot` e `fullPage`, ou a skill `playwright-skill`), em 1440 px e 390 px de largura, página inteira. Salve em uma pasta temporária fora do repositório e guarde os caminhos absolutos.
 3. Abra as capturas e a referência aprovada (procure em `docs/referencias/` e no card) e compare bloco a bloco: ordem, espaços, tamanhos de letra, cores, textos cortados ou sobrepostos, rolagem lateral.
-4. Mostre as capturas ao usuário e liste as diferenças. Não corrija nada nesta etapa: diferença vira card (seção 2), com os caminhos das capturas do problema em `prints` do `criar_tarefa` (o MCP anexa as imagens ao card em "Evidência visual"), ou entra no `o_que_falta` do card conferido.
+4. Mostre as capturas ao usuário e liste as diferenças. Não corrija nada nesta etapa: diferença vira card (seção 2), com os caminhos absolutos das capturas na linha "Onde" e a diferença descrita no prompt, ou entra no `o_que_falta` do card conferido. O MCP não anexa imagens ao Plane: se o usuário quiser a evidência visual no card, ele anexa pela interface do Plane.
 5. Encerre o servidor que você subiu.

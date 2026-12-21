@@ -9,7 +9,7 @@ Módulos: nenhum
 | rodar, buildar, testar  | 00-getting-started/setup.md            | ok                    |
 | onde roda, dependências | architecture/overview.md               | ok                    |
 | contrato externo        | architecture/trd.md                    | ok                    |
-| dados, migrações        | architecture/banco-de-dados.md         | n/a: os dados ficam no Notion; o formato das bases é contrato externo (trd.md) |
+| dados, migrações        | architecture/banco-de-dados.md         | n/a: os dados ficam no Plane; o formato dos work items é contrato externo (trd.md) |
 | jornada, estado         | architecture/fluxos.md                 | ok                    |
 | decisão já tomada       | architecture/adr/                      | ok                    |
 | requisito               | product/prd.md                         | n/a: sem requisitos de produto registrados |
@@ -20,7 +20,7 @@ Módulos: nenhum
 | código de erro          | operations/erros.md                    | n/a: erros são mensagens em texto, sem código próprio |
 | teste, critério         | operations/quality.md                  | ok                    |
 | publicar, reverter      | operations/runbooks/release.md         | NÃO TESTADO           |
-| restaurar dados         | operations/runbooks/backup-restore.md  | n/a: o repo não guarda dados; o Notion tem histórico próprio |
+| restaurar dados         | operations/runbooks/backup-restore.md  | n/a: o repo não guarda dados; o Plane tem histórico próprio |
 | incidente               | operations/runbooks/incidentes.md      | n/a: roda na máquina do usuário, sem serviço em produção |
 | fases, marcos           | work/plano.md                          | n/a: sem plano de fases |
 | o que falta fazer       | work/tasks.md                          | n/a: sem gerenciador de tarefas para este repo |

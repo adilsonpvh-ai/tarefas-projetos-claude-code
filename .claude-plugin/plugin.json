@@ -1,14 +1,14 @@
 {
   "name": "tarefas-projetos",
-  "version": "2.4.1",
-  "description": "Fila de tarefas de projetos no Notion para o Claude Code: próxima tarefa liberada, criar cards com prompt pronto, conferir no git e fechar. Revisão opcional dos cards pelo Codex.",
+  "version": "3.0.0",
+  "description": "Fila de tarefas de projetos no Plane para o Claude Code: próxima tarefa liberada, criar cards com prompt pronto, conferir no git e fechar. Revisão opcional dos cards pelo Codex.",
   "author": {
     "name": "adilsonpvh-ai",
     "url": "https://github.com/adilsonpvh-ai"
   },
   "repository": "https://github.com/adilsonpvh-ai/tarefas-projetos-claude-code",
   "keywords": [
-    "notion",
+    "plane",
     "tarefas",
     "mcp"
   ],
@@ -19,39 +19,32 @@
         "${CLAUDE_PLUGIN_ROOT}/mcp-tarefas-projetos/server.js"
       ],
       "env": {
-        "NOTION_TOKEN": "${user_config.notion_token}",
-        "NOTION_TASKS_DB": "${user_config.notion_tasks_db}",
-        "NOTION_PROJECTS_DB": "${user_config.notion_projects_db}",
-        "NOTION_RESPONSAVEL_ID": "${user_config.notion_responsavel_id}",
+        "PLANE_API_KEY": "${user_config.plane_api_key}",
+        "PLANE_BASE_URL": "${user_config.plane_base_url}",
+        "PLANE_WORKSPACE": "${user_config.plane_workspace}",
         "TAREFAS_REVISAO_CODEX": "${user_config.revisao_codex}"
       }
     }
   },
   "userConfig": {
-    "notion_token": {
+    "plane_api_key": {
       "type": "string",
-      "title": "Token do Notion",
-      "description": "Segredo da integracao interna do Notion (ntn_... ou secret_...). Fica no keychain do sistema, nunca em arquivo.",
+      "title": "Chave da API do Plane",
+      "description": "Personal API token do Plane (Settings > API tokens). Fica no keychain do sistema, nunca em arquivo.",
       "sensitive": true,
       "required": true
     },
-    "notion_tasks_db": {
+    "plane_base_url": {
       "type": "string",
-      "title": "ID da base Tarefas de projetos",
-      "description": "ID da base de tarefas do seu Notion (os 32 caracteres no link da base). Veja o README.",
+      "title": "URL do Plane",
+      "description": "URL da instancia, ex.: https://plane.exemplo.org (ou https://api.plane.so no Plane Cloud).",
       "required": true
     },
-    "notion_projects_db": {
+    "plane_workspace": {
       "type": "string",
-      "title": "ID da base Projetos analisados (opcional)",
-      "description": "Acelera a listagem de projetos. Vazio: o MCP procura a base sozinho.",
-      "default": ""
-    },
-    "notion_responsavel_id": {
-      "type": "string",
-      "title": "ID do responsavel (opcional)",
-      "description": "ID do usuario no Notion para preencher \"Responsavel\" nos cards novos. Vazio: nao preenche.",
-      "default": ""
+      "title": "Slug do workspace",
+      "description": "O slug que aparece na URL do Plane depois do dominio, ex.: iaamo.",
+      "required": true
     },
     "revisao_codex": {
       "type": "boolean",
@@ -59,11 +52,6 @@
       "description": "Antes de criar cada card, o Codex (codex-plugin-cc da OpenAI) revisa o prompt e os critérios. Exige o plugin codex instalado e uma conta ChatGPT ou chave da OpenAI.",
       "default": false
     }
-  },
-  "network": {
-    "hosts": [
-      "api.notion.com"
-    ]
   },
   "license": "LicenseRef-Proprietary"
 }

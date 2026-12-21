@@ -1,223 +1,320 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pickNext, orientacao } from './queue.js';
-import * as notion from './notion.js';
+import * as plane from './plane.js';
 
-test('parseDeps e parseTar', () => {
-  assert.deepEqual(notion.parseDeps('Depende de: TAR-214 e TAR-215. Não muda o banco.\n# x\nDepende de: TAR-214 (barra)'), [214, 215]);
-  assert.deepEqual(notion.parseDeps('Depende de: nenhuma'), []);
-  assert.equal(notion.parseTar('tar-216'), 216);
-  assert.throws(() => notion.parseTar('abc'));
+// Ambiente mínimo para o módulo montar a URL; nenhuma chamada real sai daqui.
+function env() {
+  process.env.PLANE_API_KEY = 'x';
+  process.env.PLANE_BASE_URL = 'https://plane.exemplo.org';
+  process.env.PLANE_WORKSPACE = 'ws';
+}
+
+test('parseDeps e parseTar leem o ID do Plane', () => {
+  assert.deepEqual(plane.parseDeps('Depende de: APP-14 e APP-15. Não muda o banco.\n# x\nDepende de: APP-14 (barra)'), ['APP-14', 'APP-15']);
+  assert.deepEqual(plane.parseDeps('Depende de: OUTRO-3'), ['OUTRO-3']);
+  assert.deepEqual(plane.parseDeps('Depende de: nenhuma'), []);
+  assert.deepEqual(plane.parseTar('app-216'), { sigla: 'APP', numero: 216 });
+  assert.deepEqual(plane.parseTar('APP-7'), { sigla: 'APP', numero: 7 });
+  assert.throws(() => plane.parseTar('abc'), /SIGLA-N/);
+  assert.throws(() => plane.parseTar('216'), /SIGLA-N/);
 });
 
 test('pickNext respeita dependências e a ordem do nome', () => {
   const tasks = [
-    { numero: 214, tar: 'TAR-214', nome: '37 · TB1', status: 'Concluída' },
-    { numero: 216, tar: 'TAR-216', nome: '39 · DB2', status: 'A fazer' },
-    { numero: 218, tar: 'TAR-218', nome: '41 · RC1', status: 'A fazer' },
-    { numero: 219, tar: 'TAR-219', nome: '42 · RC2', status: 'A fazer' },
+    { numero: 14, tar: 'APP-14', nome: '37 · TB1', status: 'Concluída' },
+    { numero: 16, tar: 'APP-16', nome: '39 · DB2', status: 'A fazer' },
+    { numero: 18, tar: 'APP-18', nome: '41 · RC1', status: 'A fazer' },
+    { numero: 19, tar: 'APP-19', nome: '42 · RC2', status: 'A fazer' },
   ];
-  const deps = { 216: [214, 219], 218: [] };
-  const r = pickNext(tasks, (t) => deps[t.numero] || []);
-  assert.equal(r.next.tar, 'TAR-218');
+  const deps = { 'APP-16': ['APP-14', 'APP-19'], 'APP-18': [] };
+  const r = pickNext(tasks, (t) => deps[t.tar] || []);
+  assert.equal(r.next.tar, 'APP-18');
   assert.equal(r.retomada, false);
-  assert.deepEqual(r.blocked, [{ tar: 'TAR-216', nome: '39 · DB2', espera: ['TAR-219'] }]);
+  assert.deepEqual(r.blocked, [{ tar: 'APP-16', nome: '39 · DB2', espera: ['APP-19'] }]);
+});
+
+test('pickNext segura card que depende de outro projeto, em vez de liberar', () => {
+  const tasks = [{ numero: 1, tar: 'APP-1', nome: '01 · A', status: 'A fazer' }];
+  const r = pickNext(tasks, () => ['OUTRO-9']);
+  assert.equal(r.next, null);
+  assert.deepEqual(r.blocked, [{ tar: 'APP-1', nome: '01 · A', espera: ['OUTRO-9'] }]);
 });
 
 test('pickNext retoma card "Em andamento" antes de abrir um novo', () => {
   const tasks = [
-    { numero: 1, tar: 'TAR-1', nome: '01 · A', status: 'A fazer' },
-    { numero: 3, tar: 'TAR-3', nome: '03 · C', status: 'Em andamento' },
-    { numero: 2, tar: 'TAR-2', nome: '02 · B', status: 'Em andamento' },
+    { numero: 1, tar: 'APP-1', nome: '01 · A', status: 'A fazer' },
+    { numero: 3, tar: 'APP-3', nome: '03 · C', status: 'Em andamento' },
+    { numero: 2, tar: 'APP-2', nome: '02 · B', status: 'Em andamento' },
   ];
   const r = pickNext(tasks, () => []);
-  assert.equal(r.next.tar, 'TAR-2');
+  assert.equal(r.next.tar, 'APP-2');
   assert.equal(r.retomada, true);
   const livre = pickNext(tasks.filter((t) => t.status === 'A fazer'), () => []);
-  assert.equal(livre.next.tar, 'TAR-1');
+  assert.equal(livre.next.tar, 'APP-1');
   assert.equal(livre.retomada, false);
 });
 
 test('orientacao monta a linha da IA recomendada e lista skills e MCP do prompt', () => {
   const prompt = '# OBJETIVO\nx\n\n# SKILLS E MCP (use se estiverem disponíveis)\n- Skill `frontend-design`: layout, na tarefa 1.\n- MCP Playwright: validação.\nSe algum não estiver disponível, siga sem ele.\n\n# TAREFAS (na ordem)\n- não é skill';
-  const o = orientacao({ tar: 'TAR-9', nome: 'E2 · tela de login', ia_recomendada: 'Sonnet 5.5 · High' }, prompt);
-  assert.equal(o.linha, 'TAR-9 (E2, tela de login): IA recomendada Sonnet 5.5 · High. Troque com /model sonnet e /effort high e me peça para começar.');
+  const o = orientacao({ tar: 'APP-9', nome: 'E2 · tela de login', ia_recomendada: 'Sonnet 5.5 · High' }, prompt);
+  assert.equal(o.linha, 'APP-9 (E2, tela de login): IA recomendada Sonnet 5.5 · High. Troque com /model sonnet e /effort high e me peça para começar.');
   assert.deepEqual(o.skills_e_mcp, ['Skill `frontend-design`: layout, na tarefa 1.', 'MCP Playwright: validação.']);
-  const sem = orientacao({ tar: 'TAR-1', nome: 'Sem código', ia_recomendada: null }, '');
-  assert.match(sem.linha, /^TAR-1 \(Sem código\): card sem "IA recomendada"/);
+  const sem = orientacao({ tar: 'APP-1', nome: 'Sem código', ia_recomendada: null }, '');
+  assert.match(sem.linha, /^APP-1 \(Sem código\): card sem "IA recomendada"/);
   assert.deepEqual(sem.skills_e_mcp, []);
 });
 
-// Resposta falsa do Notion; retry-after 0 para o teste não esperar.
+// Resposta falsa do Plane; retry-after 0 para o teste não esperar.
 const resp = (status, json = {}) => ({ ok: status < 400, status, headers: new Headers({ 'retry-after': '0' }), text: async () => JSON.stringify(json) });
 
 test('call repete 429 em qualquer método e 5xx só em leitura', async () => {
-  process.env.NOTION_TOKEN = 'x';
-  process.env.NOTION_TASKS_DB = 'db1';
+  env();
   let n = 0;
-  notion.setFetch(async () => (++n === 1 ? resp(429, { message: 'lento' }) : resp(200, { id: 'pg1' })));
-  assert.equal((await notion.getPage('pg1')).id, 'pg1');
+  plane.setFetch(async () => (++n === 1 ? resp(429, { error: 'lento' }) : resp(200, { results: [] })));
+  await plane.listProjects();
   assert.equal(n, 2, '429 repetido');
 
+  plane.setFetch(async () => (++n < 3 ? resp(503) : resp(200, { results: [] })));
   n = 0;
-  notion.setFetch(async () => (++n < 3 ? resp(503) : resp(200, { id: 'pg1' })));
-  assert.equal((await notion.getPage('pg1')).id, 'pg1');
-  assert.equal(n, 3, 'GET com 503 repetido');
+  await plane.listProjects();
+  assert.equal(n, 3, 'GET com 503 repetido até a 3ª');
 
   n = 0;
-  notion.setFetch(async () => { n++; return resp(503, { message: 'fora' }); });
-  await assert.rejects(notion.getPage('pg1'), /Notion 503/);
+  plane.setFetch(async () => { n++; return resp(503, { error: 'fora' }); });
+  await assert.rejects(plane.listProjects(), /Plane 503/);
   assert.equal(n, 3, 'desiste após 3 tentativas');
 
   n = 0;
-  notion.setFetch(async (url) => { n++; return url.endsWith('/databases/db1') ? resp(200, { properties: { Status: { type: 'select' } } }) : resp(502, { message: 'gw' }); });
-  await assert.rejects(notion.setStatus('pg1', 'A fazer'), /Notion 502/);
-  assert.equal(n, 2, 'escrita com 5xx não é repetida (pode ter sido gravada)');
+  plane.setFetch(async () => { n++; throw new DOMException('timeout', 'TimeoutError'); });
+  await assert.rejects(plane.listProjects(), /não respondeu/);
+  assert.equal(n, 3, 'timeout em leitura é repetido');
 
   n = 0;
-  notion.setFetch(async () => { n++; throw new DOMException('timeout', 'TimeoutError'); });
-  await assert.rejects(notion.getPage('pg1'), /não respondeu/);
-  assert.equal(n, 3, 'timeout em leitura é repetido');
+  plane.setFetch(async () => { n++; return resp(401, { error: 'token' }); });
+  await assert.rejects(plane.listProjects(), /chave da API do Plane é válida/);
+  assert.equal(n, 1, '401 não é repetido');
 });
 
-test('createTask manda para a lixeira o card cujo corpo não foi gravado', async () => {
-  process.env.NOTION_TOKEN = 'x';
-  process.env.NOTION_TASKS_DB = 'db1';
-  const base = { projectId: 'p', nome: 'X · y', onde: 'a.js', corpo: { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v' } };
-  for (const caso of ['corpo falha', 'sem ID']) {
-    const calls = [];
-    notion.setFetch(async (url, opt) => {
-      const body = opt.body && JSON.parse(opt.body);
-      calls.push({ url, method: opt.method, body });
-      if (url.endsWith('/databases/db1')) return resp(200, { properties: { Status: { type: 'select' } } });
-      if (url.endsWith('/pages') && opt.method === 'POST') return resp(200, { id: 'pg1', url: 'u1' });
-      if (url.endsWith('/pages/pg1') && opt.method === 'GET') return resp(200, { id: 'pg1', url: 'u1', properties: caso === 'sem ID' ? {} : { ID: { type: 'unique_id', unique_id: { number: 9 } } } });
-      if (url.endsWith('/blocks/pg1/children')) return resp(400, { message: 'corpo inválido' });
-      return resp(200, {});
-    });
-    await assert.rejects(notion.createTask(base), /lixeira/, caso);
-    const arquivo = calls.find((c) => c.url.endsWith('/pages/pg1') && c.method === 'PATCH');
-    assert.deepEqual(arquivo?.body, { archived: true }, caso);
-  }
-});
-
-test('closeTask valida antes de gravar e grava a nota por último', async () => {
-  process.env.NOTION_TOKEN = 'x';
-  process.env.NOTION_TASKS_DB = 'db1';
-  const calls = [];
-  notion.setFetch(async (url, opt) => {
-    calls.push({ url, method: opt.method, body: opt.body && JSON.parse(opt.body) });
-    return resp(200, url.endsWith('/databases/db1') ? { properties: { Status: { type: 'status' } } } : {});
+test('a escrita com 5xx não é repetida (pode ter sido gravada)', async () => {
+  env();
+  let n = 0;
+  plane.setFetch(async (url, opt) => {
+    n++;
+    if (opt.method === 'GET') return resp(200, { results: url.includes('/states/') ? [{ id: 's1', group: 'started' }] : [{ id: 'p1', name: 'Sis', identifier: 'APP' }] });
+    return resp(502, { error: 'gw' });
   });
-  const crit = [{ id: 'c1', feito: true }, { id: 'c2', feito: false }, { id: 'c3', feito: false }];
-  await assert.rejects(notion.closeTask('pg1', crit, { veredito: 'PARCIAL', oQueFalta: 'x' }), /criterios_atendidos/);
-  await assert.rejects(notion.closeTask('pg1', crit, { veredito: 'PARCIAL', atendidos: [2, 7], oQueFalta: 'x' }), /Critério 7 não existe/);
-  await assert.rejects(notion.closeTask('pg1', crit, { veredito: 'NAO_CONCLUIDA' }), /o_que_falta/);
-  assert.equal(calls.length, 0, 'nada gravado quando a entrada é inválida');
-
-  assert.equal(await notion.closeTask('pg1', crit, { veredito: 'PARCIAL', atendidos: [1, 2], oQueFalta: 'falta c3' }), 'Em andamento');
-  const writes = calls.filter((c) => c.method === 'PATCH');
-  assert.deepEqual(writes.map((c) => c.url.split('/v1')[1]), ['/blocks/c2', '/pages/pg1', '/blocks/pg1/children']);
-  assert.deepEqual(writes[1].body, { properties: { Status: { status: { name: 'Em andamento' } } } });
-
-  calls.length = 0;
-  assert.equal(await notion.closeTask('pg1', crit, { veredito: 'CONCLUIDA' }), 'Concluída');
-  assert.deepEqual(calls.filter((c) => c.method === 'PATCH').map((c) => c.url.split('/v1')[1]), ['/blocks/c2', '/blocks/c3', '/pages/pg1']);
+  const task = plane.shapeTask({ id: 'i1', sequence_id: 3, name: 'X', state: { group: 'unstarted' } }, { id: 'p1', nome: 'Sis', sigla: 'APP' });
+  await assert.rejects(plane.setStatus(task, 'Em andamento'), /Plane 502/);
+  assert.equal(n, 2, '1 leitura (states) + 1 escrita sem repetição');
 });
 
-test('tasksDb exige NOTION_TASKS_DB (sem ID fixo de workspace)', () => {
-  delete process.env.NOTION_TASKS_DB;
-  assert.throws(() => notion.tasksDb(), /NOTION_TASKS_DB/);
-  process.env.NOTION_TASKS_DB = 'db1';
-  assert.equal(notion.tasksDb(), 'db1');
-});
-
-test('buildBlocks grava a revisão do Codex só quando enviada', () => {
-  const base = { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v' };
-  const heads = (bs) => bs.filter((b) => b.type === 'heading_2').map((b) => b.heading_2.rich_text[0].text.content);
-  assert.ok(!heads(notion.buildBlocks(base)).includes('Revisão Codex'));
-  assert.ok(!heads(notion.buildBlocks({ ...base, revisao_codex: '  ' })).includes('Revisão Codex'));
-  const bs = notion.buildBlocks({ ...base, revisao_codex: 'ok\n\najustei critério 2' });
-  assert.equal(heads(bs).at(-1), 'Revisão Codex');
-  assert.equal(bs.at(-1).paragraph.rich_text[0].text.content, 'ajustei critério 2');
-});
-
-test('createTask envia os prints ao Notion e anexa como imagem', async () => {
-  const { writeFile, mkdtemp } = await import('node:fs/promises');
-  const { join } = await import('node:path');
-  const { tmpdir } = await import('node:os');
-  const dir = await mkdtemp(join(tmpdir(), 'tp-'));
-  const png = join(dir, 'tela.png');
-  await writeFile(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]));
-  const fake = join(dir, "fake.png");
-  await writeFile(fake, "NOTION_TOKEN=segredo");
-  process.env.NOTION_TOKEN = 'x';
-  process.env.NOTION_TASKS_DB = 'db1';
-  const calls = [];
-  notion.setFetch(async (url, opt) => {
-    calls.push({ url, method: opt.method, body: opt.body, headers: opt.headers });
-    const json = url.endsWith('/databases/db1') ? { properties: { Status: { type: 'select' } } }
-      : url.endsWith('/file_uploads') ? { id: 'up1' }
-      : url.endsWith('/pages') ? { id: 'pg1' }
-      : url.endsWith('/pages/pg1') ? { id: 'pg1', url: 'u', properties: { ID: { type: 'unique_id', unique_id: { number: 301 } } } } : {};
-    return { ok: true, status: 200, text: async () => JSON.stringify(json) };
-  });
-  const corpo = { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v', prints: [png] };
-  await notion.createTask({ projectId: 'p', nome: 'V · tela', onde: 'home', corpo });
-  const send = calls.find((c) => c.url.endsWith('/file_uploads/up1/send'));
-  assert.ok(send.body instanceof FormData && !send.headers['Content-Type'], 'upload vai em multipart');
-  const pageIdx = calls.findIndex((c) => c.url.endsWith('/pages') && c.method === 'POST');
-  assert.ok(calls.indexOf(send) < pageIdx, 'upload acontece antes de criar o card');
-  const img = calls.find((c) => c.method === 'PATCH').body && JSON.parse(calls.find((c) => c.method === 'PATCH').body).children.find((b) => b.type === 'image');
-  assert.deepEqual(img.image.file_upload, { id: 'up1' });
-  await assert.rejects(notion.createTask({ projectId: 'p', nome: 'V', onde: 'h', corpo: { ...corpo, prints: [join(dir, 'a.txt')] } }), /não é imagem/);
-  await assert.rejects(notion.createTask({ projectId: 'p', nome: 'V', onde: 'h', corpo: { ...corpo, prints: [join(dir, 'nao.png')] } }), /não encontrado/);
-  for (const bad of ['\\\\atacante\\share\\x.png', '//atacante/share/x.png', '\\\\?\\C:\\x.png', '\\??\\UNC\\atacante\\share\\x.png', '\\x.png', 'relativo/x.png']) {
-    await assert.rejects(notion.uploadImage(bad), /caminho absoluto local/, bad);
-  }
-  await assert.rejects(notion.uploadImage(fake), /não é uma imagem válida/);
-  assert.equal(calls.filter((c) => c.url.endsWith('/file_uploads')).length, 1, 'nenhum upload extra após os casos recusados');
-});
-
-test('createTask troca TAR-N pelo número real e divide texto longo', async () => {
-  process.env.NOTION_TOKEN = 'x';
-  process.env.NOTION_TASKS_DB = 'db1';
-  const calls = [];
-  notion.setFetch(async (url, opt) => {
-    calls.push({ url, method: opt.method, body: opt.body && JSON.parse(opt.body) });
-    const json = url.endsWith('/databases/db1') ? { properties: { Status: { type: 'select' }, Severidade: {}, 'Área': {}, Especialista: {}, Prompt: {} } }
-      : opt.method === 'POST' ? { id: 'pg1' }
-      : url.endsWith('/pages/pg1') ? { id: 'pg1', url: 'u', properties: { ID: { type: 'unique_id', unique_id: { number: 300 } } } } : {};
-    return { ok: true, status: 200, text: async () => JSON.stringify(json) };
-  });
-  const r = await notion.createTask({ projectId: 'p', nome: 'X · y', severidade: 'Médio', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a.js',
-    corpo: { problema: 'p', prompt: 'fecha TAR-N ' + 'a'.repeat(5000), criterios: ['c1 TAR-N'], validacao: 'v' } });
-  assert.equal(r.tar, 'TAR-300');
-  const patch = calls.find((c) => c.method === 'PATCH');
-  const code = patch.body.children.find((b) => b.type === 'code').code.rich_text;
-  assert.ok(code.length >= 3 && code.every((x) => x.text.content.length <= 2000));
-  assert.ok(code[0].text.content.startsWith('fecha TAR-300'));
-  assert.equal(patch.body.children.find((b) => b.type === 'to_do').to_do.rich_text[0].text.content, 'c1 TAR-300');
-  assert.deepEqual(calls.find((c) => c.method === 'POST').body.properties.Status, { select: { name: 'A fazer' } });
-});
-
-test('IA recomendada: grava só opção existente e volta no shapeTask', async () => {
-  process.env.NOTION_TOKEN = 'x';
-  process.env.NOTION_TASKS_DB = 'db1';
-  const calls = [];
-  notion.setFetch(async (url, opt) => {
-    calls.push({ url, method: opt.method, body: opt.body && JSON.parse(opt.body) });
-    const json = url.endsWith('/databases/db1') ? { properties: { Status: { type: 'status' }, 'IA recomendada': { type: 'select', select: { options: [{ name: 'Sonnet 5.5 · Medium' }] } } } }
-      : opt.method === 'POST' ? { id: 'pg1' }
-      : url.endsWith('/pages/pg1') ? { id: 'pg1', url: 'u', properties: { ID: { type: 'unique_id', unique_id: { number: 7 } } } } : {};
-    return { ok: true, status: 200, text: async () => JSON.stringify(json) };
-  });
-  const base = { projectId: 'p', nome: 'X · y', severidade: 'Médio', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a.js',
-    corpo: { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v' } };
-  await assert.rejects(notion.createTask({ ...base, ia_recomendada: 'GPT-9' }), /não é opção de "IA recomendada".*Sonnet 5\.5 · Medium/);
-  assert.equal(calls.filter((c) => c.method === 'POST').length, 0);
-  await notion.createTask({ ...base, ia_recomendada: 'Sonnet 5.5 · Medium' });
-  assert.deepEqual(calls.find((c) => c.method === 'POST').body.properties['IA recomendada'], { select: { name: 'Sonnet 5.5 · Medium' } });
-  const t = notion.shapeTask({ id: 'pg1', url: 'u', properties: { 'IA recomendada': { type: 'select', select: { name: 'Opus 5.5 · High' } } } });
+test('shapeTask traduz state, priority e labels, e esconde o item cru', () => {
+  env();
+  const t = plane.shapeTask({
+    id: 'i1', sequence_id: 12, name: 'DB4 · acertar', priority: 'urgent',
+    state: { group: 'started' },
+    labels: [{ name: 'Área: Código' }, { name: 'Esp: QA' }, { name: 'Prompt: Prompt 2 - Código' }],
+    description_html: '<p>IA recomendada: Opus 5.5 · High</p><p>Onde: a.js:10</p>',
+  }, { id: 'p1', nome: 'Sistema', sigla: 'APP' });
+  assert.equal(t.tar, 'APP-12');
+  assert.equal(t.status, 'Em andamento');
+  assert.equal(t.severidade, 'Crítico');
+  assert.equal(t.area, 'Código');
+  assert.equal(t.especialista, 'QA');
+  assert.equal(t.prompt_tipo, 'Prompt 2 - Código');
   assert.equal(t.ia_recomendada, 'Opus 5.5 · High');
+  assert.equal(t.onde, 'a.js:10');
+  assert.equal(t.url, 'https://plane.exemplo.org/ws/projects/p1/issues/i1');
+  assert.ok(!Object.keys(JSON.parse(JSON.stringify(t))).includes('item'), 'o work item cru não vaza na resposta');
+  assert.equal(t.item.id, 'i1');
+  // backlog também conta como "A fazer"
+  assert.equal(plane.shapeTask({ sequence_id: 1, state: { group: 'backlog' } }, { sigla: 'APP' }).status, 'A fazer');
+  assert.equal(plane.shapeTask({ sequence_id: 1, state: { group: 'cancelled' } }, { sigla: 'APP' }).status, 'Arquivada');
+});
+
+test('stateFor escolhe pelo grupo, prefere o default e recusa grupo ausente', async () => {
+  env();
+  plane.setFetch(async (url) => resp(200, url.includes('/states/')
+    ? { results: [{ id: 'tri', group: 'unstarted', is_triage: true }, { id: 's1', group: 'unstarted' }, { id: 's2', group: 'unstarted', is_default: true }, { id: 's3', group: 'started' }] }
+    : { results: [{ id: 'p1', name: 'Sis', identifier: 'APP' }] }));
+  assert.equal((await plane.stateFor('p1', 'A fazer')).id, 's2', 'default vence');
+  assert.equal((await plane.stateFor('p1', 'Em andamento')).id, 's3');
+  await assert.rejects(plane.stateFor('p1', 'Concluída'), /nenhum state do grupo "completed"/);
+  await assert.rejects(plane.stateFor('p1', 'Inventado'), /Status inválido/);
+});
+
+test('"A fazer" cai para backlog quando o projeto não tem unstarted', async () => {
+  env();
+  plane.setFetch(async (url) => resp(200, url.includes('/states/')
+    ? { results: [{ id: 'b1', group: 'backlog' }, { id: 's3', group: 'started' }] }
+    : { results: [] }));
+  assert.equal((await plane.stateFor('p1', 'A fazer')).id, 'b1');
+});
+
+test('labelIds exige que a label já exista no projeto', async () => {
+  env();
+  plane.setFetch(async (url) => resp(200, url.includes('/labels/')
+    ? { results: [{ id: 'l1', name: 'Área: Código' }, { id: 'l2', name: 'Esp: QA' }] }
+    : { results: [] }));
+  assert.deepEqual(await plane.labelIds('p1', { 'Área': 'Código', Esp: 'QA' }), ['l1', 'l2']);
+  await assert.rejects(plane.labelIds('p1', { Prompt: 'Prompt 2 - Código' }), /Label inexistente.*Prompt: Prompt 2 - Código/);
+});
+
+test('critérios sobrevivem à ida e volta do HTML, inclusive na forma do editor', () => {
+  const html = plane.criteriosHtml([{ texto: 'a < b & "c"', feito: true }, { texto: 'segundo', feito: false }]);
+  assert.deepEqual(plane.parseCriterios(html), [{ texto: 'a < b & "c"', feito: true }, { texto: 'segundo', feito: false }]);
+  // forma que o editor do Plane costuma devolver
+  const doEditor = '<ul class="todo-list"><li class="todo-list-item"><label contenteditable="false"><input type="checkbox" checked><span></span></label><div class="todo-content"><p>feito</p></div></li>'
+    + '<li class="todo-list-item"><label contenteditable="false"><input type="checkbox"><span></span></label><div class="todo-content"><p>aberto</p></div></li></ul>';
+  assert.deepEqual(plane.parseCriterios(doEditor), [{ texto: 'feito', feito: true }, { texto: 'aberto', feito: false }]);
+  assert.deepEqual(plane.parseCriterios('<p>sem lista</p>'), []);
+});
+
+test('buildDescription grava o prompt em bloco de código e a revisão do Codex só quando enviada', () => {
+  const base = { problema: 'p', prompt: 'rode `x < y`', criterios: ['c'], validacao: 'v', onde: 'a.js', ia_recomendada: 'Sonnet 5.5 · Medium' };
+  const html = plane.buildDescription(base);
+  assert.equal(plane.lePrompt(html), 'rode `x < y`', 'o prompt volta sem escape');
+  assert.equal(plane.campoDaDescricao(html, 'IA recomendada'), 'Sonnet 5.5 · Medium');
+  assert.equal(plane.campoDaDescricao(html, 'Onde'), 'a.js');
+  assert.match(plane.htmlParaTexto(html), /Depende de: nenhuma\./);
+  assert.ok(!html.includes('Revisão Codex'));
+  assert.ok(!plane.buildDescription({ ...base, revisao_codex: '  ' }).includes('Revisão Codex'));
+  assert.ok(plane.buildDescription({ ...base, revisao_codex: 'ok\n\najustei critério 2' }).includes('<h2>Revisão Codex</h2>'));
+});
+
+test('createTask troca TAR-N pelo ID do Plane e cancela o card cujo corpo não foi gravado', async () => {
+  env();
+  const corpo = { problema: 'p', prompt: 'fecha TAR-N', criterios: ['c1 TAR-N'], validacao: 'v' };
+  const base = { projectId: 'p1', nome: 'X · y', severidade: 'Médio', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a.js', corpo };
+
+  const chamadas = [];
+  const fetchFake = (patchFalha) => async (url, opt) => {
+    const body = opt.body && JSON.parse(opt.body);
+    chamadas.push({ url, method: opt.method, body });
+    if (opt.method === 'GET' && url.includes('/states/')) return resp(200, { results: [{ id: 'todo', group: 'unstarted' }, { id: 'cancel', group: 'cancelled' }] });
+    if (opt.method === 'GET' && url.includes('/labels/')) return resp(200, { results: [{ id: 'l1', name: 'Área: Código' }, { id: 'l2', name: 'Esp: QA' }, { id: 'l3', name: 'Prompt: Prompt 2 - Código' }] });
+    if (opt.method === 'GET') return resp(200, { results: [{ id: 'p1', name: 'Sistema', identifier: 'APP' }] });
+    if (opt.method === 'POST') return resp(200, { id: 'i9', sequence_id: 12 });
+    return patchFalha && body?.description_html?.includes('Problema') ? resp(400, { error: 'corpo inválido' }) : resp(200, {});
+  };
+
+  plane.setFetch(fetchFake(false));
+  const r = await plane.createTask(base);
+  assert.equal(r.tar, 'APP-12');
+  assert.equal(r.url, 'https://plane.exemplo.org/ws/projects/p1/issues/i9');
+  const criado = chamadas.find((c) => c.method === 'POST');
+  assert.equal(criado.body.state, 'todo');
+  assert.equal(criado.body.priority, 'medium');
+  assert.deepEqual(criado.body.labels, ['l1', 'l2', 'l3']);
+  const corpoGravado = chamadas.filter((c) => c.method === 'PATCH').at(-1).body.description_html;
+  assert.equal(plane.lePrompt(corpoGravado), 'fecha APP-12');
+  assert.deepEqual(plane.parseCriterios(corpoGravado), [{ texto: 'c1 APP-12', feito: false }]);
+
+  chamadas.length = 0;
+  plane.setFetch(fetchFake(true));
+  await assert.rejects(plane.createTask(base), /APP-12 foi para Cancelled/);
+  assert.equal(chamadas.filter((c) => c.method === 'PATCH').at(-1).body.state, 'cancel');
+});
+
+test('createTask recusa prints em vez de criar card sem a evidência', async () => {
+  env();
+  plane.setFetch(async () => resp(200, { results: [] }));
+  await assert.rejects(
+    plane.createTask({ projectId: 'p1', nome: 'X · y', onde: 'a', corpo: { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v', prints: ['C:\\tela.png'] } }),
+    /Anexar prints ainda não está disponível/,
+  );
+});
+
+test('closeTask valida antes de gravar e fecha numa escrita só', async () => {
+  env();
+  const chamadas = [];
+  plane.setFetch(async (url, opt) => {
+    chamadas.push({ url, method: opt.method, body: opt.body && JSON.parse(opt.body) });
+    if (url.includes('/states/')) return resp(200, { results: [{ id: 'todo', group: 'unstarted' }, { id: 'doing', group: 'started' }, { id: 'done', group: 'completed' }] });
+    return resp(200, { results: [{ id: 'p1', name: 'Sistema', identifier: 'APP' }] });
+  });
+  const html = plane.buildDescription({ problema: 'p', prompt: 'x', criterios: ['c1', 'c2', 'c3'], validacao: 'v' });
+  const task = plane.shapeTask({ id: 'i1', sequence_id: 12, name: 'X', state: { group: 'started' }, description_html: html }, { id: 'p1', nome: 'Sistema', sigla: 'APP' });
+  const crit = plane.parseCriterios(html);
+
+  await assert.rejects(plane.closeTask(task, crit, { veredito: 'PARCIAL', oQueFalta: 'x' }), /criterios_atendidos/);
+  await assert.rejects(plane.closeTask(task, crit, { veredito: 'PARCIAL', atendidos: [2, 7], oQueFalta: 'x' }), /Critério 7 não existe/);
+  await assert.rejects(plane.closeTask(task, crit, { veredito: 'NAO_CONCLUIDA' }), /o_que_falta/);
+  await assert.rejects(plane.closeTask(task, crit, { veredito: 'INVENTADO' }), /Veredito inválido/);
+  assert.equal(chamadas.filter((c) => c.method === 'PATCH').length, 0, 'nada gravado quando a entrada é inválida');
+
+  assert.equal(await plane.closeTask(task, crit, { veredito: 'PARCIAL', atendidos: [1, 2], oQueFalta: 'falta c3' }), 'Em andamento');
+  const parcial = chamadas.filter((c) => c.method === 'PATCH');
+  assert.equal(parcial.length, 1, 'critérios, nota e state vão no mesmo PATCH');
+  assert.equal(parcial[0].body.state, 'doing');
+  assert.deepEqual(plane.parseCriterios(parcial[0].body.description_html).map((c) => c.feito), [true, true, false]);
+  assert.match(parcial[0].body.description_html, /O que falta \(\d{4}-\d{2}-\d{2}\)/);
+
+  chamadas.length = 0;
+  assert.equal(await plane.closeTask(task, crit, { veredito: 'CONCLUIDA' }), 'Concluída');
+  const fim = chamadas.filter((c) => c.method === 'PATCH');
+  assert.equal(fim[0].body.state, 'done');
+  assert.deepEqual(plane.parseCriterios(fim[0].body.description_html).map((c) => c.feito), [true, true, true]);
+  assert.ok(!/O que falta/.test(fim[0].body.description_html), 'CONCLUIDA não grava nota');
+});
+
+test('o caminho /work-items/ cai para /issues/ em instância antiga', async () => {
+  env();
+  const vistos = [];
+  plane.setFetch(async (url, opt) => {
+    vistos.push(url);
+    if (url.includes('/work-items/')) return resp(404, { error: 'não existe' });
+    if (opt.method === 'GET' && !url.includes('/issues/')) return resp(200, { results: [{ id: 'p1', name: 'Sis', identifier: 'APP' }] });
+    return resp(200, { results: [{ id: 'i1', sequence_id: 12, name: 'X', state: { group: 'unstarted' } }] });
+  });
+  const tasks = await plane.tasksOfProject('p1');
+  assert.equal(tasks[0].tar, 'APP-12');
+  assert.ok(vistos.some((u) => u.includes('/work-items/')) && vistos.some((u) => u.includes('/issues/')));
+  vistos.length = 0;
+  await plane.tasksOfProject('p1');
+  assert.ok(!vistos.some((u) => u.includes('/work-items/')), 'o caminho descoberto fica em cache');
+});
+
+test('findTask resolve a sigla e recusa ID de projeto desconhecido', async () => {
+  env();
+  plane.setFetch(async (url, opt) => {
+    if (opt.method === 'GET' && !url.includes('/issues/') && !url.includes('/work-items/')) {
+      return resp(200, { results: [{ id: 'p1', name: 'Sistema', identifier: 'APP' }] });
+    }
+    return resp(200, { results: [{ id: 'i1', sequence_id: 12, name: 'X · y', state: { group: 'unstarted' } }] });
+  });
+  const t = await plane.findTask('APP-12');
+  assert.equal(t.tar, 'APP-12');
+  assert.equal(t.status, 'A fazer');
+  await assert.rejects(plane.findTask('ZZZ-1'), /Nenhum projeto com a sigla "ZZZ"/);
+  await assert.rejects(plane.findTask('APP-999'), /APP-999 não encontrado/);
+});
+
+test('resolveProject aceita sigla, nome parcial e recusa ambiguidade', async () => {
+  env();
+  plane.setFetch(async () => resp(200, { results: [
+    { id: 'p1', name: 'Pagamentos IAAMO', identifier: 'PAG' },
+    { id: 'p2', name: 'Pagamentos Legado', identifier: 'PGL' },
+    { id: 'p3', name: 'Site', identifier: 'SIT' },
+  ] }));
+  assert.equal((await plane.resolveProject('PAG')).id, 'p1');
+  assert.equal((await plane.resolveProject('site')).id, 'p3');
+  assert.equal((await plane.resolveProject('p2')).id, 'p2');
+  await assert.rejects(plane.resolveProject('Pagamentos'), /Mais de um projeto/);
+  await assert.rejects(plane.resolveProject('nada'), /não encontrado. Existentes/);
+});
+
+test('baseUrl e workspace exigem configuração (sem instância fixa no código)', () => {
+  env();
+  delete process.env.PLANE_BASE_URL;
+  assert.throws(() => plane.baseUrl(), /PLANE_BASE_URL/);
+  process.env.PLANE_BASE_URL = 'https://plane.exemplo.org/';
+  assert.equal(plane.baseUrl(), 'https://plane.exemplo.org', 'tira a barra final');
+  delete process.env.PLANE_WORKSPACE;
+  assert.throws(() => plane.workspace(), /PLANE_WORKSPACE/);
+  delete process.env.PLANE_API_KEY;
+  process.env.PLANE_WORKSPACE = 'ws';
+  plane.setFetch(async () => resp(200, {}));
+  return assert.rejects(plane.listProjects(), /PLANE_API_KEY/);
 });

@@ -2,12 +2,12 @@
 
 ## Testes
 
-- Unitários com `node:test` em `mcp-tarefas-projetos/test.mjs` (12 testes): `parseDeps`/`parseTar`, `pickNext` (dependências e retomada de "Em andamento"), `orientacao` (IA recomendada e skills/MCP antes de executar), `tasksDb`, `buildBlocks`, `createTask` com prints, troca de `TAR-N`, card incompleto para a lixeira, "IA recomendada", retentativa e tempo limite do `call` e `closeTask`. O Notion é simulado com `notion.setFetch`. O teste de tempo limite espera cerca de 3 s (espera entre tentativas).
+- Unitários com `node:test` em `mcp-tarefas-projetos/test.mjs` (20 testes): `parseDeps`/`parseTar`, `pickNext` (dependências, dependência de outro projeto e retomada de "Em andamento"), `orientacao`, `shapeTask`, `stateFor` (escolha pelo grupo e queda para `backlog`), `labelIds`, ida e volta dos critérios no HTML, `buildDescription`, `createTask` (troca do marcador `TAR-N` e cancelamento do card sem corpo, recusa de `prints`), `closeTask` numa escrita só, queda de `/work-items/` para `/issues/`, `findTask`, `resolveProject` e exigência das variáveis de ambiente. O Plane é simulado com `plane.setFetch`. O teste de tempo limite espera cerca de 3 s (espera entre tentativas).
 - Rodar: `npm test`.
 - `server.js` não tem teste unitário (conecta ao stdio ao ser importado). Valide que sobe e expõe as ferramentas (Git Bash):
 
 ```bash
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | NOTION_TOKEN=x NOTION_TASKS_DB=x timeout 5 node mcp-tarefas-projetos/server.js
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | PLANE_API_KEY=x PLANE_BASE_URL=https://x PLANE_WORKSPACE=x timeout 5 node mcp-tarefas-projetos/server.js
 ```
 
   A resposta com `"id":2` lista as 8 ferramentas.

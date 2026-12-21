@@ -34,6 +34,6 @@ O marketplace instala o que está no `main`: não há como apontar para uma vers
 3. Siga "Publicar" a partir do passo 1.
 
 ### O que NÃO é revertido
-- Cards criados ou alterados no Notion pela versão com defeito (status, critérios marcados, notas "O que falta").
+- Cards criados ou alterados no Plane pela versão com defeito (status, critérios marcados, notas "O que falta").
 - A skill pessoal já copiada: copie de novo depois da reversão.
 - A cópia de uso, até o próximo `git pull`.
