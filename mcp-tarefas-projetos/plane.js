@@ -9,9 +9,17 @@ const GROUP_STATUS = { backlog: 'A fazer', unstarted: 'A fazer', started: 'Em an
 const SEVERIDADE_PRIORITY = { 'Crítico': 'urgent', Alto: 'high', 'Médio': 'medium', Baixo: 'low' };
 const PRIORITY_SEVERIDADE = Object.fromEntries(Object.entries(SEVERIDADE_PRIORITY).map(([k, v]) => [v, k]));
 
+// A chave vai num cabeçalho próprio (X-API-Key), que o fetch NÃO remove ao seguir redirecionamento,
+// nem para outro domínio. Por isso a instância tem de ser https (fora de localhost) e o call() recusa redirecionamento.
 export function baseUrl() {
   const raw = process.env.PLANE_BASE_URL;
   if (!raw) throw new Error('PLANE_BASE_URL não definido: informe a URL da sua instância do Plane (ex.: https://plane.exemplo.org) na configuração do plugin.');
+  let url;
+  try { url = new URL(raw); } catch { throw new Error(`PLANE_BASE_URL não é uma URL válida: ${raw}`); }
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
+    throw new Error(`PLANE_BASE_URL precisa usar https (a chave da API viaja no cabeçalho da requisição): ${raw}`);
+  }
   return raw.replace(/\/+$/, '');
 }
 
@@ -51,6 +59,7 @@ async function call(method, path, body) {
         method,
         headers: { 'X-API-Key': token, 'Content-Type': 'application/json' },
         body: body ? JSON.stringify(body) : undefined,
+        redirect: 'error', // seguir redirecionamento levaria a chave para outro domínio
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (err) {

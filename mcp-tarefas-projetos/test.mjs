@@ -311,6 +311,14 @@ test('baseUrl e workspace exigem configuração (sem instância fixa no código)
   assert.throws(() => plane.baseUrl(), /PLANE_BASE_URL/);
   process.env.PLANE_BASE_URL = 'https://plane.exemplo.org/';
   assert.equal(plane.baseUrl(), 'https://plane.exemplo.org', 'tira a barra final');
+  // A chave viaja no cabeçalho: http só vale em localhost, e nada de URL inválida.
+  process.env.PLANE_BASE_URL = 'http://plane.exemplo.org';
+  assert.throws(() => plane.baseUrl(), /https/, 'recusa http fora de localhost');
+  process.env.PLANE_BASE_URL = 'http://localhost:8080';
+  assert.equal(plane.baseUrl(), 'http://localhost:8080', 'aceita http em localhost');
+  process.env.PLANE_BASE_URL = 'plane.exemplo.org';
+  assert.throws(() => plane.baseUrl(), /URL válida/);
+  process.env.PLANE_BASE_URL = 'https://plane.exemplo.org';
   delete process.env.PLANE_WORKSPACE;
   assert.throws(() => plane.workspace(), /PLANE_WORKSPACE/);
   delete process.env.PLANE_API_KEY;
