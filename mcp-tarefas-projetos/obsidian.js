@@ -1,16 +1,34 @@
 // Acesso ao cofre do Obsidian: arquivos .md, sem API nem rede. Precisa de OBSIDIAN_VAULT (a pasta do cofre).
 // Um projeto por sistema = uma pasta com o nome dele, com `_projeto.md` (sigla, status, origem...) e um `SIGLA-N.md` por etapa.
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
 export const STATUSES = ['A fazer', 'Em andamento', 'Concluída', 'Arquivada'];
 
+const ehPasta = async (d) => !!(await stat(d).catch(() => null))?.isDirectory();
+
+// Cofre aberto no Obsidian: o app lista os cofres em obsidian.json (Windows %APPDATA%, macOS Library, Linux ~/.config).
+// Preferência: o que bate com o nome informado, o marcado como aberto, o único, o mais recente.
+// shortcut: lê o obsidian.json do app; se o Obsidian mudar esse arquivo, informe OBSIDIAN_VAULT.
+async function cofreDoObsidian(nome) {
+  const base = process.env.APPDATA || (process.platform === 'darwin' ? join(homedir(), 'Library/Application Support') : join(homedir(), '.config'));
+  const cfg = JSON.parse((await lerSeExiste(join(base, 'obsidian', 'obsidian.json'))) || '{}');
+  const lista = [];
+  for (const v of Object.values(cfg.vaults || {})) if (v?.path && (await ehPasta(v.path))) lista.push(v);
+  const n = norm(nome);
+  const v = (n && lista.find((x) => norm(basename(x.path)) === n)) || lista.find((x) => x.open) || (lista.length === 1 && lista[0]) || lista.sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
+  return v?.path ?? null;
+}
+
 export async function vault() {
   const raw = String(process.env.OBSIDIAN_VAULT ?? '').trim();
-  if (!raw) throw new Error('OBSIDIAN_VAULT não definido: informe a pasta do cofre do Obsidian na configuração do plugin.');
-  const dir = resolve(raw);
-  if (!(await stat(dir).catch(() => null))?.isDirectory()) throw new Error(`OBSIDIAN_VAULT não é uma pasta que existe: ${dir}`);
-  return dir;
+  if (raw && (await ehPasta(resolve(raw)))) return resolve(raw);
+  const achado = await cofreDoObsidian(raw && basename(raw)).catch(() => null);
+  if (achado) return achado;
+  throw new Error(raw
+    ? `OBSIDIAN_VAULT não é uma pasta que existe (${resolve(raw)}) e não achei cofre no Obsidian: informe o caminho completo na configuração do plugin.`
+    : 'Não achei cofre do Obsidian: abra um cofre no Obsidian ou informe OBSIDIAN_VAULT (caminho completo) na configuração do plugin.');
 }
 
 const SIGLA_VALIDA = /^[A-Z][A-Z0-9]{1,11}$/;

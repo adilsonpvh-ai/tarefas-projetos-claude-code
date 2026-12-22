@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { pickNext, orientacao } from './queue.js';
 import * as cofre from './obsidian.js';
@@ -127,11 +127,25 @@ test('trocaCriterios e appendNote não mexem fora da seção', () => {
   assert.equal(cofre.trocaCriterios('sem seção', [{ texto: 'a', feito: true }]), 'sem seção');
 });
 
-test('OBSIDIAN_VAULT é obrigatório e tem de ser uma pasta que existe', async () => {
-  delete process.env.OBSIDIAN_VAULT;
-  await assert.rejects(cofre.listProjects(), /OBSIDIAN_VAULT não definido/);
-  process.env.OBSIDIAN_VAULT = join(tmpdir(), 'cofre-que-nao-existe-xyz');
-  await assert.rejects(cofre.listProjects(), /não é uma pasta que existe/);
+test('sem OBSIDIAN_VAULT válido usa o cofre aberto no Obsidian; sem nenhum, recusa', async () => {
+  const app = mkdtempSync(join(tmpdir(), 'app-'));
+  const antes = process.env.APPDATA;
+  process.env.APPDATA = app;
+  try {
+    delete process.env.OBSIDIAN_VAULT;
+    await assert.rejects(cofre.listProjects(), /Não achei cofre do Obsidian/);
+    const a = mkdtempSync(join(tmpdir(), 'cofreA-'));
+    const b = mkdtempSync(join(tmpdir(), 'cofreB-'));
+    mkdirSync(join(app, 'obsidian'));
+    writeFileSync(join(app, 'obsidian', 'obsidian.json'), JSON.stringify({ vaults: { x: { path: a, ts: 1 }, y: { path: b, ts: 2, open: true } } }));
+    assert.equal(await cofre.vault(), b); // o aberto
+    process.env.OBSIDIAN_VAULT = basename(a); // nome sem caminho: acha pelo nome
+    assert.equal(await cofre.vault(), a);
+    process.env.OBSIDIAN_VAULT = a; // caminho válido vale sempre
+    assert.equal(await cofre.vault(), a);
+    process.env.OBSIDIAN_VAULT = join(tmpdir(), 'cofre-que-nao-existe-xyz');
+    assert.equal(await cofre.vault(), b);
+  } finally { process.env.APPDATA = antes; }
 });
 
 test('createProject cria a pasta com o nome do projeto e o _projeto.md; não duplica nome nem sigla', async () => {

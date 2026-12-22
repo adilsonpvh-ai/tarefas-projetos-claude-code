@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.4.0 · 2026-12-22
+- O cofre deixa de ser obrigatório na configuração: sem `OBSIDIAN_VAULT` (ou com valor que não existe), o servidor usa o cofre aberto no Obsidian, lido do `obsidian.json` do app. Um nome sem caminho (ex.: `IAAmO`) é procurado entre os cofres do Obsidian.
+- `obsidian_vault` do plugin passa a opcional.
+
 ## 4.3.0 · 2026-12-22
 - Nova `sugerir_projeto`: deriva nome, sigla, origem e stack do repositório (package.json, remoto git, pasta) sem gravar; o Claude confirma nome e sigla com você em uma linha antes de `criar_projeto`.
 
@@ -15,7 +19,7 @@
 ## 4.0.0 · 2026-12-22
 - **Mudança de base: o plugin passa a gravar no cofre do Obsidian, não no Plane.** `plane.js` saiu, `obsidian.js` entrou: sem API, sem rede, sem chave. As 11 ferramentas, a fila (`pickNext`), o ID `SIGLA-N` e o escopo por repositório continuam.
 - Cada sistema é uma **pasta** do cofre com o nome do projeto, com `_projeto.md` (sigla, status, origem, stack, ferramenta de destino) e um `SIGLA-N.md` por card (propriedades no frontmatter; prompt em bloco de código; critérios como lista `- [ ]`).
-- Configuração nova: só `OBSIDIAN_VAULT` (pasta do cofre). Saem `PLANE_API_KEY`, `PLANE_BASE_URL`, `PLANE_WORKSPACE` e o keychain. Reconfigure o plugin em `/plugin` > tarefas-projetos.
+- Configuração: `OBSIDIAN_VAULT` é opcional (sem ele vale o cofre aberto no Obsidian) (pasta do cofre). Saem `PLANE_API_KEY`, `PLANE_BASE_URL`, `PLANE_WORKSPACE` e o keychain. Reconfigure o plugin em `/plugin` > tarefas-projetos.
 - O marcador do repositório passa a ser `Obsidian: SIGLA` no CLAUDE.md (antes `Plane: SIGLA`).
 - Cards do Plane **não foram migrados**: o cofre começa vazio.
 - Área, Especialista e Tipo de prompt: o padrão mais os valores que os cards do projeto já usam; valor novo é aceito (sem labels, sem recusa).
