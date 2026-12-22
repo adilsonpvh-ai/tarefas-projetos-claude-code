@@ -17,9 +17,9 @@ const INSTRUCOES = [
   'Mostre ao usuário o antes_de_executar devolvido: a linha, terminada com "Esta sessão está em <modelo atual>.", e as skills e MCP do card, dizendo quais não estão disponíveis nesta sessão e precisam ser instalados ou conectados.',
   'Pare e espere o ok do usuário, mesmo que a sessão já esteja no modelo recomendado. Não inicie, não marque "Em andamento" e não edite nada antes disso.',
   'Depois do ok: iniciar_tarefa(tar) se o card estiver "A fazer", e então execute o prompt. Vários cards pedidos: uma orientação por card, na ordem de execução, e espere o ok para o primeiro.',
-  'Cada repositório tem o seu projeto no Plane: antes de listar ou criar cards de um repositório, chame projeto_do_repositorio(repo) e use o projeto que ele devolve. Nunca crie card em projeto de outro repositório.',
+  'Cada repositório tem o seu projeto no Plane: antes de listar ou criar cards de um repositório, chame projeto_do_repositorio(repo) e use o projeto que ele devolve. Se não houver projeto para o sistema, proponha criar um (criar_projeto) e espere o ok. Nunca crie card em projeto de outro repositório.',
 ].join('\n');
-const server = new McpServer({ name: 'tarefas-projetos', version: '3.1.0' }, { instructions: INSTRUCOES });
+const server = new McpServer({ name: 'tarefas-projetos', version: '3.2.0' }, { instructions: INSTRUCOES });
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${err.message}` }] });
@@ -47,6 +47,14 @@ tool('projeto_do_repositorio', 'Descobre o projeto do Plane do repositório aber
   const { projeto, como } = plane.casarProjeto(await plane.listProjects(), { sigla, pasta: basename(resolve(repo)), remote });
   return { projeto: projeto.nome, sigla: projeto.sigla, achado_por: como, use_em: 'listar_tarefas, proxima_tarefa, opcoes_projeto e criar_tarefa deste repositório' };
 });
+
+tool('criar_projeto', 'Cria o projeto do Plane de um sistema novo (um projeto por sistema), com a descrição no padrão: Status, Origem, Stack, Ferramenta de destino. Use só quando projeto_do_repositorio não achou projeto e o usuário confirmou nome, sigla e origem. Recusa nome ou sigla que já existem.', {
+  nome: z.string().describe('Nome do sistema, ex.: "Pagamentos IAAMO"'),
+  sigla: z.string().describe('Sigla do projeto: de 2 a 12 letras ou números maiúsculos (o ideal é 2 a 5). Vira o prefixo dos cards (APP-12) e não muda depois.'),
+  origem: z.string().describe('Caminho absoluto da pasta do repositório (ou URL do remoto): é por ela que projeto_do_repositorio acha o projeto depois'),
+  stack: z.string().optional(),
+  ferramenta_destino: z.string().optional().describe('Onde os prompts vão rodar, ex.: "Claude Code", "Lovable"'),
+}, (a) => plane.createProject(a));
 
 tool('listar_tarefas', 'Lista os cards de um projeto, com o ID do Plane (SIGLA-N), status e dependências. Use para ver a fila.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto, ex.: "Pagamentos IAAMO" ou "APP"'),
@@ -114,12 +122,12 @@ const corpoShape = {
   prints: z.array(z.string()).max(10).optional().describe('Ainda não suportado no Plane: enviar prints faz a criação falhar. Anexe a imagem à mão no work item.'),
 };
 
-tool('opcoes_projeto', 'Mostra o que o projeto aceita num card novo e o contexto dele: descrição do projeto no Plane (Origem, Stack, Ferramenta de destino) e os valores de Área, Especialista e Tipo de prompt (as labels do próprio projeto; sem labels, o padrão). Chame antes de criar_tarefa.', {
+tool('opcoes_projeto', 'Mostra o que o projeto aceita num card novo e o contexto dele: descrição do projeto no Plane (Origem, Stack, Ferramenta de destino) e os valores de Área, Especialista e Tipo de prompt (o padrão mais os valores das labels do próprio projeto). Chame antes de criar_tarefa.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
 }, async ({ projeto }) => {
   const p = await plane.resolveProject(projeto);
   const o = await plane.opcoesDoProjeto(p.id);
-  return { projeto: p.nome, sigla: p.sigla, descricao: p.descricao, opcoes: { area: o.area.valores, especialista: o.especialista.valores, prompt_tipo: o.prompt_tipo.valores, severidade: ['Crítico', 'Alto', 'Médio', 'Baixo'] }, origem_das_opcoes: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.do_projeto ? 'labels do projeto' : 'padrão (o projeto ainda não tem labels)'])) };
+  return { projeto: p.nome, sigla: p.sigla, descricao: p.descricao, opcoes: { area: o.area.valores, especialista: o.especialista.valores, prompt_tipo: o.prompt_tipo.valores, severidade: ['Crítico', 'Alto', 'Médio', 'Baixo'] }, origem_das_opcoes: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { padrao: plane.OPCOES_PADRAO[k], extras_do_projeto: v.do_projeto }])) };
 });
 
 tool('criar_tarefa', 'Cria um work item no projeto do Plane com state do grupo "unstarted" (A fazer), lê o ID gerado (SIGLA-N) e grava o corpo (problema, prompt em bloco de código, critérios em lista de marcar e validação). Crie na ordem de dependência.', {

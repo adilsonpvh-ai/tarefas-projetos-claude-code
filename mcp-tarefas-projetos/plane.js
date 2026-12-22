@@ -229,7 +229,7 @@ export async function labelIds(projectId, pares) {
   return ids;
 }
 
-// Valores de Área, Especialista e Tipo de prompt que o projeto aceita: os das labels dele. Sem label, o padrão.
+// Valores de Área, Especialista e Tipo de prompt que o projeto aceita: o padrão mais os das labels dele.
 export const OPCOES_PADRAO = {
   area: ['Código', 'Visual'],
   especialista: ['Arquitetura', 'Front-end', 'Back-end', 'Banco de dados', 'Segurança', 'Performance', 'UI/UX', 'Acessibilidade', 'QA', 'DevOps'],
@@ -242,7 +242,8 @@ export async function opcoesDoProjeto(projectId) {
   const out = {};
   for (const [campo, prefixo] of Object.entries(PREFIXO_OPCAO)) {
     const doProjeto = todas.map((l) => labelValor([l], prefixo)).filter(Boolean);
-    out[campo] = { prefixo, valores: doProjeto.length ? doProjeto : OPCOES_PADRAO[campo], do_projeto: doProjeto.length > 0 };
+    const extras = doProjeto.filter((v) => !OPCOES_PADRAO[campo].some((p) => norm(p) === norm(v)));
+    out[campo] = { prefixo, valores: [...OPCOES_PADRAO[campo], ...extras], do_projeto: extras };
   }
   return out;
 }
@@ -460,6 +461,23 @@ export async function closeTask(task, criterios, { veredito, atendidos = [], oQu
   if (oQueFalta?.trim()) html = appendNoteHtml(html, `O que falta (${new Date().toISOString().slice(0, 10)})`, oQueFalta);
   await items(task.projeto.id, 'PATCH', `${task.item.id}/`, { description_html: html, state: state.id });
   return status;
+}
+
+// Projeto novo para um sistema novo. A descrição segue o padrão: Status na primeira linha e Origem,
+// que é por onde projeto_do_repositorio acha o projeto depois. Nunca duplica nome nem sigla.
+export async function createProject({ nome, sigla, origem, stack, ferramenta_destino, hoje = new Date().toISOString().slice(0, 10) }) {
+  const id = String(sigla || '').trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9]{1,11}$/.test(id)) throw new Error(`Sigla inválida: "${sigla}". Use de 2 a 12 letras ou números maiúsculos, começando por letra.`);
+  const name = String(nome || '').trim();
+  if (!name) throw new Error('Informe o nome do projeto.');
+  const igual = (await listProjects()).find((p) => norm(p.sigla) === norm(id) || norm(p.nome) === norm(name));
+  if (igual) throw new Error(`Já existe o projeto ${igual.nome} (${igual.sigla}): use-o em vez de criar outro.`);
+  const description = [
+    'Status: Em análise', `Origem: ${origem}`, stack && `Stack: ${stack}`, ferramenta_destino && `Ferramenta de destino: ${ferramenta_destino}`, `Analisado em: ${hoje}`,
+  ].filter(Boolean).join('\n');
+  const p = await call('POST', '/projects/', { name, identifier: id, description });
+  projectCache = null;
+  return { projeto: p.name ?? name, sigla: p.identifier ?? id, id: p.id, url: `${baseUrl()}/${workspace()}/projects/${p.id}/issues/` };
 }
 
 // Status do sistema na primeira linha da descrição do projeto.

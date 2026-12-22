@@ -11,6 +11,7 @@ Cada sistema analisado é um **project** do Plane; cada etapa é um **work item*
 | `listar_projetos` | Lista os projetos do workspace, com nome e sigla. |
 | `listar_tarefas` | Mostra os cards de um projeto, com o ID do Plane, status e dependências. |
 | `projeto_do_repositorio` | Descobre o projeto do Plane do repositório aberto (sigla `Plane: SIGLA` no CLAUDE.md, linha Origem do projeto ou nome igual ao da pasta), para o card abrir só no projeto dele. Recusa se não achar ou se houver mais de um. |
+| `criar_projeto` | Cria o projeto do Plane de um sistema novo (nome, sigla, Origem, Stack, Ferramenta de destino), depois do ok do usuário. Recusa nome ou sigla que já existem. |
 | `opcoes_projeto` | Mostra o que o projeto aceita num card novo (Área, Especialista e Tipo de prompt, vindos das labels dele) e a descrição do projeto (Origem, Stack, Ferramenta de destino). |
 | `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status (`iniciar: true` só depois do ok). Sempre com o prompt completo e `antes_de_executar` (IA recomendada, skills e MCP), que o Claude mostra antes de executar. |
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento"; com `iniciar: true`, um card "A fazer" vira "Em andamento". |
@@ -42,7 +43,7 @@ O plugin trabalha com quatro status e os traduz pelo **grupo** do state, não pe
 
 A severidade do card vira a **priority** do work item: Crítico → Urgent, Alto → High, Médio → Medium, Baixo → Low.
 
-Área, Especialista e Prompt viram **labels** do project. Cada projeto aceita os valores das suas próprias labels (`opcoes_projeto` mostra quais); o MCP recusa valor que o projeto não tem e lista as opções. Projeto sem essas labels usa o padrão abaixo e as cria ao gravar o primeiro card:
+Área, Especialista e Prompt viram **labels** do project. Cada projeto aceita o padrão abaixo mais os valores das suas próprias labels (`opcoes_projeto` mostra quais); o MCP recusa o resto e lista as opções. Para um valor novo, crie a label no project. As labels que faltarem são criadas ao gravar o card:
 
 | Label | Valores |
 | --- | --- |

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.2.0 · 2026-12-21
+- Novo `criar_projeto`: sistema novo ganha o seu próprio projeto no Plane (nome, sigla, descrição com Status, Origem, Stack e Ferramenta de destino). A skill propõe, espera o ok do usuário e cria; recusa nome ou sigla repetidos.
+- A skill grava o card no projeto do repositório ou no que o usuário nomear no pedido; sistema sem projeto vira projeto novo, nunca cai em outro.
+- As opções de Área, Especialista e Prompt passam a ser o padrão **mais** as labels do projeto (antes, as labels do projeto restringiam o padrão).
+
 ## 3.1.0 · 2026-12-21
 - **Revisão pelo Codex removida.** Saíram o campo `revisao_codex`, a opção do plugin, a variável `TAREFAS_REVISAO_CODEX` e a seção "Revisão Codex" do card.
 - Novo `opcoes_projeto`: devolve a descrição do projeto no Plane e os valores de Área, Especialista e Tipo de prompt que ele aceita (as labels dele). `criar_tarefa` deixa de usar listas fixas e recusa valor que o projeto não tem; projeto sem labels usa o padrão antigo.

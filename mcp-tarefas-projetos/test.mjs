@@ -197,18 +197,19 @@ test('buildDescription grava o prompt em bloco de código', () => {
   assert.ok(!html.includes('Codex'));
 });
 
-test('opcoesDoProjeto usa as labels do projeto e cai no padrão sem elas; createTask recusa valor fora delas', async () => {
+test('opcoesDoProjeto soma as labels do projeto ao padrão; createTask recusa valor que não está em nenhum', async () => {
   env();
   const labels = [{ id: 'l1', name: 'Área: Backend' }, { id: 'l2', name: 'Esp: Dados' }];
   plane.setFetch(async (url) => resp(200, url.includes('/labels/') ? { results: labels } : { results: [{ id: 'p1', name: 'Sistema', identifier: 'APP' }] }));
   const o = await plane.opcoesDoProjeto('p1');
-  assert.deepEqual(o.area, { prefixo: 'Área', valores: ['Backend'], do_projeto: true });
-  assert.deepEqual(o.especialista.valores, ['Dados']);
-  assert.deepEqual(o.prompt_tipo, { prefixo: 'Prompt', valores: plane.OPCOES_PADRAO.prompt_tipo, do_projeto: false });
+  assert.deepEqual(o.area, { prefixo: 'Área', valores: [...plane.OPCOES_PADRAO.area, 'Backend'], do_projeto: ['Backend'] });
+  assert.deepEqual(o.especialista.valores.slice(-1), ['Dados']);
+  assert.ok(o.especialista.valores.includes('QA'), 'o padrão continua valendo');
+  assert.deepEqual(o.prompt_tipo, { prefixo: 'Prompt', valores: plane.OPCOES_PADRAO.prompt_tipo, do_projeto: [] });
   const corpo = { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v' };
   await assert.rejects(
-    plane.createTask({ projectId: 'p1', nome: 'X · y', severidade: 'Baixo', area: 'Visual', especialista: 'Dados', prompt_tipo: 'Prompt 2 - Código', onde: 'a', corpo }),
-    /Área "Visual" não existe no projeto Sistema\. Opções: Backend/);
+    plane.createTask({ projectId: 'p1', nome: 'X · y', severidade: 'Baixo', area: 'Mobile', especialista: 'Dados', prompt_tipo: 'Prompt 2 - Código', onde: 'a', corpo }),
+    /Área "Mobile" não existe no projeto Sistema\. Opções: Código; Visual; Backend/);
 });
 
 test('createTask troca TAR-N pelo ID do Plane e cancela o card cujo corpo não foi gravado', async () => {
@@ -368,4 +369,23 @@ test('casarProjeto liga o repositório ao projeto dele e recusa o que não é de
   assert.throws(() => plane.casarProjeto(P, { sigla: 'ZZZ', pasta: 'x' }), /sigla "ZZZ", que não existe/);
   assert.throws(() => plane.casarProjeto(P, { pasta: 'tarefas-projetos-claude-code' }), /Não crie o card em outro projeto/);
   assert.throws(() => plane.casarProjeto([...P, { nome: 'iaamo 2', sigla: 'IA2', descricao: 'Origem: iaamo' }], { pasta: 'iaamo' }), /Mais de um projeto/);
+});
+
+test('createProject grava a descrição no padrão e não duplica nome nem sigla', async () => {
+  env();
+  const posts = [];
+  plane.setFetch(async (url, opt) => {
+    if (opt.method === 'POST') { posts.push(JSON.parse(opt.body)); return resp(201, { id: 'n1', name: 'Loja', identifier: 'LOJA' }); }
+    return resp(200, { results: [{ id: 'p1', name: 'iaamo', identifier: 'IAAMO', description: '' }] });
+  });
+  const r = await plane.createProject({ nome: 'Loja', sigla: 'loja', origem: 'D:\\Projetos\\loja', stack: 'Node', hoje: '2026-12-21' });
+  assert.equal(r.sigla, 'LOJA');
+  assert.equal(posts[0].identifier, 'LOJA');
+  assert.equal(plane.statusDaDescricao(posts[0].description), 'Em análise');
+  assert.match(posts[0].description, /^Origem: D:\\Projetos\\loja$/m);
+  assert.ok(!posts[0].description.includes('Ferramenta de destino'));
+  await assert.rejects(plane.createProject({ nome: 'Outro', sigla: 'iaamo', origem: 'x' }), /Já existe o projeto iaamo/);
+  await assert.rejects(plane.createProject({ nome: 'IAAMO', sigla: 'NOVO', origem: 'x' }), /Já existe o projeto iaamo/);
+  await assert.rejects(plane.createProject({ nome: 'X', sigla: '1X', origem: 'x' }), /Sigla inválida/);
+  assert.equal(posts.length, 1, 'só o primeiro chegou ao Plane');
 });

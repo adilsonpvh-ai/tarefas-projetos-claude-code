@@ -8,7 +8,7 @@
 - `fechar_tarefa` aceita reabrir card Concluída e aceita `CONCLUIDA` sem conferir nada: a proteção está só na skill.
 - `createTask` não é atômico: se a gravação da descrição falhar, ele move o card para um state do grupo `cancelled`; se nem isso der certo, o erro traz o ID para apagar à mão.
 - Escrita no Plane com 5xx ou timeout não é repetida de propósito (pode ter sido gravada); só `GET` e 429 são repetidos.
-- As opções de Área, Especialista e Prompt vêm das labels do project (`opcoesDoProjeto`); project sem labels usa `OPCOES_PADRAO` e `labelIds` cria as labels no primeiro card. Valor fora das labels existentes é recusado: para um valor novo, crie a label no Plane.
+- As opções de Área, Especialista e Prompt são `OPCOES_PADRAO` mais as labels do project (`opcoesDoProjeto`); `labelIds` cria no project as labels que faltarem. Valor fora das duas fontes é recusado: para um valor novo, crie a label no Plane.
 - A ida e volta dos critérios no `description_html` do Plane ainda não foi testada contra uma instância real (só com HTML simulado): ver o `// shortcut:` em `plane.js`.
 - Dois cards "Em andamento" no mesmo projeto (ex.: duas sessões): `proxima_tarefa` devolve o primeiro pelo nome nas duas.
 - `server.js` não tem teste unitário (conecta ao stdio ao importar): valide com o `tools/list` de `operations/quality.md`.
