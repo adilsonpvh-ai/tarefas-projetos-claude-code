@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.7.1 · 2026-12-22
+- Limpeza de textos: sem referência à skill `ia-recomendada-tarefas` nem a "work item"; as instruções do servidor citam `sugerir_projeto`; README e `quality.md` refletem o layout atual (pastas por status) e os 37 testes. Fecha TPM-03.
+
 ## 4.7.0 · 2026-12-22
 - O plugin passa a levar a skill `prompt-master` (nidhinjs/prompt-master, MIT, v1.8.2, com a LICENSE) em `skills/prompt-master/`: quem instala o plugin a recebe automaticamente, em todo projeto, sem instalar nada à parte. A redação dos prompts dos cards usa essa skill (regra na skill `tarefas-projetos` e nas instruções do servidor).
 

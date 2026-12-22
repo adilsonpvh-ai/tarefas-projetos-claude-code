@@ -40,9 +40,12 @@ A skill `tarefas-projetos` ensina o Claude a usar a fila: próxima tarefa, criar
 ```
 <cofre>/
   Meu Sistema/
-    _projeto.md     nome, sigla, status, origem, stack, ferramenta_destino, analisado_em
-    APP-1.md        um card por etapa
-    APP-2.md
+    _projeto.md              nome, sigla, status, origem, stack, ferramenta_destino, analisado_em
+    APP-00 - Diagnóstico.md  diagnóstico do projeto (não é card)
+    A fazer/                 APP-01 - Título.md ... (um card por etapa)
+    Em andamento/
+    Concluída/
+    Arquivada/
 ```
 
 Cada card é uma nota com propriedades (frontmatter) e o corpo em markdown:

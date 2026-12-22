@@ -27,7 +27,7 @@ export function orientacao(t, prompt = '') {
   const troca = [`/model ${modelo.split(' ')[0].toLowerCase()}`, nivel && `/effort ${nivel.toLowerCase()}`].filter(Boolean).join(' e ');
   const ia = t.ia_recomendada
     ? `IA recomendada ${t.ia_recomendada}. Troque com ${troca}`
-    : 'card sem "IA recomendada" (aplique a tabela da skill ia-recomendada-tarefas)';
+    : 'card sem "IA recomendada" (aplique a tabela da skill tarefas-projetos)';
   const linhas = String(prompt).split('\n');
   const ini = linhas.findIndex((l) => /^#\s*SKILLS E MCP/i.test(l));
   const fim = ini < 0 ? ini : linhas.findIndex((l, i) => i > ini && /^#\s/.test(l));

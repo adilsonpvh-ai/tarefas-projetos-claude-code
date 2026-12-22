@@ -13,7 +13,7 @@ const INSTRUCOES = [
   'Pare e espere o ok do usuário, mesmo que a sessão já esteja no modelo recomendado. Não inicie, não marque "Em andamento" e não edite nada antes disso.',
   'Depois do ok: iniciar_tarefa(tar) se o card estiver "A fazer"; card já "Em andamento" (retomada, ou ler_tarefa de um Em andamento): rode conferir_tarefa antes e faça só o que falta. Então execute o prompt. Vários cards pedidos: uma orientação por card, na ordem de execução, e espere o ok para o primeiro.',
   'Ao redigir o prompt de um card (criar_tarefa), use a skill prompt-master (vem com este plugin) para o conteúdo, sem perguntar a ferramenta de destino (é a do projeto) e mantendo o esqueleto de 9 seções e o marcador TAR-N; se ela não estiver instalada, avise e escreva direto no esqueleto.',
-  'Cada repositório tem o seu projeto no cofre do Obsidian (uma pasta por projeto): antes de listar ou criar cards de um repositório, chame projeto_do_repositorio(repo) e use o projeto que ele devolve. Se não houver projeto para o sistema, proponha criar um (criar_projeto) e espere o ok. Nunca crie card em projeto de outro repositório.',
+  'Cada repositório tem o seu projeto no cofre do Obsidian (uma pasta por projeto): antes de listar ou criar cards de um repositório, chame projeto_do_repositorio(repo) e use o projeto que ele devolve. Se não houver projeto para o sistema, chame sugerir_projeto, mostre uma linha (nome, sigla, origem) e, com o ok do usuário, criar_projeto. Nunca crie card em projeto de outro repositório.',
 ].join('\n');
 const server = new McpServer({ name: 'tarefas-projetos', version: VERSAO }, { instructions: INSTRUCOES });
 
