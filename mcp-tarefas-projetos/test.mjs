@@ -15,7 +15,15 @@ const PROMPT = `${cofre.SECOES_PROMPT.join('\n')}\n${'x'.repeat(200)}`;
 const dadosCard = (o = {}) => ({ nome: 'E1 · primeiro', severidade: 'Baixo', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a.js', problema: 'p', prompt: PROMPT, criterios: ['c1', 'c2'], validacao: 'v', ...o });
 const criaProjeto = (nome = 'Sistema A', sigla = 'AAA') => cofre.createProject({ nome, sigla, origem: 'D:\\x\\sistema-a' });
 // Caminho do arquivo do card "SIGLA-NN - título.md", achado pelo ID.
-const arqDe = (dir, pasta, id) => join(dir, pasta, readdirSync(join(dir, pasta)).find((f) => f.startsWith(`${id} - `)));
+// Acha o arquivo do card na raiz do projeto ou numa subpasta de status.
+const arqDe = (dir, pasta, id) => {
+  for (const sub of ['', 'A fazer', 'Em andamento', 'Concluída', 'Arquivada']) {
+    const d = join(dir, pasta, sub);
+    const f = existsSync(d) && readdirSync(d).find((x) => x.startsWith(`${id} - `));
+    if (f) return join(d, f);
+  }
+  throw new Error(`card ${id} não achado`);
+};
 const criaCard = (projeto, o) => ferramentas.criar_tarefa.fn({ projeto, ...dadosCard(o) });
 
 test('parseDeps e parseTar leem o ID do card', () => {
@@ -422,19 +430,19 @@ test('o card muda de pasta com o status (Em andamento, Concluída, Arquivada); A
   await criaCard('MMM', { nome: 'E1 · a' });
   await criaCard('MMM', { nome: 'E2 · b' });
   const p = join(dir, 'Sistema M');
-  assert.ok(!existsSync(join(p, 'Em andamento')), 'pasta só nasce quando precisa');
+  assert.ok(existsSync(join(p, 'Em andamento')), 'pastas de status já nascem com o projeto');
   await ferramentas.iniciar_tarefa.fn({ tar: 'MMM-01' });
   assert.ok(readdirSync(join(p, 'Em andamento')).some((f) => f.startsWith('MMM-01 - ')));
-  assert.ok(!readdirSync(p).some((f) => f.startsWith('MMM-01 - ')));
+  assert.ok(!readdirSync(join(p, 'A fazer')).some((f) => f.startsWith('MMM-01 - ')));
   await ferramentas.fechar_tarefa.fn({ tar: 'MMM-01', veredito: 'CONCLUIDA' });
   assert.ok(readdirSync(join(p, 'Concluída')).some((f) => f.startsWith('MMM-01 - ')));
-  assert.ok(!existsSync(join(p, 'Em andamento')) || !readdirSync(join(p, 'Em andamento')).length);
+  assert.ok(!readdirSync(join(p, 'Em andamento')).length);
   const t = await cofre.findTask('MMM-01');
   assert.equal(t.status, 'Concluída');
   assert.match(t.arquivo, /Sistema M\/Concluída\/MMM-01 - /);
   assert.ok((await cofre.tasksOfProject('Sistema M')).length === 2);
   await criaCard('MMM', { nome: 'E3 · c' }); // número 03 mesmo com o 01 numa subpasta
-  assert.ok(readdirSync(p).some((f) => f.startsWith('MMM-03 - ')));
+  assert.ok(readdirSync(join(p, 'A fazer')).some((f) => f.startsWith('MMM-03 - ')));
   await cofre.setStatus(await cofre.findTask('MMM-02'), 'Arquivada');
   assert.ok(readdirSync(join(p, 'Arquivada')).some((f) => f.startsWith('MMM-02 - ')));
 });
@@ -447,4 +455,19 @@ test('nomeDePasta evita nomes reservados do Windows e createProject usa o nome t
   const r = await cofre.createProject({ nome: 'Con', sigla: 'CON', origem: 'x' });
   assert.equal(r.id, 'Con (projeto)');
   assert.ok(existsSync(join(dir, 'Con (projeto)', '_projeto.md')));
+});
+
+test('projeto nasce com as 3 pastas de status e card fora do lugar é organizado sozinho', async () => {
+  const dir = novoCofre();
+  await cofre.createProject({ nome: 'Sistema O', sigla: 'OOO', origem: 'x' });
+  const p = join(dir, 'Sistema O');
+  for (const d of ['A fazer', 'Em andamento', 'Concluída', 'Arquivada']) assert.ok(existsSync(join(p, d)), `pasta ${d} existe`);
+  await criaCard('OOO', { nome: 'E1 · a' });
+  const arq = arqDe(dir, 'Sistema O', 'OOO-01');
+  writeFileSync(arq, readFileSync(arq, 'utf8').replace('"status": "A fazer"', '"status": "Concluída"').replace('status: "A fazer"', 'status: "Concluída"'));
+  await cofre.tasksOfProject('Sistema O'); // qualquer leitura organiza
+  assert.ok(readdirSync(join(p, 'Concluída')).some((f) => f.startsWith('OOO-01 - ')));
+  assert.ok(!readdirSync(join(p, 'A fazer')).some((f) => f.startsWith('OOO-01 - ')));
+  await cofre.tasksOfProject('Sistema O'); // idempotente
+  assert.equal((await cofre.findTask('OOO-01')).status, 'Concluída');
 });

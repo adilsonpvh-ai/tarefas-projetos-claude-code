@@ -1,6 +1,6 @@
 {
   "name": "tarefas-projetos",
-  "version": "4.5.1",
+  "version": "4.6.0",
   "description": "Fila de tarefas de projetos no cofre do Obsidian para o Claude Code: próxima tarefa liberada, criar cards com prompt pronto, conferir no git e fechar.",
   "author": {
     "name": "adilsonpvh-ai",

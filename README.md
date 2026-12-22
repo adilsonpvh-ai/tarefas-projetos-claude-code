@@ -2,7 +2,7 @@
 
 Plugin para o Claude Code que transforma um cofre do [Obsidian](https://obsidian.md) numa fila de execução: o Claude pega a próxima tarefa liberada, executa o prompt do card, confere o resultado no git e fecha o card. Também cria cards novos com prompt completo, critérios de aceite e validação. Cada projeto cria o card com as suas próprias opções e o seu contexto.
 
-Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada etapa é uma **nota** `SIGLA-NN - Título.md` dentro dela (ex.: `Meu Sistema/APP-12 - Corrigir login.md`); `SIGLA-00 - Diagnóstico.md` é o diagnóstico do projeto. O card muda de subpasta com o status (`Em andamento/`, `Concluída/`, `Arquivada/`, criadas sozinhas); "A fazer" fica na raiz. O identificador do card é a sigla do projeto mais o número (`SIGLA-NN`, dois dígitos), por projeto — não existe numeração global.
+Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada etapa é uma **nota** `SIGLA-NN - Título.md` dentro dela (ex.: `Meu Sistema/APP-12 - Corrigir login.md`); `SIGLA-00 - Diagnóstico.md` é o diagnóstico do projeto. O card muda de subpasta com o status (`A fazer/`, `Em andamento/`, `Concluída/`, `Arquivada/`, criadas com o projeto e mantidas sozinhas); a raiz fica só com `_projeto.md` e o `SIGLA-00`. O identificador do card é a sigla do projeto mais o número (`SIGLA-NN`, dois dígitos), por projeto — não existe numeração global.
 
 ## O que faz
 

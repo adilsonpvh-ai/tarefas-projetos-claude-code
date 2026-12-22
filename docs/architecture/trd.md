@@ -27,7 +27,7 @@ Não há requisito de latência ou volume definido. Não há rede: nenhum tempo 
 ```
 <cofre>/<Nome do projeto>/_projeto.md
 <cofre>/<Nome do projeto>/SIGLA-NN - Título.md   (SIGLA-00 - Diagnóstico.md = diagnóstico do projeto)
-  Em andamento|Concluída|Arquivada/SIGLA-NN - Título.md   (subpasta criada ao mudar o status; "A fazer" fica na raiz)
+  A fazer|Em andamento|Concluída|Arquivada/SIGLA-NN - Título.md   (as 4 pastas nascem com o projeto; o card é arrumado sozinho conforme o status)
 ```
 
 Cada projeto é uma pasta com o nome do sistema; `\ / : * ? " < > |` no nome viram `-` (`nomeDePasta`). Pasta sem `_projeto.md` com `sigla` não é projeto.

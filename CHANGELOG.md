@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.6.0 · 2026-12-22
+- As 4 pastas de status (`A fazer`, `Em andamento`, `Concluída`, `Arquivada`) nascem junto com o projeto (`criar_projeto`) e são recriadas se faltarem.
+- Qualquer leitura de cards (`listar_tarefas`, `proxima_tarefa`, `ler_tarefa`...) deixa cada card na pasta do seu status, sozinha: card antigo solto na raiz, ou movido ou editado à mão, é arrumado. O status do frontmatter manda; nunca sobrescreve arquivo existente.
+
 ## 4.5.1 · 2026-12-22
 - `nomeDePasta` não devolve mais nome reservado do Windows (CON, PRN, AUX, NUL, COM1-9, LPT1-9, com ou sem extensão): ganha o sufixo " (projeto)". Fecha TPM-01.
 

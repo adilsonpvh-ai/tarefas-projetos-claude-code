@@ -152,6 +152,7 @@ export async function createProject({ nome, sigla, origem, stack, ferramenta_des
   const arq = join(pasta, '_projeto.md');
   await writeFile(arq, `${fmEscreve({ nome: name, sigla: id, status: 'Em análise', origem, stack, ferramenta_destino, analisado_em: hoje })}\n# ${name}\n`, { flag: 'wx' });
   await writeFile(arqDiagnostico({ pasta, sigla: id }), `# Diagnóstico — ${name}\n`, { flag: 'wx' });
+  for (const d of Object.values(PASTA_DO_STATUS)) await mkdir(join(pasta, d), { recursive: true });
   return { projeto: name, sigla: id, id: pastaNome, url: uri(arq) };
 }
 
@@ -290,10 +291,10 @@ const ARQ_CARD = /^([A-Za-z][A-Za-z0-9]*)-(\d+)(?: - .*)?\.md$/;
 export const idDe = (sigla, numero) => `${String(sigla).toUpperCase()}-${String(numero).padStart(2, '0')}`;
 const titulo = (nome) => nomeDePasta(nome).slice(0, 80).trim() || 'sem título';
 const arqCard = (pasta, sigla, numero, nome) => join(pasta, `${idDe(sigla, numero)} - ${titulo(nome)}.md`);
-// "A fazer" fica na raiz do projeto; os outros status ganham subpasta, criada na primeira vez que um card chega nela.
+// Cada status tem a sua subpasta (A fazer, Em andamento, Concluída, Arquivada), criada com o projeto; a raiz fica só com _projeto.md e o SIGLA-00.
 // O status do frontmatter é a fonte da verdade: card movido à mão para outra pasta continua com o status que está no arquivo.
-export const PASTA_DO_STATUS = { 'Em andamento': 'Em andamento', 'Concluída': 'Concluída', Arquivada: 'Arquivada' };
-const pastaDoCard = (projeto, status) => (PASTA_DO_STATUS[status] ? join(projeto.pasta, PASTA_DO_STATUS[status]) : projeto.pasta);
+export const PASTA_DO_STATUS = { 'A fazer': 'A fazer', 'Em andamento': 'Em andamento', 'Concluída': 'Concluída', Arquivada: 'Arquivada' };
+const pastaDoCard = (projeto, status) => join(projeto.pasta, PASTA_DO_STATUS[status] ?? PASTA_DO_STATUS['A fazer']);
 // Todos os arquivos de card do projeto (raiz + subpastas de status), com o caminho completo.
 async function arquivosDeCards(projeto) {
   const dirs = [projeto.pasta, ...Object.values(PASTA_DO_STATUS).map((d) => join(projeto.pasta, d))];
@@ -327,8 +328,22 @@ export function shapeTask(md, arquivo, projeto) {
   return t;
 }
 
+// Deixa cada card na pasta do seu status e garante que as 3 subpastas existam (projeto antigo, card movido ou editado à mão).
+// O status do frontmatter manda. Não sobrescreve: se o destino já tem arquivo de mesmo nome, o card fica onde está.
+async function organizaProjeto(projeto) {
+  for (const d of Object.values(PASTA_DO_STATUS)) await mkdir(join(projeto.pasta, d), { recursive: true });
+  for (const { f, caminho } of await arquivosDeCards(projeto)) {
+    if (Number(f.match(ARQ_CARD)[2]) === 0) continue;
+    const status = fmLe(await readFile(caminho, 'utf8')).fm.status;
+    if (!STATUSES.includes(status)) continue;
+    const destino = join(pastaDoCard(projeto, status), f);
+    if (destino !== caminho && !(await stat(destino).catch(() => null))) await rename(caminho, destino);
+  }
+}
+
 export async function tasksOfProject(projectId) {
   const projeto = await projectById(projectId);
+  await organizaProjeto(projeto);
   const cards = (await arquivosDeCards(projeto)).filter(({ f }) => Number(f.match(ARQ_CARD)[2]) > 0);
   return Promise.all(cards.map(async ({ caminho }) => shapeTask(await readFile(caminho, 'utf8'), caminho, projeto)));
 }
@@ -337,6 +352,7 @@ export async function findTask(tar) {
   const { sigla, numero } = parseTar(tar);
   const projeto = (await listProjects()).find((p) => norm(p.sigla) === norm(sigla));
   if (!projeto) throw new Error(`Nenhum projeto com a sigla "${sigla}" no cofre.`);
+  await organizaProjeto(projeto);
   const achado = numero > 0 && (await arquivosDeCards(projeto)).find(({ f }) => { const m = f.match(ARQ_CARD); return m[1].toUpperCase() === sigla && Number(m[2]) === numero; });
   if (!achado) throw new Error(`${idDe(sigla, numero)} não encontrado no projeto "${projeto.nome}".`);
   const arq = achado.caminho;
@@ -400,7 +416,8 @@ export async function createTask({ projectId, nome, severidade, area, especialis
     const md = `${fmEscreve({ nome, status: 'A fazer', severidade, area, especialista, prompt_tipo, ia_recomendada, onde })}\n${buildBody({
       nome, problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt), criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao),
     })}`;
-    const arq = arqCard(projeto.pasta, projeto.sigla, maior + 1, nome);
+    await mkdir(pastaDoCard(projeto, 'A fazer'), { recursive: true });
+    const arq = arqCard(pastaDoCard(projeto, 'A fazer'), projeto.sigla, maior + 1, nome);
     // shortcut: o nome leva o título, então 'wx' só pega número repetido com o mesmo título; dois processos criando cards ao mesmo tempo podem repetir o número. Trocar por trava de arquivo se houver uso concorrente.
     try { await writeFile(arq, md, { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
     return { tar, url: uri(arq), arquivo: `${projeto.id}/${basename(arq)}` };
