@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -149,6 +149,15 @@ test('createProject cria a pasta com o nome do projeto e o _projeto.md; não dup
   assert.ok(existsSync(join(dir, ruim.id, '_projeto.md')));
   assert.equal(cofre.nomeDePasta('.obsidian'), 'obsidian'); // não esconde a pasta nem cai em .git
   await assert.rejects(cofre.resolveProject(' '), /Informe o projeto/);
+});
+
+test('_projeto.md com sigla que não é sigla (../x) é ignorado: nada grava fora da pasta do projeto', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  mkdirSync(join(dir, 'Mau'));
+  writeFileSync(join(dir, 'Mau', '_projeto.md'), '---\nnome: "Mau"\nsigla: "../x"\n---\n');
+  assert.deepEqual((await cofre.listProjects()).map((p) => p.sigla), ['AAA']);
+  await assert.rejects(cofre.resolveProject('Mau'), /não encontrado/);
 });
 
 test('resolveProject aceita sigla, nome parcial, prefere o nome exato e recusa ambiguidade', async () => {

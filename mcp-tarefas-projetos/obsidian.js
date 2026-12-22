@@ -13,6 +13,7 @@ export async function vault() {
   return dir;
 }
 
+const SIGLA_VALIDA = /^[A-Z][A-Z0-9]{1,11}$/;
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const lerSeExiste = (p) => readFile(p, 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return null; });
 const uri = (p) => `obsidian://open?path=${encodeURIComponent(p)}`;
@@ -54,7 +55,8 @@ export async function listProjects() {
     const md = await lerSeExiste(arq);
     if (md == null) continue;
     const { fm } = fmLe(md);
-    if (!fm.sigla) continue;
+    // A sigla vira nome de arquivo (SIGLA-N.md): só a forma que criar_projeto aceita; o resto é ignorado (evita ../ num _projeto.md editado).
+    if (!SIGLA_VALIDA.test(String(fm.sigla ?? '').toUpperCase())) continue;
     out.push({ id: d.name, nome: fm.nome ?? d.name, sigla: String(fm.sigla).toUpperCase(), status: fm.status ?? null, descricao: descricaoDe(fm), pasta: join(raiz, d.name), url: uri(arq) });
   }
   return out;
@@ -116,7 +118,7 @@ export const nomeDePasta = (nome) => String(nome).replace(/[\\/:*?"<>|]/g, '-').
 
 export async function createProject({ nome, sigla, origem, stack, ferramenta_destino, hoje = new Date().toISOString().slice(0, 10) }) {
   const id = String(sigla || '').trim().toUpperCase();
-  if (!/^[A-Z][A-Z0-9]{1,11}$/.test(id)) throw new Error(`Sigla inválida: "${sigla}". Use de 2 a 12 letras ou números maiúsculos, começando por letra.`);
+  if (!SIGLA_VALIDA.test(id)) throw new Error(`Sigla inválida: "${sigla}". Use de 2 a 12 letras ou números maiúsculos, começando por letra.`);
   const name = String(nome || '').trim();
   const pastaNome = nomeDePasta(name);
   if (!pastaNome) throw new Error('Informe o nome do projeto.');
