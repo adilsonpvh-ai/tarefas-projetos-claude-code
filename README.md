@@ -12,6 +12,8 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `listar_tarefas` | Mostra os cards de um projeto, com o ID, status e dependências. |
 | `projeto_do_repositorio` | Descobre o projeto do cofre do repositório aberto (sigla `Obsidian: SIGLA` no CLAUDE.md, linha Origem do projeto ou nome igual ao da pasta), para o card abrir só no projeto dele. Recusa se não achar ou se houver mais de um. |
 | `criar_projeto` | Cria a pasta do projeto de um sistema novo, com a nota `_projeto.md` (nome, sigla, Origem, Stack, Ferramenta de destino), depois do ok do usuário. Recusa nome ou sigla que já existem. |
+| `mudar_status_projeto` | Muda o status do sistema no `_projeto.md` (Em análise, Prompts entregues, Em correção, Concluído). |
+| `gravar_diagnostico` | Grava o diagnóstico (resumo, cobertura, tabela) na nota `Diagnóstico.md` do projeto; reanálise acrescenta uma seção datada. |
 | `opcoes_projeto` | Mostra o que o projeto aceita num card novo (Área, Especialista e Tipo de prompt, os do padrão mais os que os cards dele já usam) e a descrição do projeto (Origem, Stack, Ferramenta de destino). |
 | `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status (`iniciar: true` só depois do ok). Sempre com o prompt completo e `antes_de_executar` (IA recomendada, skills e MCP), que o Claude mostra antes de executar. |
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento"; com `iniciar: true`, um card "A fazer" vira "Em andamento". |

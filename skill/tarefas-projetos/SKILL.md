@@ -5,7 +5,7 @@ description: Fila de tarefas dos projetos no cofre do Obsidian, direto no Claude
 
 # Tarefas de projetos
 
-Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `projeto_do_repositorio`, `criar_projeto`, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `opcoes_projeto`, `criar_tarefa`, `conferir_tarefa`, `fechar_tarefa`). Se elas não estiverem disponíveis, avise e pare: não use outro caminho (nem editar os arquivos do cofre à mão para criar card) para gravar.
+Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `projeto_do_repositorio`, `criar_projeto`, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `opcoes_projeto`, `criar_tarefa`, `conferir_tarefa`, `fechar_tarefa`, `mudar_status_projeto`, `gravar_diagnostico`). Se elas não estiverem disponíveis, avise e pare: não use outro caminho (nem editar os arquivos do cofre à mão para criar card) para gravar.
 
 O identificador do card é `SIGLA-N` (ex.: `APP-12`), único por projeto. Cite sempre o ID completo; não existe numeração global.
 

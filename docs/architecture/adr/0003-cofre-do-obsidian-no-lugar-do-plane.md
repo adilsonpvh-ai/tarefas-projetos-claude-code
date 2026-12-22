@@ -10,7 +10,7 @@ Até a v3.4.0 os cards ficavam num workspace do Plane, acessado pela API REST (`
 Usamos um cofre do Obsidian como backend, no lugar do Plane. `plane.js` sai e entra `mcp-tarefas-projetos/obsidian.js`, que lê e grava arquivos `.md` com `node:fs`, sem rede.
 - Cada projeto é uma pasta com o nome do sistema, com `_projeto.md` (frontmatter: nome, sigla, status, origem, stack, ferramenta_destino, analisado_em) e um `SIGLA-N.md` por card (frontmatter e corpo markdown; formato em `architecture/trd.md`).
 - A única configuração é `OBSIDIAN_VAULT` (`userConfig` `obsidian_vault`, tipo `directory`).
-- As 11 ferramentas, a fila (`queue.js`), o ID `SIGLA-N`, os 4 status e o escopo por repositório não mudam. O marcador do repositório passa de `Plane: SIGLA` para `Obsidian: SIGLA`.
+- As 11 ferramentas (e, na 4.1.0, mais duas: `mudar_status_projeto` e `gravar_diagnostico`), a fila (`queue.js`), o ID `SIGLA-N`, os 4 status e o escopo por repositório não mudam. O marcador do repositório passa de `Plane: SIGLA` para `Obsidian: SIGLA`.
 - Versão 4.0.0 (muda a configuração e o formato de armazenamento).
 
 ## Alternativas descartadas

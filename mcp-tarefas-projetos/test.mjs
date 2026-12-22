@@ -292,8 +292,8 @@ test('opcoes_projeto soma os valores que os cards do projeto já usam ao padrão
   assert.match(o.descricao, /Origem: D:\\x\\sistema-a/);
 });
 
-test('ferramentas: as 11 existem', () => {
-  assert.deepEqual(Object.keys(ferramentas).sort(), ['conferir_tarefa', 'criar_projeto', 'criar_tarefa', 'fechar_tarefa', 'iniciar_tarefa', 'ler_tarefa', 'listar_projetos', 'listar_tarefas', 'opcoes_projeto', 'projeto_do_repositorio', 'proxima_tarefa']);
+test('ferramentas: as 13 existem', () => {
+  assert.deepEqual(Object.keys(ferramentas).sort(), ['conferir_tarefa', 'criar_projeto', 'criar_tarefa', 'fechar_tarefa', 'gravar_diagnostico', 'iniciar_tarefa', 'ler_tarefa', 'listar_projetos', 'listar_tarefas', 'mudar_status_projeto', 'opcoes_projeto', 'projeto_do_repositorio', 'proxima_tarefa']);
   assert.ok('reabrir' in ferramentas.fechar_tarefa.shape);
 });
 
@@ -358,4 +358,30 @@ test('com escopo do repositório, nenhuma ferramenta lê nem grava card de outro
   } finally {
     if (antes === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = antes;
   }
+});
+
+test('mudar_status_projeto troca só o status do _projeto.md e recusa valor fora da lista', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  const arq = join(dir, 'Sistema A', '_projeto.md');
+  const antes = readFileSync(arq, 'utf8');
+  const r = await ferramentas.mudar_status_projeto.fn({ projeto: 'AAA', status: 'Em correção' });
+  assert.deepEqual(r, { projeto: 'Sistema A', sigla: 'AAA', status: 'Em correção' });
+  assert.equal(readFileSync(arq, 'utf8'), antes.replace('status: "Em análise"', 'status: "Em correção"'));
+  assert.equal((await cofre.listProjects())[0].status, 'Em correção');
+  await assert.rejects(cofre.setProjectStatus('Sistema A', 'Pronto'), /Status de projeto inválido/);
+});
+
+test('gravar_diagnostico cria a nota e, na reanálise, acrescenta seção datada sem apagar', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  const p = (await cofre.listProjects())[0];
+  const a = await cofre.writeDiagnostico(p.id, '| ID | Achado |\n| --- | --- |\n| D1 | x |', '2026-12-22');
+  assert.equal(a.nova, true);
+  await cofre.writeDiagnostico(p.id, 'segunda análise', '2027-01-05');
+  const md = readFileSync(join(dir, 'Sistema A', 'Diagnóstico.md'), 'utf8');
+  assert.match(md, /^# Diagnóstico — Sistema A\n\n## 2026-12-22\n\n\| ID/);
+  assert.match(md, /\| D1 \| x \|\n\n## 2027-01-05\n\nsegunda análise\n$/);
+  await assert.rejects(ferramentas.gravar_diagnostico.fn({ projeto: 'AAA', texto: ' ' }), /Informe o texto/);
+  await assert.rejects(cofre.writeDiagnostico(p.id, '  '), /Informe o texto/);
 });

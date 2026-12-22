@@ -70,6 +70,16 @@ tool('criar_projeto', 'Cria o projeto de um sistema novo no cofre do Obsidian: u
   ferramenta_destino: z.string().optional().describe('Onde os prompts vão rodar, ex.: "Claude Code", "Lovable"'),
 }, (a) => cofre.createProject(a));
 
+tool('mudar_status_projeto', 'Muda o status do sistema no _projeto.md do projeto: Em análise, Prompts entregues, Em correção ou Concluído. Não mexe nos cards.', {
+  projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
+  status: z.enum(cofre.STATUS_PROJETO),
+}, async ({ projeto, status }) => cofre.setProjectStatus((await projetoDoEscopo(projeto)).id, status));
+
+tool('gravar_diagnostico', 'Grava o diagnóstico do sistema na nota Diagnóstico.md do projeto (resumo, cobertura e tabela de diagnóstico, em markdown). A primeira vez cria a nota; reanálise acrescenta uma seção datada e não apaga o que já está.', {
+  projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
+  texto: z.string().min(1).describe('Markdown: resumo do sistema, cobertura (o que foi e o que não foi analisado) e a tabela ID | Severidade | Achado | Evidência | Etapa'),
+}, async ({ projeto, texto }) => cofre.writeDiagnostico((await projetoDoEscopo(projeto)).id, texto));
+
 tool('listar_tarefas', 'Lista os cards de um projeto, com o ID (SIGLA-N), status e dependências. Use para ver a fila.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto, ex.: "Pagamentos IAAMO" ou "APP"'),
   status: z.enum(cofre.STATUSES).optional().describe('Filtra por status'),

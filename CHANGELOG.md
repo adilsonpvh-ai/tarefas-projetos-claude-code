@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.1.0 · 2026-12-22
+- Novas `mudar_status_projeto` (status do sistema no `_projeto.md`) e `gravar_diagnostico` (nota `Diagnóstico.md`, com seção datada a cada reanálise): o fluxo de análise grava só pelo MCP, sem editar o cofre à mão.
+- `listProjects` ignora projeto com sigla fora de 2 a 12 letras ou números maiúsculos (a sigla vira nome de arquivo).
+
 ## 4.0.0 · 2026-12-22
 - **Mudança de base: o plugin passa a gravar no cofre do Obsidian, não no Plane.** `plane.js` saiu, `obsidian.js` entrou: sem API, sem rede, sem chave. As 11 ferramentas, a fila (`pickNext`), o ID `SIGLA-N` e o escopo por repositório continuam.
 - Cada sistema é uma **pasta** do cofre com o nome do projeto, com `_projeto.md` (sigla, status, origem, stack, ferramenta de destino) e um `SIGLA-N.md` por card (propriedades no frontmatter; prompt em bloco de código; critérios como lista `- [ ]`).

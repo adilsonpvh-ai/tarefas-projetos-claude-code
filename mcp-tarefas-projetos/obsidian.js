@@ -131,6 +131,30 @@ export async function createProject({ nome, sigla, origem, stack, ferramenta_des
   return { projeto: name, sigla: id, id: pastaNome, url: uri(arq) };
 }
 
+export const STATUS_PROJETO = ['Em análise', 'Prompts entregues', 'Em correção', 'Concluído'];
+
+// Status do sistema no frontmatter do _projeto.md (o resto do arquivo fica como está).
+export async function setProjectStatus(projectId, status) {
+  if (!STATUS_PROJETO.includes(status)) throw new Error(`Status de projeto inválido: "${status}". Use um de: ${STATUS_PROJETO.join(' | ')}.`);
+  const p = await projectById(projectId);
+  const arq = join(p.pasta, '_projeto.md');
+  const { fm, corpo } = fmLe(await readFile(arq, 'utf8'));
+  await writeFile(arq, `${fmEscreve({ ...fm, status })}\n${corpo.replace(/^\n+/, '')}`);
+  return { projeto: p.nome, sigla: p.sigla, status };
+}
+
+// Nota Diagnostico.md do projeto: resumo, cobertura e tabela. Reanálise acrescenta uma seção datada; nunca apaga o que já está.
+export async function writeDiagnostico(projectId, texto, hoje = new Date().toISOString().slice(0, 10)) {
+  const conteudo = String(texto ?? '').trim();
+  if (!conteudo) throw new Error('Informe o texto do diagnóstico.');
+  const p = await projectById(projectId);
+  const arq = join(p.pasta, 'Diagnóstico.md');
+  const atual = await lerSeExiste(arq);
+  const secao = `## ${hoje}\n\n${conteudo}\n`;
+  await writeFile(arq, atual == null ? `# Diagnóstico — ${p.nome}\n\n${secao}` : `${atual.replace(/\s+$/, '')}\n\n${secao}`);
+  return { projeto: p.nome, sigla: p.sigla, arquivo: `${p.id}/Diagnóstico.md`, url: uri(arq), secao: hoje, nova: atual == null };
+}
+
 // ---------- opções de card ----------
 
 export const OPCOES_PADRAO = {
