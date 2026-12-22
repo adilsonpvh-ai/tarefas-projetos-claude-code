@@ -498,3 +498,18 @@ test('o plugin leva a skill prompt-master (com a licença) e as instruções do 
   assert.match(lerRepo('mcp-tarefas-projetos/server.js'), /skill prompt-master/);
   assert.match(lerRepo('skill/tarefas-projetos/SKILL.md'), /tarefas-projetos:prompt-master/);
 });
+
+test('instalar-skill: instala, atualiza cópia velha e reconhece cópia igual (sem tocar o ~/.claude real)', async () => {
+  const { instalarSkill } = await import('../scripts/instalar-skill.mjs');
+  const origem = mkdtempSync(join(tmpdir(), 'skill-origem-'));
+  writeFileSync(join(origem, 'SKILL.md'), '---\nname: x\n---\nv2\n');
+  const destino = join(mkdtempSync(join(tmpdir(), 'skill-dest-')), 'tarefas-projetos');
+  assert.equal((await instalarSkill(origem, destino)).resultado, 'instalada');
+  assert.equal(readFileSync(join(destino, 'SKILL.md'), 'utf8'), '---\nname: x\n---\nv2\n');
+  assert.equal((await instalarSkill(origem, destino)).resultado, 'já atualizada');
+  writeFileSync(join(destino, 'SKILL.md'), 'cópia velha do Plane');
+  assert.equal((await instalarSkill(origem, destino)).resultado, 'atualizada');
+  assert.equal(readFileSync(join(destino, 'SKILL.md'), 'utf8'), '---\nname: x\n---\nv2\n');
+  writeFileSync(join(destino, 'SKILL.md'), '---\r\nname: x\r\n---\r\nv2\r\n'); // só terminação de linha diferente
+  assert.equal((await instalarSkill(origem, destino)).resultado, 'já atualizada');
+});

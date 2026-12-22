@@ -1,13 +1,14 @@
 {
   "name": "mcp-tarefas-projetos",
-  "version": "4.7.1",
+  "version": "4.8.0",
   "description": "MCP da fila de tarefas de projetos no cofre do Obsidian para o Claude Code",
   "type": "module",
   "bin": {
     "mcp-tarefas-projetos": "mcp-tarefas-projetos/server.js"
   },
   "scripts": {
-    "test": "node --test mcp-tarefas-projetos/test.mjs"
+    "test": "node --test mcp-tarefas-projetos/test.mjs",
+    "instalar-skill": "node scripts/instalar-skill.mjs"
   },
   "engines": {
     "node": ">=18"

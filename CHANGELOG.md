@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.8.0 · 2026-12-22
+- Novo `scripts/instalar-skill.mjs` (`npm run instalar-skill`): instala ou atualiza a skill `tarefas-projetos` em `~/.claude/skills`, comparando o conteúdo (CRLF e LF contam como iguais) e dizendo se instalou, atualizou ou já estava igual. Destino trocável por argumento ou `SKILLS_DIR`. O README manda rodá-lo a cada atualização do plugin. Fecha TPM-04.
+
 ## 4.7.1 · 2026-12-22
 - Limpeza de textos: sem referência à skill `ia-recomendada-tarefas` nem a "work item"; as instruções do servidor citam `sugerir_projeto`; README e `quality.md` refletem o layout atual (pastas por status) e os 37 testes. Fecha TPM-03.
 

@@ -75,10 +75,10 @@ No Claude Code:
 
 1. `/plugin marketplace add adilsonpvh-ai/tarefas-projetos-claude-code`
 2. `/plugin install tarefas-projetos@adilsonpvh-ai`
-3. Na janela de configuração, escolha a **Pasta do cofre do Obsidian** (obrigatória).
+3. Na janela de configuração, a **Pasta do cofre do Obsidian** é opcional: em branco, o plugin usa o cofre aberto no Obsidian.
 4. Instale a skill como skill pessoal, para o comando aparecer só como `/tarefas-projetos` (skill dentro de plugin sempre vira `/tarefas-projetos:tarefas-projetos`). No Git Bash:
-   `mkdir -p ~/.claude/skills/tarefas-projetos && cp ~/.claude/plugins/marketplaces/adilsonpvh-ai/skill/tarefas-projetos/SKILL.md ~/.claude/skills/tarefas-projetos/`
-   Repita o `cp` depois de cada `/plugin marketplace update adilsonpvh-ai`.
+   `node ~/.claude/plugins/marketplaces/adilsonpvh-ai/scripts/instalar-skill.mjs`
+   Ele diz se a skill foi instalada, atualizada ou já estava igual. **Rode de novo depois de cada `/plugin marketplace update adilsonpvh-ai`** (no repositório clonado, `npm run instalar-skill`). Para outro destino: `SKILLS_DIR=<pasta>` ou a pasta como argumento.
 5. Rode `/reload-plugins` e confira em `/mcp`.
 
 Para mudar a configuração depois: `/plugin` > tarefas-projetos > configurar.
