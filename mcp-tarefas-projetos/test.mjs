@@ -806,3 +806,29 @@ test('createProject cria os states que faltam e informa os criados; falha nos st
   assert.equal(r2.id, 'p9');
   assert.match(r2.states_erro, /403/);
 });
+
+test('com escopo do repositório, nenhuma ferramenta lê nem grava card de outro projeto', async () => {
+  env();
+  const pasta = mkdtempSync(join(tmpdir(), 'escopo-'));
+  writeFileSync(join(pasta, 'CLAUDE.md'), '- Plane: AAA\n');
+  const antes = process.env.CLAUDE_PROJECT_DIR;
+  process.env.CLAUDE_PROJECT_DIR = pasta;
+  const chamadas = [];
+  plane.setFetch(async (url, opt) => {
+    chamadas.push(url);
+    if (opt.method === 'GET' && !url.includes('/issues/') && !url.includes('/work-items/')) {
+      return resp(200, { results: [{ id: 'a', name: 'Sistema A', identifier: 'AAA' }, { id: 'b', name: 'Sistema B', identifier: 'BBB' }] });
+    }
+    return resp(200, { results: [] });
+  });
+  try {
+    await assert.rejects(ferramentas.listar_tarefas.fn({ projeto: 'BBB' }), /Esta sessão é do projeto Sistema A \(AAA\).*Sistema B/);
+    await assert.rejects(ferramentas.proxima_tarefa.fn({ projeto: 'Sistema B' }), /não leio nem gravo card/);
+    await assert.rejects(ferramentas.ler_tarefa.fn({ tar: 'BBB-1' }), /não leio nem gravo card/);
+    await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'BBB-1' }), /não leio nem gravo card/);
+    assert.ok(!chamadas.some((u) => u.includes('/b/') || u.includes('project_id=b')), 'não pode buscar card do outro projeto');
+    assert.equal((await ferramentas.listar_tarefas.fn({ projeto: 'AAA' })).sigla, 'AAA');
+  } finally {
+    if (antes === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = antes;
+  }
+});

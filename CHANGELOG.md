@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.4.0 · 2026-12-22
+- **Fiel ao projeto do repositório:** a sessão herda o projeto do repositório aberto (raiz do git, `Plane: SIGLA`, Origem). Com ele resolvido, `listar_tarefas`, `proxima_tarefa`, `opcoes_projeto`, `criar_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `conferir_tarefa` e `fechar_tarefa` recusam projeto ou `SIGLA-N` de outro sistema, antes de buscar qualquer card. Pasta sem projeto não é bloqueada (sistema novo segue por `criar_projeto`).
+
 ## 3.3.0 · 2026-12-22
 - **Card que aparecia vazio:** o prompt não é mais gravado com linha em branco (o editor do Plane cortava o bloco nela) e a leitura reconstrói o prompt e os critérios de cards já salvos no editor. A lista de critérios usa a forma nativa de marcar do Plane.
 - `criar_projeto` cria os states A fazer, Em andamento, Concluída, Arquivada e Cancelada que faltarem (`states_criados`); `stateFor` tenta criá-los antes de falhar; o status Arquivada usa o state Arquivada.

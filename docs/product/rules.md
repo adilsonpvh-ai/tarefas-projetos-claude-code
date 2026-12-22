@@ -14,7 +14,7 @@ Fonte: código do MCP e skill na versão 3.0.0. Este doc é normativo: mudar uma
 5. Um card = uma etapa, com título `<código> · <tarefa>`.
 6. O prompt segue o esqueleto da skill e precisa das seções PAPEL, CONTEXTO, OBJETIVO, TAREFAS, ESCOPO E PARADA, CRITÉRIOS DE ACEITE, VALIDAÇÃO, COMMITS e AVISO NO CHAT; pelo menos 200 caracteres e 1 critério.
 7. O marcador `TAR-N` no prompt, problema, critérios e validação é trocado pelo ID real do Plane ao criar.
-8. Um projeto por sistema. Card só nasce no projeto do próprio repositório (`projeto_do_repositorio`) ou no que o usuário nomear. Sistema sem projeto: a skill propõe nome, sigla e Origem, espera o ok e cria com `criar_projeto`; nunca usa o projeto de outro sistema.
+8. Um projeto por sistema. Card só nasce, e só é lido ou alterado, no projeto do próprio repositório da sessão: com o projeto resolvido pela pasta (raiz do git, `Plane: SIGLA`, Origem), todas as ferramentas recusam projeto ou `SIGLA-N` de outro sistema; para trabalhar noutro sistema, abra o Claude Code na pasta dele. Sistema sem projeto: a skill propõe nome, sigla e Origem, espera o ok e cria com `criar_projeto`; nunca usa o projeto de outro sistema.
 9. Área, Especialista e Tipo de prompt do card têm de ser o padrão ou valores das labels `Área:`, `Esp:` e `Prompt:` do próprio project; o `criar_tarefa` recusa o resto e lista as opções (`opcoes_projeto`). `prints` não é suportado e é recusado.
 10. Só etapa confirmada pelo usuário vira card; nome repetido no projeto não é duplicado (skill).
 

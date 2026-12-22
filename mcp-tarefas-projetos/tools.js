@@ -24,9 +24,8 @@ async function startIfTodo(t) {
 
 tool('listar_projetos', 'Lista os projetos (sistemas) do workspace do Plane, com a sigla usada nos IDs das etapas.', {}, () => plane.listProjects());
 
-tool('projeto_do_repositorio', 'Descobre o projeto do Plane do repositório aberto, para criar e listar cards só nele. Procura a sigla marcada no CLAUDE.md/AGENTS.md ("Plane: APP"), depois a linha Origem da descrição do projeto (pasta ou remoto git), depois nome ou sigla igual ao da pasta. Se não achar ou houver mais de um, recusa: pergunte ao usuário, não escolha.', {
-  repo: z.string().describe('Caminho absoluto da pasta do repositório (a pasta de trabalho da sessão)'),
-}, async ({ repo }) => {
+// Projeto do Plane de uma pasta de repositório (marcador "Plane: SIGLA", Origem, nome da pasta). Recusa se não achar ou houver mais de um.
+async function projetoDoRepo(repo) {
   let sigla;
   for (const arq of ['CLAUDE.md', 'AGENTS.md']) {
     const txt = await readFile(join(repo, arq), 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return ''; });
@@ -34,7 +33,32 @@ tool('projeto_do_repositorio', 'Descobre o projeto do Plane do repositório aber
     if (sigla) break;
   }
   const remote = (await run('git', ['-C', repo, 'remote', 'get-url', 'origin']).catch(() => ({ stdout: '' }))).stdout.trim(); // sem remoto não é erro
-  const { projeto, como } = plane.casarProjeto(await plane.listProjects(), { sigla, pasta: basename(resolve(repo)), remote });
+  return plane.casarProjeto(await plane.listProjects(), { sigla, pasta: basename(resolve(repo)), remote });
+}
+
+// Escopo da sessão: o projeto do repositório onde o Claude Code está aberto (raiz do git, ou a pasta de trabalho).
+// Com escopo, nenhuma ferramenta lê nem grava card de outro projeto. Sem escopo (pasta sem projeto, ou fora de repositório),
+// não bloqueia: projeto_do_repositorio e criar_projeto tratam o sistema novo.
+// shortcut: lê a pasta da sessão do ambiente do servidor (CLAUDE_PROJECT_DIR ou cwd); troque se o Claude Code deixar de passá-la.
+async function escopo() {
+  const dir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const raiz = (await run('git', ['-C', dir, 'rev-parse', '--show-toplevel']).catch(() => ({ stdout: '' }))).stdout.trim() || dir;
+  return (await projetoDoRepo(raiz).catch(() => null))?.projeto ?? null;
+}
+
+async function recusaSeForaDoEscopo(sigla, nome) {
+  const esc = await escopo();
+  if (esc && esc.sigla.toUpperCase() !== String(sigla).toUpperCase()) {
+    throw new Error(`Esta sessão é do projeto ${esc.nome} (${esc.sigla}); não leio nem gravo card de ${nome ?? sigla}. Abra o Claude Code na pasta do outro sistema.`);
+  }
+}
+const projetoDoEscopo = async (nome) => { const p = await plane.resolveProject(nome); await recusaSeForaDoEscopo(p.sigla, p.nome); return p; };
+const cardDoEscopo = async (tar) => { await recusaSeForaDoEscopo(plane.parseTar(tar).sigla); return plane.findTask(tar); };
+
+tool('projeto_do_repositorio', 'Descobre o projeto do Plane do repositório aberto, para criar e listar cards só nele. Procura a sigla marcada no CLAUDE.md/AGENTS.md ("Plane: APP"), depois a linha Origem da descrição do projeto (pasta ou remoto git), depois nome ou sigla igual ao da pasta. Se não achar ou houver mais de um, recusa: pergunte ao usuário, não escolha.', {
+  repo: z.string().describe('Caminho absoluto da pasta do repositório (a pasta de trabalho da sessão)'),
+}, async ({ repo }) => {
+  const { projeto, como } = await projetoDoRepo(repo);
   return { projeto: projeto.nome, sigla: projeto.sigla, achado_por: como, use_em: 'listar_tarefas, proxima_tarefa, opcoes_projeto e criar_tarefa deste repositório' };
 });
 
@@ -50,7 +74,7 @@ tool('listar_tarefas', 'Lista os cards de um projeto, com o ID do Plane (SIGLA-N
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto, ex.: "Pagamentos IAAMO" ou "APP"'),
   status: z.enum(plane.STATUSES).optional().describe('Filtra por status'),
 }, async ({ projeto, status }) => {
-  const p = await plane.resolveProject(projeto);
+  const p = await projetoDoEscopo(projeto);
   const tasks = (await plane.tasksOfProject(p.id)).filter((t) => !status || t.status === status);
   tasks.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }));
   return { projeto: p.nome, sigla: p.sigla, total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) };
@@ -60,7 +84,7 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o sta
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
   iniciar: z.boolean().optional().describe('Padrão false. true marca a tarefa "Em andamento": só depois que o usuário viu antes_de_executar e deu o ok.'),
 }, async ({ projeto, iniciar = false }) => {
-  const p = await plane.resolveProject(projeto);
+  const p = await projetoDoEscopo(projeto);
   const tasks = await plane.tasksOfProject(p.id);
   const todo = tasks.filter((t) => t.status === 'A fazer');
   const bodies = new Map();
@@ -88,7 +112,7 @@ tool('ler_tarefa', 'Lê um card pelo ID do Plane (SIGLA-N): propriedades, prompt
   tar: z.string().describe('Ex.: "APP-12"'),
   iniciar: z.boolean().optional().describe('true só depois que o usuário viu antes_de_executar e deu o ok; omita para ler, conferir ou mostrar a orientação.'),
 }, async ({ tar, iniciar = false }) => {
-  const t = await plane.findTask(tar);
+  const t = await cardDoEscopo(tar);
   const body = plane.readBody(t);
   if (iniciar) await startIfTodo(t);
   const aberto = !iniciar && (t.status === 'A fazer' || t.status === 'Em andamento');
@@ -100,7 +124,7 @@ tool('ler_tarefa', 'Lê um card pelo ID do Plane (SIGLA-N): propriedades, prompt
 tool('iniciar_tarefa', 'Marca o card como "Em andamento". Só aceita card "A fazer".', {
   tar: z.string(),
 }, async ({ tar }) => {
-  const t = await plane.findTask(tar);
+  const t = await cardDoEscopo(tar);
   if (t.status !== 'A fazer') throw new Error(`${t.tar} está "${t.status}"; só inicio card "A fazer".`);
   await plane.setStatus(t, 'Em andamento');
   return `${t.tar} → Em andamento`;
@@ -117,7 +141,7 @@ const corpoShape = {
 tool('opcoes_projeto', 'Mostra o que o projeto aceita num card novo e o contexto dele: descrição do projeto no Plane (Origem, Stack, Ferramenta de destino) e os valores de Área, Especialista e Tipo de prompt (o padrão mais os valores das labels do próprio projeto). Chame antes de criar_tarefa.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
 }, async ({ projeto }) => {
-  const p = await plane.resolveProject(projeto);
+  const p = await projetoDoEscopo(projeto);
   const o = await plane.opcoesDoProjeto(p.id);
   return { projeto: p.nome, sigla: p.sigla, descricao: p.descricao, opcoes: { area: o.area.valores, especialista: o.especialista.valores, prompt_tipo: o.prompt_tipo.valores, severidade: ['Crítico', 'Alto', 'Médio', 'Baixo'] }, origem_das_opcoes: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { padrao: plane.OPCOES_PADRAO[k], extras_do_projeto: v.do_projeto }])) };
 });
@@ -133,7 +157,7 @@ tool('criar_tarefa', 'Cria um work item no projeto do Plane com state do grupo "
   ia_recomendada: z.string().optional().describe('Modelo e esforço para executar no Claude Code, ex.: "Sonnet 5.5 · Medium". Vai numa linha da descrição do work item.'),
   ...corpoShape,
 }, async (a) => {
-  const p = await plane.resolveProject(a.projeto);
+  const p = await projetoDoEscopo(a.projeto);
   for (const sec of plane.SECOES_PROMPT) {
     if (!a.prompt.includes(sec)) throw new Error(`O prompt não tem a seção "${sec}" do esqueleto.`);
   }
@@ -146,7 +170,7 @@ tool('conferir_tarefa', 'Confere um card contra o repositório (somente leitura)
   tar: z.string(),
   repo: z.string().describe('Caminho absoluto da pasta do repositório git'),
 }, async ({ tar, repo }) => {
-  const t = await plane.findTask(tar);
+  const t = await cardDoEscopo(tar);
   const body = plane.readBody(t);
   const gitRaw = async (...args) => (await run('git', ['-C', repo, ...args], { maxBuffer: 4e6 })).stdout;
   const git = async (...args) => (await gitRaw(...args)).trim();
@@ -175,7 +199,7 @@ tool('fechar_tarefa', 'Registra o veredito da conferência no card. CONCLUIDA: m
   o_que_falta: z.string().optional().describe('Uma linha por item; obrigatório em PARCIAL e NAO_CONCLUIDA'),
   reabrir: z.boolean().optional().describe('true só com pedido explícito do usuário: permite mexer num card já Concluída.'),
 }, async ({ tar, veredito, criterios_atendidos = [], o_que_falta, reabrir = false }) => {
-  const t = await plane.findTask(tar);
+  const t = await cardDoEscopo(tar);
   if (t.status === 'Arquivada') throw new Error(`${t.tar} está Arquivada (Cancelled); não altero.`);
   if (t.status === 'Concluída' && !reabrir) throw new Error(`${t.tar} já está Concluída; só reabro com reabrir: true, a pedido explícito do usuário.`);
   const body = plane.readBody(t);
