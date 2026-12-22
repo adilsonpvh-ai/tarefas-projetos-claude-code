@@ -266,7 +266,8 @@ export const unesc = (s) => String(s ?? '')
   .replace(/&amp;/g, '&');
 const semTags = (h) => unesc(String(h).replace(/<[^>]+>/g, ''));
 
-const TODO_LIST = /<ul[^>]*class="[^"]*todo-list[^"]*"[^>]*>([\s\S]*?)<\/ul>/i;
+// O Plane reescreve a lista ao salvar: class="todo-list" vira classes de layout; data-type="taskList" fica.
+const TODO_LIST = /<ul[^>]*(?:class="[^"]*todo-list[^"]*"|data-type="taskList")[^>]*>([\s\S]*?)<\/ul>/i;
 
 // shortcut: o Plane normaliza o HTML do editor, então a leitura aceita as formas conhecidas de checkbox
 // (atributo checked no <li> ou no <input>, e data-checked="true"); confirmar numa ida e volta real e simplificar.

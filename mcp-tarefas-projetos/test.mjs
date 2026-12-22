@@ -184,6 +184,10 @@ test('critérios sobrevivem à ida e volta do HTML, inclusive na forma do editor
   const doEditor = '<ul class="todo-list"><li class="todo-list-item"><label contenteditable="false"><input type="checkbox" checked><span></span></label><div class="todo-content"><p>feito</p></div></li>'
     + '<li class="todo-list-item"><label contenteditable="false"><input type="checkbox"><span></span></label><div class="todo-content"><p>aberto</p></div></li></ul>';
   assert.deepEqual(plane.parseCriterios(doEditor), [{ texto: 'feito', feito: true }, { texto: 'aberto', feito: false }]);
+  // forma que o Plane grava depois de normalizar (sem a classe todo-list)
+  const normalizado = '<ul class="not-prose pl-2 space-y-2" data-type="taskList"><li class="relative" data-checked="true" data-type="taskItem"><label><input type="checkbox" checked="checked"><span></span></label><div><p>feito</p></div></li>'
+    + '<li class="relative" data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>aberto</p></div></li></ul>';
+  assert.deepEqual(plane.parseCriterios(normalizado), [{ texto: 'feito', feito: true }, { texto: 'aberto', feito: false }]);
   assert.deepEqual(plane.parseCriterios('<p>sem lista</p>'), []);
 });
 
