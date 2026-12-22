@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.5.0 · 2026-12-22
+- Pastas por status, automáticas em todos os projetos: o card muda de pasta quando o status muda (`Em andamento/`, `Concluída/`, `Arquivada/`); "A fazer" fica na raiz do projeto. A pasta é criada na primeira vez que um card chega nela.
+- Busca por ID, listagem, fila e numeração varrem a raiz e as 3 subpastas. O status do frontmatter continua sendo a fonte da verdade: card movido à mão para outra pasta mantém o status do arquivo.
+- Cofre antigo (cards soltos na raiz) continua válido; o card se move na próxima mudança de status.
+
 ## 4.4.0 · 2026-12-22
 - O cofre deixa de ser obrigatório na configuração: sem `OBSIDIAN_VAULT` (ou com valor que não existe), o servidor usa o cofre aberto no Obsidian, lido do `obsidian.json` do app. Um nome sem caminho (ex.: `IAAmO`) é procurado entre os cofres do Obsidian.
 - `obsidian_vault` do plugin passa a opcional.

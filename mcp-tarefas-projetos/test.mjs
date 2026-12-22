@@ -415,3 +415,26 @@ test('sugerir_projeto deriva nome e sigla sem gravar; sigla não repete', async 
   assert.equal(cofre.siglaSugerida('Pagamentos Iaamo', new Set(['PI'])), 'PI2');
   assert.equal(cofre.siglaSugerida('Tarefas'), 'TAREF');
 });
+
+test('o card muda de pasta com o status (Em andamento, Concluída, Arquivada); A fazer fica na raiz; o número segue contando', async () => {
+  const dir = novoCofre();
+  await cofre.createProject({ nome: 'Sistema M', sigla: 'MMM', origem: 'x' });
+  await criaCard('MMM', { nome: 'E1 · a' });
+  await criaCard('MMM', { nome: 'E2 · b' });
+  const p = join(dir, 'Sistema M');
+  assert.ok(!existsSync(join(p, 'Em andamento')), 'pasta só nasce quando precisa');
+  await ferramentas.iniciar_tarefa.fn({ tar: 'MMM-01' });
+  assert.ok(readdirSync(join(p, 'Em andamento')).some((f) => f.startsWith('MMM-01 - ')));
+  assert.ok(!readdirSync(p).some((f) => f.startsWith('MMM-01 - ')));
+  await ferramentas.fechar_tarefa.fn({ tar: 'MMM-01', veredito: 'CONCLUIDA' });
+  assert.ok(readdirSync(join(p, 'Concluída')).some((f) => f.startsWith('MMM-01 - ')));
+  assert.ok(!existsSync(join(p, 'Em andamento')) || !readdirSync(join(p, 'Em andamento')).length);
+  const t = await cofre.findTask('MMM-01');
+  assert.equal(t.status, 'Concluída');
+  assert.match(t.arquivo, /Sistema M\/Concluída\/MMM-01 - /);
+  assert.ok((await cofre.tasksOfProject('Sistema M')).length === 2);
+  await criaCard('MMM', { nome: 'E3 · c' }); // número 03 mesmo com o 01 numa subpasta
+  assert.ok(readdirSync(p).some((f) => f.startsWith('MMM-03 - ')));
+  await cofre.setStatus(await cofre.findTask('MMM-02'), 'Arquivada');
+  assert.ok(readdirSync(join(p, 'Arquivada')).some((f) => f.startsWith('MMM-02 - ')));
+});

@@ -1,8 +1,8 @@
 // Acesso ao cofre do Obsidian: arquivos .md, sem API nem rede. Precisa de OBSIDIAN_VAULT (a pasta do cofre).
 // Um projeto por sistema = uma pasta com o nome dele, com `_projeto.md` (sigla, status, origem...) e um `SIGLA-N.md` por etapa.
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 
 export const STATUSES = ['A fazer', 'Em andamento', 'Concluída', 'Arquivada'];
 
@@ -285,6 +285,17 @@ const ARQ_CARD = /^([A-Za-z][A-Za-z0-9]*)-(\d+)(?: - .*)?\.md$/;
 export const idDe = (sigla, numero) => `${String(sigla).toUpperCase()}-${String(numero).padStart(2, '0')}`;
 const titulo = (nome) => nomeDePasta(nome).slice(0, 80).trim() || 'sem título';
 const arqCard = (pasta, sigla, numero, nome) => join(pasta, `${idDe(sigla, numero)} - ${titulo(nome)}.md`);
+// "A fazer" fica na raiz do projeto; os outros status ganham subpasta, criada na primeira vez que um card chega nela.
+// O status do frontmatter é a fonte da verdade: card movido à mão para outra pasta continua com o status que está no arquivo.
+export const PASTA_DO_STATUS = { 'Em andamento': 'Em andamento', 'Concluída': 'Concluída', Arquivada: 'Arquivada' };
+const pastaDoCard = (projeto, status) => (PASTA_DO_STATUS[status] ? join(projeto.pasta, PASTA_DO_STATUS[status]) : projeto.pasta);
+// Todos os arquivos de card do projeto (raiz + subpastas de status), com o caminho completo.
+async function arquivosDeCards(projeto) {
+  const dirs = [projeto.pasta, ...Object.values(PASTA_DO_STATUS).map((d) => join(projeto.pasta, d))];
+  const achados = [];
+  for (const dir of dirs) for (const f of await readdir(dir).catch((e) => { if (e.code !== 'ENOENT') throw e; return []; })) if (ARQ_CARD.test(f)) achados.push({ f, caminho: join(dir, f) });
+  return achados;
+}
 const arqDiagnostico = (p) => join(p.pasta, `${idDe(p.sigla, 0)} - Diagnóstico.md`);
 
 export function shapeTask(md, arquivo, projeto) {
@@ -302,28 +313,28 @@ export function shapeTask(md, arquivo, projeto) {
     ia_recomendada: fm.ia_recomendada ?? null,
     onde: fm.onde ?? null,
     projeto: projeto.nome,
-    arquivo: `${projeto.id}/${basename(arquivo)}`,
+    arquivo: `${projeto.id}/${relative(projeto.pasta, arquivo).split('\\').join('/')}`,
     url: uri(arquivo),
   };
   // O texto cru e o projeto viajam junto com o card, sem aparecer na resposta das ferramentas.
-  Object.defineProperty(t, 'item', { value: { arquivo, md }, enumerable: false, writable: true });
+  Object.defineProperty(t, 'item', { value: { arquivo, md, projeto }, enumerable: false, writable: true });
   Object.defineProperty(t, 'projetoCompleto', { value: projeto, enumerable: false });
   return t;
 }
 
 export async function tasksOfProject(projectId) {
   const projeto = await projectById(projectId);
-  const nomes = (await readdir(projeto.pasta)).filter((f) => ARQ_CARD.test(f) && Number(f.match(ARQ_CARD)[2]) > 0);
-  return Promise.all(nomes.map(async (f) => shapeTask(await readFile(join(projeto.pasta, f), 'utf8'), join(projeto.pasta, f), projeto)));
+  const cards = (await arquivosDeCards(projeto)).filter(({ f }) => Number(f.match(ARQ_CARD)[2]) > 0);
+  return Promise.all(cards.map(async ({ caminho }) => shapeTask(await readFile(caminho, 'utf8'), caminho, projeto)));
 }
 
 export async function findTask(tar) {
   const { sigla, numero } = parseTar(tar);
   const projeto = (await listProjects()).find((p) => norm(p.sigla) === norm(sigla));
   if (!projeto) throw new Error(`Nenhum projeto com a sigla "${sigla}" no cofre.`);
-  const arquivo = numero > 0 && (await readdir(projeto.pasta)).find((f) => { const m = f.match(ARQ_CARD); return m && m[1].toUpperCase() === sigla && Number(m[2]) === numero; });
-  if (!arquivo) throw new Error(`${idDe(sigla, numero)} não encontrado no projeto "${projeto.nome}".`);
-  const arq = join(projeto.pasta, arquivo);
+  const achado = numero > 0 && (await arquivosDeCards(projeto)).find(({ f }) => { const m = f.match(ARQ_CARD); return m[1].toUpperCase() === sigla && Number(m[2]) === numero; });
+  if (!achado) throw new Error(`${idDe(sigla, numero)} não encontrado no projeto "${projeto.nome}".`);
+  const arq = achado.caminho;
   return shapeTask(await readFile(arq, 'utf8'), arq, projeto);
 }
 
@@ -352,6 +363,15 @@ async function reescreve(task, status, corpo) {
   const { fm, corpo: atual } = fmLe(task.item.md);
   const novo = corpo ?? atual;
   await gravaCard(task, { ...fm, status }, novo);
+  // Move o arquivo para a pasta do status (cria a pasta se for nova).
+  const destino = join(pastaDoCard(task.item.projeto, status), basename(task.item.arquivo));
+  if (destino !== task.item.arquivo) {
+    await mkdir(pastaDoCard(task.item.projeto, status), { recursive: true });
+    await rename(task.item.arquivo, destino);
+    task.item.arquivo = destino;
+    task.arquivo = `${task.item.projeto.id}/${relative(task.item.projeto.pasta, destino).split('\\').join('/')}`;
+    task.url = uri(destino);
+  }
   task.item.md = `${fmEscreve({ ...fm, status })}\n${novo.replace(/^\n+/, '')}`;
   task.status = status;
 }
@@ -368,7 +388,7 @@ export async function createTask({ projectId, nome, severidade, area, especialis
   const repetido = (await tasksOfProject(projectId)).find((t) => t.status !== 'Arquivada' && norm(t.nome) === norm(nome));
   if (repetido) throw new Error(`Já existe o card ${repetido.tar} (${repetido.status}) com este nome ("${repetido.nome}") no projeto ${projeto.nome}: use-o em vez de criar outro.`);
   for (let tentativa = 0; tentativa < 5; tentativa++) {
-    const maior = Math.max(0, ...(await readdir(projeto.pasta)).map((f) => Number(f.match(ARQ_CARD)?.[2] ?? 0)));
+    const maior = Math.max(0, ...(await arquivosDeCards(projeto)).map(({ f }) => Number(f.match(ARQ_CARD)[2])));
     const tar = idDe(projeto.sigla, maior + 1);
     // O SIGLA-N só existe depois de escolhido o número: troca o marcador "TAR-N" do prompt pelo ID real.
     const fix = (s) => String(s).replace(/\bTAR-N\b/g, tar);
