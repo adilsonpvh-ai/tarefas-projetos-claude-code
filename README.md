@@ -2,7 +2,7 @@
 
 Plugin para o Claude Code que transforma um cofre do [Obsidian](https://obsidian.md) numa fila de execução: o Claude pega a próxima tarefa liberada, executa o prompt do card, confere o resultado no git e fecha o card. Também cria cards novos com prompt completo, critérios de aceite e validação. Cada projeto cria o card com as suas próprias opções e o seu contexto.
 
-Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada etapa é uma **nota** `SIGLA-N.md` dentro dela (ex.: `Meu Sistema/APP-12.md`). O identificador do card é a sigla do projeto mais o número (`SIGLA-N`), por projeto — não existe numeração global.
+Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada etapa é uma **nota** `SIGLA-NN - Título.md` dentro dela (ex.: `Meu Sistema/APP-12 - Corrigir login.md`); `SIGLA-00 - Diagnóstico.md` é o diagnóstico do projeto. O identificador do card é a sigla do projeto mais o número (`SIGLA-NN`, dois dígitos), por projeto — não existe numeração global.
 
 ## O que faz
 
@@ -13,7 +13,7 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `projeto_do_repositorio` | Descobre o projeto do cofre do repositório aberto (sigla `Obsidian: SIGLA` no CLAUDE.md, linha Origem do projeto ou nome igual ao da pasta), para o card abrir só no projeto dele. Recusa se não achar ou se houver mais de um. |
 | `criar_projeto` | Cria a pasta do projeto de um sistema novo, com a nota `_projeto.md` (nome, sigla, Origem, Stack, Ferramenta de destino), depois do ok do usuário. Recusa nome ou sigla que já existem. |
 | `mudar_status_projeto` | Muda o status do sistema no `_projeto.md` (Em análise, Prompts entregues, Em correção, Concluído). |
-| `gravar_diagnostico` | Grava o diagnóstico (resumo, cobertura, tabela) na nota `Diagnóstico.md` do projeto; reanálise acrescenta uma seção datada. |
+| `gravar_diagnostico` | Grava o diagnóstico (resumo, cobertura, tabela) na nota `SIGLA-00 - Diagnóstico.md` do projeto; reanálise acrescenta uma seção datada. |
 | `opcoes_projeto` | Mostra o que o projeto aceita num card novo (Área, Especialista e Tipo de prompt, os do padrão mais os que os cards dele já usam) e a descrição do projeto (Origem, Stack, Ferramenta de destino). |
 | `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status (`iniciar: true` só depois do ok). Sempre com o prompt completo e `antes_de_executar` (IA recomendada, skills e MCP), que o Claude mostra antes de executar. |
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento"; com `iniciar: true`, um card "A fazer" vira "Em andamento". |

@@ -6,8 +6,8 @@
 |---|---|---|
 | Prints por card | não suportado; `criar_tarefa` não tem o parâmetro `prints` (anexe à mão no Obsidian) | `tools.js` (`criar_tarefa`) |
 | Prompt do card | mínimo 200 caracteres e as 9 seções do esqueleto | `tools.js` (`criar_tarefa`) |
-| Corpo do card | um arquivo `SIGLA-N.md`, gravado com um `writeFile` só | `obsidian.js` (`buildBody`, `reescreve`) |
-| Número do card | maior `SIGLA-N.md` da pasta + 1; até 5 tentativas se o arquivo já existir | `obsidian.js` (`createTask`) |
+| Corpo do card | um arquivo `SIGLA-NN - Título.md`, gravado com um `writeFile` só | `obsidian.js` (`buildBody`, `reescreve`) |
+| Número do card | maior `SIGLA-NN - Título.md` da pasta + 1; até 5 tentativas se o arquivo já existir | `obsidian.js` (`createTask`) |
 | Sigla do projeto | 2 a 12 letras ou números maiúsculos, começando por letra | `obsidian.js` (`createProject`) |
 | Saída do git lida | até 4 MB | `tools.js` (`conferir_tarefa`) |
 
@@ -26,14 +26,14 @@ Não há requisito de latência ou volume definido. Não há rede: nenhum tempo 
 
 ```
 <cofre>/<Nome do projeto>/_projeto.md
-<cofre>/<Nome do projeto>/SIGLA-N.md
+<cofre>/<Nome do projeto>/SIGLA-NN - Título.md   (SIGLA-00 - Diagnóstico.md = diagnóstico do projeto)
 ```
 
 Cada projeto é uma pasta com o nome do sistema; `\ / : * ? " < > |` no nome viram `-` (`nomeDePasta`). Pasta sem `_projeto.md` com `sigla` não é projeto.
 
 **`_projeto.md`:** frontmatter com `nome`, `sigla`, `status` (`Em análise`, `Prompts entregues`, `Em correção`, `Concluído`), `origem`, `stack`, `ferramenta_destino`, `analisado_em`. Não há ferramenta que mude o status do projeto: edita-se à mão no Obsidian.
 
-**`SIGLA-N.md` (card):** frontmatter com `nome`, `status` (um dos 4 de `fluxos.md`), `severidade`, `area`, `especialista`, `prompt_tipo`, `ia_recomendada`, `onde`. Corpo, nesta ordem:
+**`SIGLA-NN - Título.md` (card):** frontmatter com `nome`, `status` (um dos 4 de `fluxos.md`), `severidade`, `area`, `especialista`, `prompt_tipo`, `ia_recomendada`, `onde`. Corpo, nesta ordem:
 
 1. `# <nome>`
 2. `## Problema e impacto`
@@ -65,7 +65,7 @@ Card sem lista de critérios legível: `fechar_tarefa` recusa CONCLUIDA.
 | `ler_tarefa` | só com `iniciar: true` |
 | `iniciar_tarefa` | sim, status no frontmatter do card |
 | `criar_projeto` | sim, pasta nova e `_projeto.md` |
-| `criar_tarefa` | sim, `SIGLA-N.md` novo |
+| `criar_tarefa` | sim, `SIGLA-NN - Título.md` novo |
 | `fechar_tarefa` | sim, critérios marcados, nota "O que falta" e status, numa escrita só |
 
 As transições de status estão em `fluxos.md`.

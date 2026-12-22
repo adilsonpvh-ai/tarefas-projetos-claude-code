@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,13 +14,15 @@ const novoCofre = () => { const d = mkdtempSync(join(tmpdir(), 'cofre-')); proce
 const PROMPT = `${cofre.SECOES_PROMPT.join('\n')}\n${'x'.repeat(200)}`;
 const dadosCard = (o = {}) => ({ nome: 'E1 · primeiro', severidade: 'Baixo', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a.js', problema: 'p', prompt: PROMPT, criterios: ['c1', 'c2'], validacao: 'v', ...o });
 const criaProjeto = (nome = 'Sistema A', sigla = 'AAA') => cofre.createProject({ nome, sigla, origem: 'D:\\x\\sistema-a' });
+// Caminho do arquivo do card "SIGLA-NN - título.md", achado pelo ID.
+const arqDe = (dir, pasta, id) => join(dir, pasta, readdirSync(join(dir, pasta)).find((f) => f.startsWith(`${id} - `)));
 const criaCard = (projeto, o) => ferramentas.criar_tarefa.fn({ projeto, ...dadosCard(o) });
 
 test('parseDeps e parseTar leem o ID do card', () => {
   assert.deepEqual(cofre.parseDeps('Depende de: APP-14 e APP-15. Não muda o banco.\n# x\nDepende de: APP-14 (barra)'), ['APP-14', 'APP-15']);
   assert.deepEqual(cofre.parseDeps('Depende de: OUTRO-3'), ['OUTRO-3']);
   assert.deepEqual(cofre.parseDeps('Depende de: nenhuma'), []);
-  assert.deepEqual(cofre.parseDeps('Depende de: UTF-8, SHA-256 e APP-1', new Set(['APP'])), ['APP-1']);
+  assert.deepEqual(cofre.parseDeps('Depende de: UTF-8, SHA-256 e APP-1', new Set(['APP'])), ['APP-01']);
   assert.deepEqual(cofre.parseTar('app-216'), { sigla: 'APP', numero: 216 });
   assert.deepEqual(cofre.parseTar('A12'), { sigla: 'A', numero: 12 }); // não guloso
   assert.throws(() => cofre.parseTar('abc'), /SIGLA-N/);
@@ -147,6 +149,7 @@ test('createProject cria a pasta com o nome do projeto e o _projeto.md; não dup
   const ruim = await cofre.createProject({ nome: 'Site: A/B?', sigla: 'SAB', origem: 'x' });
   assert.equal(ruim.id, 'Site- A-B-');
   assert.ok(existsSync(join(dir, ruim.id, '_projeto.md')));
+  assert.ok(existsSync(join(dir, 'Pagamentos IAAMO', 'PAG-00 - Diagnóstico.md')));
   assert.equal(cofre.nomeDePasta('.obsidian'), 'obsidian'); // não esconde a pasta nem cai em .git
   await assert.rejects(cofre.resolveProject(' '), /Informe o projeto/);
 });
@@ -179,14 +182,14 @@ test('criar_tarefa grava SIGLA-N.md na pasta do projeto, troca TAR-N pelo ID e n
   const prompt = `${PROMPT}\nCommit: TAR-N descrição e fecha TAR-N`;
   const a = await criaCard('AAA', { prompt });
   const b = await criaCard('AAA', { nome: 'E2 · segundo' });
-  assert.deepEqual([a.tar, b.tar], ['AAA-1', 'AAA-2']);
+  assert.deepEqual([a.tar, b.tar], ['AAA-01', 'AAA-02']);
   assert.equal(a.status, 'A fazer');
-  const md = readFileSync(join(dir, 'Sistema A', 'AAA-1.md'), 'utf8');
+  const md = readFileSync(arqDe(dir, 'Sistema A', 'AAA-01'), 'utf8');
   assert.match(md, /^---\nnome: "E1 · primeiro"\nstatus: "A fazer"\nseveridade: "Baixo"/);
-  assert.match(md, /Commit: AAA-1 descrição e fecha AAA-1/);
+  assert.match(md, /Commit: AAA-01 descrição e fecha AAA-01/);
   assert.doesNotMatch(md, /TAR-N/);
-  const lido = await ferramentas.ler_tarefa.fn({ tar: 'AAA-1' });
-  assert.equal(lido.prompt, prompt.replace(/TAR-N/g, 'AAA-1'));
+  const lido = await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' });
+  assert.equal(lido.prompt, prompt.replace(/TAR-N/g, 'AAA-01'));
   assert.deepEqual(lido.criterios, [{ texto: 'c1', feito: false }, { texto: 'c2', feito: false }]);
   assert.equal(lido.status, 'A fazer');
   assert.equal(lido.ia_recomendada, null);
@@ -197,47 +200,47 @@ test('criar_tarefa recusa prompt sem o esqueleto, nome repetido e deixa recriar 
   await criaProjeto();
   await assert.rejects(criaCard('AAA', { prompt: 'x'.repeat(250) }), /não tem a seção "# PAPEL"/);
   const a = await criaCard('AAA');
-  await assert.rejects(criaCard('AAA', { nome: 'e1 · PRIMEIRO' }), /Já existe o card AAA-1/);
+  await assert.rejects(criaCard('AAA', { nome: 'e1 · PRIMEIRO' }), /Já existe o card AAA-01/);
   await cofre.setStatus(await cofre.findTask(a.tar), 'Arquivada');
-  assert.equal((await criaCard('AAA', { nome: 'E1 · primeiro' })).tar, 'AAA-2');
+  assert.equal((await criaCard('AAA', { nome: 'E1 · primeiro' })).tar, 'AAA-02');
 });
 
 test('iniciar, listar e fechar: o status vai para o arquivo e a fila acompanha', async () => {
   novoCofre();
   await criaProjeto();
   await criaCard('AAA');
-  await criaCard('AAA', { nome: 'E2 · segundo', depende_de: 'AAA-1' });
+  await criaCard('AAA', { nome: 'E2 · segundo', depende_de: 'AAA-01' });
   const prox = await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' });
-  assert.equal(prox.proxima.tar, 'AAA-1');
+  assert.equal(prox.proxima.tar, 'AAA-01');
   assert.equal(prox.retomada, false);
-  assert.deepEqual(prox.bloqueadas, [{ tar: 'AAA-2', nome: 'E2 · segundo', espera: ['AAA-1'] }]);
+  assert.deepEqual(prox.bloqueadas, [{ tar: 'AAA-02', nome: 'E2 · segundo', espera: ['AAA-01'] }]);
   assert.ok(prox.antes_de_executar);
-  assert.equal((await cofre.findTask('AAA-1')).status, 'A fazer'); // ler não inicia
-  assert.equal(await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-1' }), 'AAA-1 → Em andamento');
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-1' }), /só inicio card "A fazer"/);
+  assert.equal((await cofre.findTask('AAA-01')).status, 'A fazer'); // ler não inicia
+  assert.equal(await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01' }), 'AAA-01 → Em andamento');
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01' }), /só inicio card "A fazer"/);
   assert.equal((await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' })).retomada, true);
-  assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'o c2' }), 'AAA-1 → Em andamento');
-  const parcial = await ferramentas.ler_tarefa.fn({ tar: 'AAA-1' });
+  assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'o c2' }), 'AAA-01 → Em andamento');
+  const parcial = await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' });
   assert.deepEqual(parcial.criterios.map((c) => c.feito), [true, false]);
-  assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'CONCLUIDA' }), 'AAA-1 → Concluída');
+  assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' }), 'AAA-01 → Concluída');
   const lista = await ferramentas.listar_tarefas.fn({ projeto: 'AAA', status: 'Concluída' });
-  assert.deepEqual(lista.tarefas.map((t) => t.tar), ['AAA-1']);
-  assert.equal((await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' })).proxima.tar, 'AAA-2'); // dependência liberada
+  assert.deepEqual(lista.tarefas.map((t) => t.tar), ['AAA-01']);
+  assert.equal((await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' })).proxima.tar, 'AAA-02'); // dependência liberada
 });
 
 test('fechar_tarefa valida antes de gravar e recusa card Concluída sem reabrir: true', async () => {
   const dir = novoCofre();
   await criaProjeto();
   await criaCard('AAA');
-  const arq = join(dir, 'Sistema A', 'AAA-1.md');
+  const arq = arqDe(dir, 'Sistema A', 'AAA-01');
   const antes = readFileSync(arq, 'utf8');
-  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'PARCIAL', o_que_falta: 'x' }), /criterios_atendidos/);
-  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'PARCIAL', criterios_atendidos: [3], o_que_falta: 'x' }), /Critério 3 não existe/);
-  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'NAO_CONCLUIDA' }), /o_que_falta/);
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', o_que_falta: 'x' }), /criterios_atendidos/);
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [3], o_que_falta: 'x' }), /Critério 3 não existe/);
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'NAO_CONCLUIDA' }), /o_que_falta/);
   assert.equal(readFileSync(arq, 'utf8'), antes);
-  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'CONCLUIDA' });
-  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'x' }), /só reabro com reabrir: true/);
-  assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'NAO_CONCLUIDA', o_que_falta: 'voltou', reabrir: true }), 'AAA-1 → A fazer');
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'x' }), /só reabro com reabrir: true/);
+  assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'NAO_CONCLUIDA', o_que_falta: 'voltou', reabrir: true }), 'AAA-01 → A fazer');
   assert.match(readFileSync(arq, 'utf8'), /## O que falta \(\d{4}-\d{2}-\d{2}\)\n\n- voltou/);
 });
 
@@ -245,10 +248,10 @@ test('fechar CONCLUIDA recusa card sem critério legível, sem gravar', async ()
   const dir = novoCofre();
   await criaProjeto();
   await criaCard('AAA');
-  const arq = join(dir, 'Sistema A', 'AAA-1.md');
+  const arq = arqDe(dir, 'Sistema A', 'AAA-01');
   writeFileSync(arq, readFileSync(arq, 'utf8').replace(/- \[ \] c1\n- \[ \] c2/, 'sem lista'));
   const antes = readFileSync(arq, 'utf8');
-  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'CONCLUIDA' }), /não tem critérios legíveis/);
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' }), /não tem critérios legíveis/);
   assert.equal(readFileSync(arq, 'utf8'), antes);
 });
 
@@ -256,7 +259,7 @@ test('card editado à mão no Obsidian (status sem aspas, critério marcado) é 
   const dir = novoCofre();
   await criaProjeto();
   await criaCard('AAA');
-  const arq = join(dir, 'Sistema A', 'AAA-1.md');
+  const arq = arqDe(dir, 'Sistema A', 'AAA-01');
   writeFileSync(arq, readFileSync(arq, 'utf8').replace('status: "A fazer"', 'status: Em andamento').replace('- [ ] c1', '- [X] c1'));
   const t = await ferramentas.ler_tarefa.fn({ tar: 'aaa-1' });
   assert.equal(t.status, 'Em andamento');
@@ -267,11 +270,11 @@ test('ler_tarefa e proxima_tarefa ignoram dependência de sigla que não é de p
   novoCofre();
   await criaProjeto();
   await criaCard('AAA');
-  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'CONCLUIDA' });
-  await criaCard('AAA', { nome: 'E2 · b', depende_de: 'UTF-8, SHA-256 e AAA-1' });
-  assert.deepEqual((await ferramentas.ler_tarefa.fn({ tar: 'AAA-2' })).depende_de, ['AAA-1']);
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  await criaCard('AAA', { nome: 'E2 · b', depende_de: 'UTF-8, SHA-256 e AAA-01' });
+  assert.deepEqual((await ferramentas.ler_tarefa.fn({ tar: 'AAA-02' })).depende_de, ['AAA-01']);
   const prox = await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' });
-  assert.equal(prox.proxima.tar, 'AAA-2');
+  assert.equal(prox.proxima.tar, 'AAA-02');
   assert.deepEqual(prox.proxima.dependencias_ignoradas, ['UTF-8', 'SHA-256']);
 });
 
@@ -279,7 +282,7 @@ test('findTask recusa sigla desconhecida e número que não existe', async () =>
   novoCofre();
   await criaProjeto();
   await assert.rejects(cofre.findTask('ZZZ-1'), /Nenhum projeto com a sigla "ZZZ"/);
-  await assert.rejects(cofre.findTask('AAA-9'), /AAA-9 não encontrado/);
+  await assert.rejects(cofre.findTask('AAA-09'), /AAA-09 não encontrado/);
 });
 
 test('opcoes_projeto soma os valores que os cards do projeto já usam ao padrão', async () => {
@@ -297,7 +300,7 @@ test('ferramentas: as 13 existem', () => {
   assert.ok('reabrir' in ferramentas.fechar_tarefa.shape);
 });
 
-test('conferir_tarefa casa o ID inteiro (não WEBAAA-1 nem AAA-12) e mantém o espaço inicial do git status', async () => {
+test('conferir_tarefa casa o ID inteiro (não WEBAAA-01 nem AAA-12) e mantém o espaço inicial do git status', async () => {
   novoCofre();
   await criaProjeto();
   await criaCard('AAA');
@@ -306,10 +309,10 @@ test('conferir_tarefa casa o ID inteiro (não WEBAAA-1 nem AAA-12) e mantém o e
   git('init', '-q');
   writeFileSync(join(repo, 'a.txt'), 'um');
   git('add', '.');
-  for (const m of ['AAA-1 certo', 'WEBAAA-1 outro sistema', 'AAA-12 outro card', 'fecha AAA-1']) git('commit', '-q', '--allow-empty', '-m', m);
+  for (const m of ['AAA-01 certo', 'WEBAAA-01 outro sistema', 'AAA-12 outro card', 'fecha AAA-01']) git('commit', '-q', '--allow-empty', '-m', m);
   writeFileSync(join(repo, 'a.txt'), 'dois'); // modificado e não commitado: " M a.txt"
-  const r = await ferramentas.conferir_tarefa.fn({ tar: 'AAA-1', repo });
-  assert.deepEqual(r.commits.map((c) => c.mensagem).sort(), ['AAA-1 certo', 'fecha AAA-1']);
+  const r = await ferramentas.conferir_tarefa.fn({ tar: 'AAA-01', repo });
+  assert.deepEqual(r.commits.map((c) => c.mensagem).sort(), ['AAA-01 certo', 'fecha AAA-01']);
   assert.equal(r.tem_commit_de_fechamento, true);
   assert.deepEqual(r.nao_commitado, [' M a.txt']);
   assert.equal(r.status, 'A fazer');
@@ -350,10 +353,10 @@ test('com escopo do repositório, nenhuma ferramenta lê nem grava card de outro
   try {
     await assert.rejects(ferramentas.listar_tarefas.fn({ projeto: 'BBB' }), /Esta sessão é do projeto Sistema A \(AAA\).*Sistema B/);
     await assert.rejects(ferramentas.proxima_tarefa.fn({ projeto: 'Sistema B' }), /não leio nem gravo card/);
-    await assert.rejects(ferramentas.ler_tarefa.fn({ tar: 'BBB-1' }), /não leio nem gravo card/);
-    await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'BBB-1' }), /não leio nem gravo card/);
+    await assert.rejects(ferramentas.ler_tarefa.fn({ tar: 'BBB-01' }), /não leio nem gravo card/);
+    await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'BBB-01' }), /não leio nem gravo card/);
     await assert.rejects(criaCard('BBB', { nome: 'novo' }), /não leio nem gravo card/);
-    assert.equal((await cofre.findTask('BBB-1')).status, 'A fazer');
+    assert.equal((await cofre.findTask('BBB-01')).status, 'A fazer');
     assert.equal((await ferramentas.listar_tarefas.fn({ projeto: 'AAA' })).sigla, 'AAA');
   } finally {
     if (antes === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = antes;
@@ -377,9 +380,9 @@ test('gravar_diagnostico cria a nota e, na reanálise, acrescenta seção datada
   await criaProjeto();
   const p = (await cofre.listProjects())[0];
   const a = await cofre.writeDiagnostico(p.id, '| ID | Achado |\n| --- | --- |\n| D1 | x |', '2026-12-22');
-  assert.equal(a.nova, true);
+  assert.equal(a.nova, false); // o TR-00 já nasce com o projeto
   await cofre.writeDiagnostico(p.id, 'segunda análise', '2027-01-05');
-  const md = readFileSync(join(dir, 'Sistema A', 'Diagnóstico.md'), 'utf8');
+  const md = readFileSync(arqDe(dir, 'Sistema A', 'AAA-00'), 'utf8');
   assert.match(md, /^# Diagnóstico — Sistema A\n\n## 2026-12-22\n\n\| ID/);
   assert.match(md, /\| D1 \| x \|\n\n## 2027-01-05\n\nsegunda análise\n$/);
   await assert.rejects(ferramentas.gravar_diagnostico.fn({ projeto: 'AAA', texto: ' ' }), /Informe o texto/);

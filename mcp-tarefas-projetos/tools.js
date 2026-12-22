@@ -75,7 +75,7 @@ tool('mudar_status_projeto', 'Muda o status do sistema no _projeto.md do projeto
   status: z.enum(cofre.STATUS_PROJETO),
 }, async ({ projeto, status }) => cofre.setProjectStatus((await projetoDoEscopo(projeto)).id, status));
 
-tool('gravar_diagnostico', 'Grava o diagnóstico do sistema na nota Diagnóstico.md do projeto (resumo, cobertura e tabela de diagnóstico, em markdown). A primeira vez cria a nota; reanálise acrescenta uma seção datada e não apaga o que já está.', {
+tool('gravar_diagnostico', 'Grava o diagnóstico do sistema na nota SIGLA-00 - Diagnóstico.md do projeto (criada junto com o projeto) (resumo, cobertura e tabela de diagnóstico, em markdown). A primeira vez cria a nota; reanálise acrescenta uma seção datada e não apaga o que já está.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
   texto: z.string().min(1).describe('Markdown: resumo do sistema, cobertura (o que foi e o que não foi analisado) e a tabela ID | Severidade | Achado | Evidência | Etapa'),
 }, async ({ projeto, texto }) => cofre.writeDiagnostico((await projetoDoEscopo(projeto)).id, texto));
@@ -156,7 +156,7 @@ tool('opcoes_projeto', 'Mostra o que o projeto aceita num card novo e o contexto
   return { projeto: p.nome, sigla: p.sigla, descricao: p.descricao, opcoes: { area: o.area.valores, especialista: o.especialista.valores, prompt_tipo: o.prompt_tipo.valores, severidade: ['Crítico', 'Alto', 'Médio', 'Baixo'] }, origem_das_opcoes: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { padrao: cofre.OPCOES_PADRAO[k], extras_do_projeto: v.do_projeto }])) };
 });
 
-tool('criar_tarefa', 'Cria o card SIGLA-N.md na pasta do projeto, com status "A fazer", e grava o corpo (problema, prompt em bloco de código, critérios em lista de marcar e validação). Crie na ordem de dependência.', {
+tool('criar_tarefa', 'Cria o card "SIGLA-NN - título.md" (NN com dois dígitos, a partir de 01) na pasta do projeto, com status "A fazer", e grava o corpo (problema, prompt em bloco de código, critérios em lista de marcar e validação). Crie na ordem de dependência.', {
   projeto: z.string(),
   nome: z.string().describe('Título no padrão "<código> · <tarefa>", ex.: "DB4 · Visão Geral: acertar espaçamentos"'),
   severidade: z.enum(['Crítico', 'Alto', 'Médio', 'Baixo']),

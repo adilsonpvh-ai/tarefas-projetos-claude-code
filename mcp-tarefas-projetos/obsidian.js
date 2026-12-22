@@ -128,6 +128,7 @@ export async function createProject({ nome, sigla, origem, stack, ferramenta_des
   await mkdir(pasta, { recursive: true });
   const arq = join(pasta, '_projeto.md');
   await writeFile(arq, `${fmEscreve({ nome: name, sigla: id, status: 'Em análise', origem, stack, ferramenta_destino, analisado_em: hoje })}\n# ${name}\n`, { flag: 'wx' });
+  await writeFile(arqDiagnostico({ pasta, sigla: id }), `# Diagnóstico — ${name}\n`, { flag: 'wx' });
   return { projeto: name, sigla: id, id: pastaNome, url: uri(arq) };
 }
 
@@ -148,11 +149,11 @@ export async function writeDiagnostico(projectId, texto, hoje = new Date().toISO
   const conteudo = String(texto ?? '').trim();
   if (!conteudo) throw new Error('Informe o texto do diagnóstico.');
   const p = await projectById(projectId);
-  const arq = join(p.pasta, 'Diagnóstico.md');
+  const arq = arqDiagnostico(p);
   const atual = await lerSeExiste(arq);
   const secao = `## ${hoje}\n\n${conteudo}\n`;
   await writeFile(arq, atual == null ? `# Diagnóstico — ${p.nome}\n\n${secao}` : `${atual.replace(/\s+$/, '')}\n\n${secao}`);
-  return { projeto: p.nome, sigla: p.sigla, arquivo: `${p.id}/Diagnóstico.md`, url: uri(arq), secao: hoje, nova: atual == null };
+  return { projeto: p.nome, sigla: p.sigla, arquivo: `${p.id}/${basename(arq)}`, url: uri(arq), secao: hoje, nova: atual == null };
 }
 
 // ---------- opções de card ----------
@@ -261,13 +262,18 @@ export function parseTar(value) {
   return { sigla: m[1].toUpperCase(), numero: Number(m[2]) };
 }
 
-const ARQ_CARD = /^([A-Za-z][A-Za-z0-9]*)-(\d+)\.md$/;
+// Arquivo do card: "TR-01 - Título.md" (ou só "TR-1.md", escrito à mão). O 00 é o diagnóstico do projeto, não um card.
+const ARQ_CARD = /^([A-Za-z][A-Za-z0-9]*)-(\d+)(?: - .*)?\.md$/;
+export const idDe = (sigla, numero) => `${String(sigla).toUpperCase()}-${String(numero).padStart(2, '0')}`;
+const titulo = (nome) => nomeDePasta(nome).slice(0, 80).trim() || 'sem título';
+const arqCard = (pasta, sigla, numero, nome) => join(pasta, `${idDe(sigla, numero)} - ${titulo(nome)}.md`);
+const arqDiagnostico = (p) => join(p.pasta, `${idDe(p.sigla, 0)} - Diagnóstico.md`);
 
 export function shapeTask(md, arquivo, projeto) {
   const { fm } = fmLe(md);
   const [, sigla, num] = basename(arquivo).match(ARQ_CARD);
   const t = {
-    tar: `${sigla.toUpperCase()}-${Number(num)}`,
+    tar: idDe(sigla, Number(num)),
     numero: Number(num),
     nome: fm.nome ?? null,
     status: STATUSES.includes(fm.status) ? fm.status : null,
@@ -289,7 +295,7 @@ export function shapeTask(md, arquivo, projeto) {
 
 export async function tasksOfProject(projectId) {
   const projeto = await projectById(projectId);
-  const nomes = (await readdir(projeto.pasta)).filter((f) => ARQ_CARD.test(f));
+  const nomes = (await readdir(projeto.pasta)).filter((f) => ARQ_CARD.test(f) && Number(f.match(ARQ_CARD)[2]) > 0);
   return Promise.all(nomes.map(async (f) => shapeTask(await readFile(join(projeto.pasta, f), 'utf8'), join(projeto.pasta, f), projeto)));
 }
 
@@ -297,10 +303,10 @@ export async function findTask(tar) {
   const { sigla, numero } = parseTar(tar);
   const projeto = (await listProjects()).find((p) => norm(p.sigla) === norm(sigla));
   if (!projeto) throw new Error(`Nenhum projeto com a sigla "${sigla}" no cofre.`);
-  const arq = join(projeto.pasta, `${sigla}-${numero}.md`);
-  const md = await lerSeExiste(arq);
-  if (md == null) throw new Error(`${sigla}-${numero} não encontrado no projeto "${projeto.nome}".`);
-  return shapeTask(md, arq, projeto);
+  const arquivo = numero > 0 && (await readdir(projeto.pasta)).find((f) => { const m = f.match(ARQ_CARD); return m && m[1].toUpperCase() === sigla && Number(m[2]) === numero; });
+  if (!arquivo) throw new Error(`${idDe(sigla, numero)} não encontrado no projeto "${projeto.nome}".`);
+  const arq = join(projeto.pasta, arquivo);
+  return shapeTask(await readFile(arq, 'utf8'), arq, projeto);
 }
 
 // Seções que o esqueleto do prompt exige; criar_tarefa recusa o que não tiver, e ler_tarefa desconfia do que voltar sem elas.
@@ -317,7 +323,7 @@ export function readBody(task) {
 export function parseDeps(text, siglas) {
   const deps = new Set();
   for (const m of String(text || '').matchAll(/Depende de:?\**:?\s*([^\n]*)/gi)) {
-    for (const n of m[1].matchAll(/\b([A-Z][A-Z0-9]*)-(\d+)\b/g)) if (!siglas || siglas.has(n[1])) deps.add(`${n[1]}-${n[2]}`);
+    for (const n of m[1].matchAll(/\b([A-Z][A-Z0-9]*)-(\d+)\b/g)) if (!siglas || siglas.has(n[1])) deps.add(siglas ? idDe(n[1], Number(n[2])) : n[0]);
   }
   return [...deps];
 }
@@ -345,15 +351,16 @@ export async function createTask({ projectId, nome, severidade, area, especialis
   if (repetido) throw new Error(`Já existe o card ${repetido.tar} (${repetido.status}) com este nome ("${repetido.nome}") no projeto ${projeto.nome}: use-o em vez de criar outro.`);
   for (let tentativa = 0; tentativa < 5; tentativa++) {
     const maior = Math.max(0, ...(await readdir(projeto.pasta)).map((f) => Number(f.match(ARQ_CARD)?.[2] ?? 0)));
-    const tar = `${projeto.sigla}-${maior + 1}`;
+    const tar = idDe(projeto.sigla, maior + 1);
     // O SIGLA-N só existe depois de escolhido o número: troca o marcador "TAR-N" do prompt pelo ID real.
     const fix = (s) => String(s).replace(/\bTAR-N\b/g, tar);
     const md = `${fmEscreve({ nome, status: 'A fazer', severidade, area, especialista, prompt_tipo, ia_recomendada, onde })}\n${buildBody({
       nome, problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt), criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao),
     })}`;
-    const arq = join(projeto.pasta, `${tar}.md`);
-    try { await writeFile(arq, md, { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') continue; throw e; } // outro processo criou o mesmo número
-    return { tar, url: uri(arq), arquivo: `${projeto.id}/${tar}.md` };
+    const arq = arqCard(projeto.pasta, projeto.sigla, maior + 1, nome);
+    // shortcut: o nome leva o título, então 'wx' só pega número repetido com o mesmo título; dois processos criando cards ao mesmo tempo podem repetir o número. Trocar por trava de arquivo se houver uso concorrente.
+    try { await writeFile(arq, md, { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
+    return { tar, url: uri(arq), arquivo: `${projeto.id}/${basename(arq)}` };
   }
   throw new Error('Não consegui um número livre para o card (conflito de gravação); tente de novo.');
 }

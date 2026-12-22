@@ -33,7 +33,7 @@ Não há papéis nem credencial. O alcance é o do usuário do sistema operacion
 
 | Termo | Definição | Nome no código | Não confundir com |
 |---|---|---|---|
-| Card | Arquivo `SIGLA-N.md` na pasta do projeto, no cofre do Obsidian | `item`, `task` | Projeto |
+| Card | Arquivo `SIGLA-NN - Título.md` na pasta do projeto, no cofre do Obsidian | `item`, `task` | Projeto |
 | SIGLA-N | ID do card e nome do arquivo: sigla do projeto + número (maior número existente + 1) | `tar`, `numero` | — |
 | Projeto | Sistema analisado; é uma pasta do cofre com o nome dele e um `_projeto.md` | `projeto`, `projectId` | Este repositório |
 | Etapa | Uma unidade de trabalho; vira um card | — | Tarefa dentro do prompt (seção TAREFAS) |

@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.2.0 · 2026-12-22
+- Nome dos arquivos: `SIGLA-NN - Título.md` (número com dois dígitos, a partir de `SIGLA-01`). O ID continua `SIGLA-NN`; `SIGLA-1` e `SIGLA-01` apontam o mesmo card.
+- `criar_projeto` cria também `SIGLA-00 - Diagnóstico.md`, a nota de diagnóstico do projeto (não é card). `gravar_diagnostico` grava nela.
+- Cofre antigo com `SIGLA-N.md` continua sendo lido; cards novos usam o nome novo.
+
 ## 4.1.0 · 2026-12-22
 - Novas `mudar_status_projeto` (status do sistema no `_projeto.md`) e `gravar_diagnostico` (nota `Diagnóstico.md`, com seção datada a cada reanálise): o fluxo de análise grava só pelo MCP, sem editar o cofre à mão.
 - `listProjects` ignora projeto com sigla fora de 2 a 12 letras ou números maiúsculos (a sigla vira nome de arquivo).
