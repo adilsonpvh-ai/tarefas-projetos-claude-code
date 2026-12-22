@@ -244,7 +244,7 @@ test('iniciar, listar e fechar: o status vai para o arquivo e a fila acompanha',
   assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'o c2' }), 'AAA-01 → Em andamento');
   const parcial = await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' });
   assert.deepEqual(parcial.criterios.map((c) => c.feito), [true, false]);
-  assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' }), 'AAA-01 → Concluída');
+  assert.match(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' }), /^AAA-01 → Concluída \(aviso: repo não informado/);
   const lista = await ferramentas.listar_tarefas.fn({ projeto: 'AAA', status: 'Concluída' });
   assert.deepEqual(lista.tarefas.map((t) => t.tar), ['AAA-01']);
   assert.equal((await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' })).proxima.tar, 'AAA-02'); // dependência liberada
@@ -591,4 +591,50 @@ test('escopo: sessão sem projeto próprio é permitida, mas as ferramentas de c
   assert.match(l.aviso_escopo, /não tem projeto próprio/);
   assert.match((await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' })).aviso_escopo, /não tem projeto próprio/);
   assert.match((await ferramentas.opcoes_projeto.fn({ projeto: 'AAA' })).aviso_escopo, /não tem projeto próprio/);
+});
+
+test('fechar_tarefa CONCLUIDA com repo exige commit que cite o ID; sem_commit dispensa; PARCIAL não exige', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  await criaCard('AAA', { nome: 'E2 · segundo' });
+  const repo = mkdtempSync(join(tmpdir(), 'tpm-git-'));
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'AAA-12 outro card');
+  const arq = arqDe(dir, 'Sistema A', 'AAA-01');
+  const antes = readFileSync(arq, 'utf8');
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', repo }), /Nenhum commit em .* cita AAA-01.*sem_commit: true/s);
+  assert.equal(readFileSync(arq, 'utf8'), antes); // recusou sem gravar
+  assert.match(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'o c2', repo }), /Em andamento$/);
+  git('commit', '-q', '--allow-empty', '-m', 'AAA-01 faz', '-m', 'fecha AAA-01');
+  assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', repo }), 'AAA-01 → Concluída');
+  assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-02', veredito: 'CONCLUIDA', repo, sem_commit: true }), 'AAA-02 → Concluída');
+});
+
+test('mover o card de pasta não sobrescreve um arquivo de mesmo nome', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const arq = arqDe(dir, 'Sistema A', 'AAA-01');
+  const destino = join(dir, 'Sistema A', 'Em andamento', basename(arq));
+  mkdirSync(join(dir, 'Sistema A', 'Em andamento'), { recursive: true });
+  writeFileSync(destino, 'cópia que não pode sumir');
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01' }), /Não movi .* já existe um arquivo com esse nome/);
+  assert.equal(readFileSync(destino, 'utf8'), 'cópia que não pode sumir');
+  assert.match(readFileSync(arq, 'utf8'), /status: "A fazer"/); // o card ficou como estava
+});
+
+test('criar_tarefa exige as seções como título em início de linha e recusa depende_de inexistente no próprio projeto', async () => {
+  novoCofre();
+  await criaProjeto();
+  const solto = `texto citando ${cofre.SECOES_PROMPT.join(' ')}\n${'x'.repeat(200)}`; // as 9 seções, mas no meio da linha
+  await assert.rejects(criaCard('AAA', { prompt: solto }), /como título em início de linha/);
+  await assert.rejects(criaCard('AAA', { depende_de: 'AAA-07' }), /AAA-07, que não existe/);
+  assert.deepEqual(await cofre.tasksOfProject('Sistema A'), []); // nada gravado
+  const a = await criaCard('AAA');
+  const b = await criaCard('AAA', { nome: 'E2 · b', depende_de: 'AAA-1 e OUTRO-3', prompt: PROMPT.replace(/\n/g, '\r\n') });
+  assert.equal(b.tar, 'AAA-02');
+  assert.equal(a.aviso_dependencia, undefined);
+  assert.equal(b.aviso_dependencia, undefined); // OUTRO não é sigla do cofre: ignorada como UTF-8
 });

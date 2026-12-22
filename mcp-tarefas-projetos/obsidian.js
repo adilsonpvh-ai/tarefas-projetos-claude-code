@@ -383,9 +383,13 @@ const gravaCard = (task, fm, corpo) => writeFile(task.item.arquivo, `${fmEscreve
 async function reescreve(task, status, corpo) {
   const { fm, corpo: atual } = fmLe(task.item.md);
   const novo = corpo ?? atual;
+  const destino = join(pastaDoCard(task.item.projeto, status), basename(task.item.arquivo));
+  // Nada é gravado se o destino já tiver um arquivo de mesmo nome: o rename o sobrescreveria e perderia o outro card.
+  if (destino !== task.item.arquivo && (await stat(destino).catch(() => null))) {
+    throw new Error(`Não movi ${basename(task.item.arquivo)} para "${relative(task.item.projeto.pasta, pastaDoCard(task.item.projeto, status))}": já existe um arquivo com esse nome lá (cópia ou card duplicado). O card ficou como estava; resolva o duplicado e tente de novo.`);
+  }
   await gravaCard(task, { ...fm, status }, novo);
   // Move o arquivo para a pasta do status (cria a pasta se for nova).
-  const destino = join(pastaDoCard(task.item.projeto, status), basename(task.item.arquivo));
   if (destino !== task.item.arquivo) {
     await mkdir(pastaDoCard(task.item.projeto, status), { recursive: true });
     await rename(task.item.arquivo, destino);

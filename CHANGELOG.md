@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.10.0 · 2026-12-22
+- **`fechar_tarefa` CONCLUIDA confere o git.** Novo parâmetro `repo`: com ele, recuso fechar como Concluída se nenhum commit citar o ID do card (sem gravar nada). `sem_commit: true` dispensa a checagem quando o card não gera código. Sem `repo`, fecha como antes e devolve um aviso. PARCIAL e NAO_CONCLUIDA não mudam.
+- **Mover o card de pasta não sobrescreve.** Se já existe um arquivo com o mesmo nome na pasta de destino, `reescreve` recusa antes de gravar e o card fica como estava.
+- **`criar_tarefa` mais estrita.** As 9 seções do esqueleto têm de ser títulos em início de linha (citar "# PAPEL" no meio do texto não vale) e `depende_de` com ID inexistente no próprio projeto é recusado; dependência de outro projeto vira `aviso_dependencia`.
+- Testes: 44. Fecha TPM-06.
+
 ## 4.9.0 · 2026-12-22
 - **Escopo por repositório falha fechado.** Se o projeto da sessão não puder ser determinado (repo que casa com mais de um projeto, sigla do `Obsidian:` do CLAUDE.md que não existe no cofre, erro de leitura), as ferramentas recusam com "Não consegui determinar o projeto desta sessão"; antes isso virava "sem escopo" e liberava qualquer projeto.
 - **Decisão:** sessão sem projeto próprio (pasta de análise de vários sistemas, sistema novo) continua permitida, porque é o fluxo de análise a partir de uma pasta comum; em troca, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `opcoes_projeto`, `criar_tarefa` e `gravar_diagnostico` devolvem `aviso_escopo`. `iniciar_tarefa` e `fechar_tarefa` (resposta em texto) não levam o aviso.
