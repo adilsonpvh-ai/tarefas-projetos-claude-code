@@ -11,6 +11,7 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `listar_projetos` | Lista os projetos do cofre, com nome e sigla. |
 | `listar_tarefas` | Mostra os cards de um projeto, com o ID, status e dependências. |
 | `projeto_do_repositorio` | Descobre o projeto do cofre do repositório aberto (sigla `Obsidian: SIGLA` no CLAUDE.md, linha Origem do projeto ou nome igual ao da pasta), para o card abrir só no projeto dele. Recusa se não achar ou se houver mais de um. |
+| `sugerir_projeto` | Deriva nome, sigla, origem e stack do repositório, sem gravar; o Claude mostra em uma linha e só cria o projeto após o seu ok. |
 | `criar_projeto` | Cria a pasta do projeto de um sistema novo, com a nota `_projeto.md` (nome, sigla, Origem, Stack, Ferramenta de destino), depois do ok do usuário. Recusa nome ou sigla que já existem. |
 | `mudar_status_projeto` | Muda o status do sistema no `_projeto.md` (Em análise, Prompts entregues, Em correção, Concluído). |
 | `gravar_diagnostico` | Grava o diagnóstico (resumo, cobertura, tabela) na nota `SIGLA-00 - Diagnóstico.md` do projeto; reanálise acrescenta uma seção datada. |

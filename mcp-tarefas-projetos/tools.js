@@ -62,6 +62,22 @@ tool('projeto_do_repositorio', 'Descobre o projeto do cofre do Obsidian do repos
   return { projeto: projeto.nome, sigla: projeto.sigla, achado_por: como, use_em: 'listar_tarefas, proxima_tarefa, opcoes_projeto e criar_tarefa deste repositório' };
 });
 
+tool('sugerir_projeto', 'Deriva do repositório o nome, a sigla, a origem e a stack de um projeto novo, sem gravar nada. Use quando projeto_do_repositorio não achou projeto: mostre ao usuário UMA linha ("Nome: X · Sigla: Y · Origem: Z") e só chame criar_projeto depois do ok dele (ele pode trocar nome ou sigla).', {
+  repo: z.string().describe('Caminho absoluto da pasta do repositório'),
+}, async ({ repo }) => {
+  const pkg = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8').catch(() => '{}'));
+  const remote = (await run('git', ['-C', repo, 'remote', 'get-url', 'origin']).catch(() => ({ stdout: '' }))).stdout.trim();
+  const bruto = String(pkg.name || basename(remote).replace(/\.git$/, '') || basename(resolve(repo))).replace(/^@[^/]+\//, '');
+  const nome = bruto.replace(/[-_.]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+  const projetos = await cofre.listProjects();
+  const dep = { ...pkg.dependencies, ...pkg.devDependencies };
+  const stack = [pkg.name && 'Node', ...['react', 'next', 'vue', 'express', 'typescript'].filter((d) => dep[d]).map((d) => d[0].toUpperCase() + d.slice(1))].filter(Boolean).join(', ') || undefined;
+  return {
+    nome, sigla: cofre.siglaSugerida(nome, new Set(projetos.map((p) => p.sigla.toUpperCase()))), origem: remote || resolve(repo), stack,
+    proximo_passo: 'Confirme nome e sigla com o usuário em uma linha; depois chame criar_projeto com estes valores e acrescente "Obsidian: SIGLA" ao CLAUDE.md do repositório.',
+  };
+});
+
 tool('criar_projeto', 'Cria o projeto de um sistema novo no cofre do Obsidian: uma pasta com o nome do sistema e a nota _projeto.md (Status, Origem, Stack, Ferramenta de destino). Use só quando projeto_do_repositorio não achou projeto e o usuário confirmou nome, sigla e origem. Recusa nome ou sigla que já existem.', {
   nome: z.string().describe('Nome do sistema, ex.: "Pagamentos IAAMO"'),
   sigla: z.string().describe('Sigla do projeto: de 2 a 12 letras ou números maiúsculos (o ideal é 2 a 5). Vira o prefixo dos cards (APP-12) e não muda depois.'),

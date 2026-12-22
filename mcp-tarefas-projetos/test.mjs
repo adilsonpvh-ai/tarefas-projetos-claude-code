@@ -295,8 +295,8 @@ test('opcoes_projeto soma os valores que os cards do projeto já usam ao padrão
   assert.match(o.descricao, /Origem: D:\\x\\sistema-a/);
 });
 
-test('ferramentas: as 13 existem', () => {
-  assert.deepEqual(Object.keys(ferramentas).sort(), ['conferir_tarefa', 'criar_projeto', 'criar_tarefa', 'fechar_tarefa', 'gravar_diagnostico', 'iniciar_tarefa', 'ler_tarefa', 'listar_projetos', 'listar_tarefas', 'mudar_status_projeto', 'opcoes_projeto', 'projeto_do_repositorio', 'proxima_tarefa']);
+test('ferramentas: as 14 existem', () => {
+  assert.deepEqual(Object.keys(ferramentas).sort(), ['conferir_tarefa', 'criar_projeto', 'criar_tarefa', 'fechar_tarefa', 'gravar_diagnostico', 'iniciar_tarefa', 'ler_tarefa', 'listar_projetos', 'listar_tarefas', 'mudar_status_projeto', 'opcoes_projeto', 'projeto_do_repositorio', 'proxima_tarefa', 'sugerir_projeto']);
   assert.ok('reabrir' in ferramentas.fechar_tarefa.shape);
 });
 
@@ -387,4 +387,17 @@ test('gravar_diagnostico cria a nota e, na reanálise, acrescenta seção datada
   assert.match(md, /\| D1 \| x \|\n\n## 2027-01-05\n\nsegunda análise\n$/);
   await assert.rejects(ferramentas.gravar_diagnostico.fn({ projeto: 'AAA', texto: ' ' }), /Informe o texto/);
   await assert.rejects(cofre.writeDiagnostico(p.id, '  '), /Informe o texto/);
+});
+
+test('sugerir_projeto deriva nome e sigla sem gravar; sigla não repete', async () => {
+  const dir = novoCofre();
+  const repo = mkdtempSync(join(tmpdir(), 'repo-'));
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: '@x/pagamentos-iaamo', dependencies: { react: '1' } }));
+  const s = await ferramentas.sugerir_projeto.fn({ repo });
+  assert.equal(s.nome, 'Pagamentos Iaamo');
+  assert.equal(s.sigla, 'PI');
+  assert.match(s.stack, /React/);
+  assert.equal(readdirSync(dir).length, 0);
+  assert.equal(cofre.siglaSugerida('Pagamentos Iaamo', new Set(['PI'])), 'PI2');
+  assert.equal(cofre.siglaSugerida('Tarefas'), 'TAREF');
 });

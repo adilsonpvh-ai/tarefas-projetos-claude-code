@@ -382,3 +382,14 @@ export async function closeTask(task, criterios, { veredito, atendidos = [], oQu
   await reescreve(task, status, corpo);
   return status;
 }
+
+// Sigla sugerida: iniciais das palavras do nome (2+ palavras) ou 3 primeiras letras; sufixo numérico se já existe.
+export function siglaSugerida(nome, usadas = new Set()) {
+  const pal = norm(nome).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  let base = (pal.length > 1 ? pal.map((p) => p[0]).join('') : (pal[0] || '')).toUpperCase().slice(0, 5);
+  if (base.length < 2) base = (pal.join('').toUpperCase() + 'XX').slice(0, 3);
+  if (!/^[A-Z]/.test(base)) base = `P${base}`.slice(0, 5);
+  let s = base;
+  for (let i = 2; usadas.has(s); i++) s = `${base.slice(0, 4)}${i}`;
+  return s;
+}

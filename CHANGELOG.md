@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.3.0 · 2026-12-22
+- Nova `sugerir_projeto`: deriva nome, sigla, origem e stack do repositório (package.json, remoto git, pasta) sem gravar; o Claude confirma nome e sigla com você em uma linha antes de `criar_projeto`.
+
 ## 4.2.0 · 2026-12-22
 - Nome dos arquivos: `SIGLA-NN - Título.md` (número com dois dígitos, a partir de `SIGLA-01`). O ID continua `SIGLA-NN`; `SIGLA-1` e `SIGLA-01` apontam o mesmo card.
 - `criar_projeto` cria também `SIGLA-00 - Diagnóstico.md`, a nota de diagnóstico do projeto (não é card). `gravar_diagnostico` grava nela.
