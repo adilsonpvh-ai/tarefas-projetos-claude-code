@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// MCP "tarefas-projetos": fila de tarefas de projetos no Plane para o Claude Code.
+// MCP "tarefas-projetos": fila de tarefas de projetos no cofre do Obsidian para o Claude Code.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { ferramentas } from './tools.js';
@@ -12,7 +12,7 @@ const INSTRUCOES = [
   'Mostre ao usuário o antes_de_executar devolvido: a linha, terminada com "Esta sessão está em <modelo atual>.", e as skills e MCP do card, dizendo quais não estão disponíveis nesta sessão e precisam ser instalados ou conectados.',
   'Pare e espere o ok do usuário, mesmo que a sessão já esteja no modelo recomendado. Não inicie, não marque "Em andamento" e não edite nada antes disso.',
   'Depois do ok: iniciar_tarefa(tar) se o card estiver "A fazer"; card já "Em andamento" (retomada, ou ler_tarefa de um Em andamento): rode conferir_tarefa antes e faça só o que falta. Então execute o prompt. Vários cards pedidos: uma orientação por card, na ordem de execução, e espere o ok para o primeiro.',
-  'Cada repositório tem o seu projeto no Plane: antes de listar ou criar cards de um repositório, chame projeto_do_repositorio(repo) e use o projeto que ele devolve. Se não houver projeto para o sistema, proponha criar um (criar_projeto) e espere o ok. Nunca crie card em projeto de outro repositório.',
+  'Cada repositório tem o seu projeto no cofre do Obsidian (uma pasta por projeto): antes de listar ou criar cards de um repositório, chame projeto_do_repositorio(repo) e use o projeto que ele devolve. Se não houver projeto para o sistema, proponha criar um (criar_projeto) e espere o ok. Nunca crie card em projeto de outro repositório.',
 ].join('\n');
 const server = new McpServer({ name: 'tarefas-projetos', version: VERSAO }, { instructions: INSTRUCOES });
 

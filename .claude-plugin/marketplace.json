@@ -7,7 +7,7 @@
     {
       "name": "tarefas-projetos",
       "source": "./",
-      "description": "Fila de tarefas dos projetos no Plane (MCP + skill) para o Claude Code."
+      "description": "Fila de tarefas dos projetos no Obsidian (MCP + skill) para o Claude Code."
     }
   ],
   "description": "Plugins de adilsonpvh-ai para o Claude Code."

@@ -1,0 +1,351 @@
+// Acesso ao cofre do Obsidian: arquivos .md, sem API nem rede. Precisa de OBSIDIAN_VAULT (a pasta do cofre).
+// Um projeto por sistema = uma pasta com o nome dele, com `_projeto.md` (sigla, status, origem...) e um `SIGLA-N.md` por etapa.
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+
+export const STATUSES = ['A fazer', 'Em andamento', 'Concluída', 'Arquivada'];
+
+export async function vault() {
+  const raw = String(process.env.OBSIDIAN_VAULT ?? '').trim();
+  if (!raw) throw new Error('OBSIDIAN_VAULT não definido: informe a pasta do cofre do Obsidian na configuração do plugin.');
+  const dir = resolve(raw);
+  if (!(await stat(dir).catch(() => null))?.isDirectory()) throw new Error(`OBSIDIAN_VAULT não é uma pasta que existe: ${dir}`);
+  return dir;
+}
+
+const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const lerSeExiste = (p) => readFile(p, 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return null; });
+const uri = (p) => `obsidian://open?path=${encodeURIComponent(p)}`;
+
+// ---------- frontmatter ----------
+// Cada linha é `chave: valor` com o valor em JSON (aspas, número): é YAML válido e o Obsidian mostra como propriedade.
+// Valor escrito à mão sem aspas (`status: A fazer`) também vale.
+
+export function fmEscreve(obj) {
+  const linhas = Object.entries(obj).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
+  return `---\n${linhas.join('\n')}\n---\n`;
+}
+
+export function fmLe(md) {
+  const m = String(md ?? '').match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  const fm = {};
+  if (!m) return { fm, corpo: String(md ?? '') };
+  for (const l of m[1].split(/\r?\n/)) {
+    const kv = l.match(/^([A-Za-z_][\w-]*):\s*(.*)$/);
+    if (!kv) continue;
+    try { fm[kv[1]] = JSON.parse(kv[2]); } catch { fm[kv[1]] = kv[2].trim(); }
+  }
+  return { fm, corpo: String(md).slice(m[0].length) };
+}
+
+// ---------- projetos ----------
+
+const descricaoDe = (fm) => [
+  fm.status && `Status: ${fm.status}`, fm.origem && `Origem: ${fm.origem}`, fm.stack && `Stack: ${fm.stack}`,
+  fm.ferramenta_destino && `Ferramenta de destino: ${fm.ferramenta_destino}`, fm.analisado_em && `Analisado em: ${fm.analisado_em}`,
+].filter(Boolean).join('\n');
+
+export async function listProjects() {
+  const raiz = await vault();
+  const out = [];
+  for (const d of await readdir(raiz, { withFileTypes: true })) {
+    if (!d.isDirectory() || d.name.startsWith('.')) continue;
+    const arq = join(raiz, d.name, '_projeto.md');
+    const md = await lerSeExiste(arq);
+    if (md == null) continue;
+    const { fm } = fmLe(md);
+    if (!fm.sigla) continue;
+    out.push({ id: d.name, nome: fm.nome ?? d.name, sigla: String(fm.sigla).toUpperCase(), status: fm.status ?? null, descricao: descricaoDe(fm), pasta: join(raiz, d.name), url: uri(arq) });
+  }
+  return out;
+}
+
+export async function resolveProject(nameOrId) {
+  const raw = String(nameOrId || '').trim();
+  if (!raw) throw new Error('Informe o projeto (nome ou sigla).');
+  const all = await listProjects();
+  const exato = all.find((p) => p.id === raw || norm(p.sigla) === norm(raw)) ?? all.find((p) => norm(p.nome) === norm(raw));
+  if (exato) return exato;
+  const hits = all.filter((p) => norm(p.nome).includes(norm(raw)));
+  if (hits.length === 1) return hits[0];
+  const names = all.map((p) => `${p.nome} (${p.sigla})`).join('; ');
+  throw new Error(hits.length ? `Mais de um projeto combina com "${raw}": ${hits.map((p) => p.nome).join('; ')}` : `Projeto "${raw}" não encontrado. Existentes: ${names}`);
+}
+
+// Projeto de um repositório. Cada repositório abre card só no projeto dele, nunca em outro.
+// Ordem: sigla marcada no CLAUDE.md/AGENTS.md ("Obsidian: APP"); linha "Origem:" do projeto com a pasta
+// ou o remoto (owner/repo); nome ou sigla igual ao da pasta. Mais de um no mesmo passo é ambíguo: pergunta, não escolhe.
+export function casarProjeto(projetos, { sigla, pasta, remote }) {
+  const lista = () => projetos.map((p) => `${p.nome} (${p.sigla})`).join('; ');
+  const slug = String(remote || '').match(/[:/]([^/:]+\/[^/]+?)(?:\.git)?\/?$/)?.[1];
+  const unico = (hits, como) => {
+    if (hits.length > 1) throw new Error(`Mais de um projeto combina com este repositório (${como}): ${hits.map((p) => p.nome).join('; ')}. Marque "Obsidian: SIGLA" no CLAUDE.md do repositório.`);
+    return hits.length ? { projeto: hits[0], como } : null;
+  };
+  if (sigla) {
+    const hit = unico(projetos.filter((p) => norm(p.sigla) === norm(sigla)), `"Obsidian: ${sigla}" no CLAUDE.md`);
+    if (!hit) throw new Error(`O CLAUDE.md do repositório aponta para a sigla "${sigla}", que não existe no cofre. Existentes: ${lista()}`);
+    return hit;
+  }
+  const origem = (p) => norm(String(p.descricao || '').match(/^\s*Origem:\s*(.+)$/im)?.[1]);
+  // Igualdade de segmento, não substring: "pay" não casa com ...\payments. Cada parte da Origem (fora e dentro dos parênteses)
+  // é um caminho ou URL; vale o último segmento igual à pasta, ou os dois últimos (owner/repo) iguais ao do remoto.
+  const origemCasa = (o) => o.split(/[()]/).some((parte) => {
+    const segs = parte.trim().replace(/(\.git)?\/*$/, '').split(/[\\/:]/).map((s) => s.trim()).filter(Boolean);
+    return (norm(pasta) && segs.at(-1) === norm(pasta)) || (slug && segs.slice(-2).join('/') === norm(slug));
+  });
+  const porOrigem = projetos.filter((p) => origem(p) && origemCasa(origem(p)));
+  const achado = unico(porOrigem, 'campo Origem do projeto')
+    ?? unico(projetos.filter((p) => norm(pasta) && (norm(p.nome) === norm(pasta) || norm(p.sigla) === norm(pasta))), 'nome ou sigla igual ao da pasta');
+  if (!achado) throw new Error(`Nenhum projeto do cofre é deste repositório (pasta "${pasta}"). Não crie o card em outro projeto: escolha entre ${lista()}, ou crie o projeto deste sistema.`);
+  return achado;
+}
+
+export async function projectById(id) {
+  const p = (await listProjects()).find((x) => x.id === id);
+  if (!p) throw new Error(`Projeto ${id} não encontrado no cofre.`);
+  return p;
+}
+
+export async function siglasDoCofre() {
+  return new Set((await listProjects()).map((p) => p.sigla.toUpperCase()));
+}
+
+// Pasta nova com o nome do projeto. Nome do sistema com caractere que o sistema de arquivos não aceita vira "-".
+export const nomeDePasta = (nome) => String(nome).replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().replace(/^[. ]+|[. ]+$/g, ''); // ponto no início escondia a pasta (.obsidian, .git)
+
+export async function createProject({ nome, sigla, origem, stack, ferramenta_destino, hoje = new Date().toISOString().slice(0, 10) }) {
+  const id = String(sigla || '').trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9]{1,11}$/.test(id)) throw new Error(`Sigla inválida: "${sigla}". Use de 2 a 12 letras ou números maiúsculos, começando por letra.`);
+  const name = String(nome || '').trim();
+  const pastaNome = nomeDePasta(name);
+  if (!pastaNome) throw new Error('Informe o nome do projeto.');
+  const igual = (await listProjects()).find((p) => norm(p.sigla) === norm(id) || norm(p.nome) === norm(name) || norm(p.id) === norm(pastaNome));
+  if (igual) throw new Error(`Já existe o projeto ${igual.nome} (${igual.sigla}): use-o em vez de criar outro.`);
+  const pasta = join(await vault(), pastaNome);
+  await mkdir(pasta, { recursive: true });
+  const arq = join(pasta, '_projeto.md');
+  await writeFile(arq, `${fmEscreve({ nome: name, sigla: id, status: 'Em análise', origem, stack, ferramenta_destino, analisado_em: hoje })}\n# ${name}\n`, { flag: 'wx' });
+  return { projeto: name, sigla: id, id: pastaNome, url: uri(arq) };
+}
+
+// ---------- opções de card ----------
+
+export const OPCOES_PADRAO = {
+  area: ['Código', 'Visual'],
+  especialista: ['Arquitetura', 'Front-end', 'Back-end', 'Banco de dados', 'Segurança', 'Performance', 'UI/UX', 'Acessibilidade', 'QA', 'DevOps'],
+  prompt_tipo: ['Prompt 1 - Críticas', 'Prompt 2 - Código', 'Prompt 3 - Visual', 'Prompt 4 - Ajustes'],
+};
+
+// O padrão mais os valores que os cards do projeto já usam. Valor novo é aceito: o frontmatter é texto livre.
+export async function opcoesDoProjeto(projectId) {
+  const tasks = await tasksOfProject(projectId);
+  const out = {};
+  for (const campo of Object.keys(OPCOES_PADRAO)) {
+    const usados = [...new Set(tasks.map((t) => t[campo]).filter(Boolean))];
+    const extras = usados.filter((v) => !OPCOES_PADRAO[campo].some((p) => norm(p) === norm(v)));
+    out[campo] = { valores: [...OPCOES_PADRAO[campo], ...extras], do_projeto: extras };
+  }
+  return out;
+}
+
+// ---------- markdown do card ----------
+
+const CERCA = /^\s*(`{3,}|~{3,})/;
+
+// Títulos "## ..." fora de blocos de código (o prompt é um bloco e traz "#" por dentro).
+function titulos(linhas) {
+  const out = [];
+  let cerca = null;
+  linhas.forEach((l, i) => {
+    const c = l.match(CERCA)?.[1];
+    if (cerca) { if (c && c[0] === cerca[0] && c.length >= cerca.length && l.trim() === c) cerca = null; return; }
+    if (c) { cerca = c; return; }
+    const h = l.match(/^##\s+(.+?)\s*$/);
+    if (h) out.push({ i, texto: h[1] });
+  });
+  return out;
+}
+
+function secao(linhas, titulo) {
+  const hs = titulos(linhas);
+  const k = hs.findIndex((h) => norm(h.texto) === norm(titulo));
+  return k < 0 ? null : { ini: hs[k].i, fim: hs[k + 1]?.i ?? linhas.length };
+}
+
+const cercaPara = (texto) => '`'.repeat(Math.max(3, ...[...String(texto).matchAll(/`+/g)].map((m) => m[0].length + 1)));
+
+export function lePrompt(corpo) {
+  const linhas = String(corpo || '').split(/\r?\n/);
+  const s = secao(linhas, 'Prompt');
+  if (!s) return null;
+  const abre = linhas.findIndex((l, i) => i > s.ini && i < s.fim && CERCA.test(l));
+  if (abre < 0) return null;
+  const marca = linhas[abre].match(CERCA)[1];
+  const fecha = linhas.findIndex((l, i) => i > abre && l.trim() === marca);
+  return linhas.slice(abre + 1, fecha < 0 ? undefined : fecha).join('\n');
+}
+
+const ITEM = /^\s*[-*]\s+\[([ xX])\]\s+(.*)$/;
+
+export function parseCriterios(corpo) {
+  const linhas = String(corpo || '').split(/\r?\n/);
+  const s = secao(linhas, 'Critérios de aceite');
+  if (!s) return [];
+  return linhas.slice(s.ini + 1, s.fim).map((l) => l.match(ITEM)).filter(Boolean).map((m) => ({ texto: m[2].trim(), feito: m[1] !== ' ' }));
+}
+
+export const criteriosMd = (criterios) => criterios.map(({ texto, feito }) => `- [${feito ? 'x' : ' '}] ${texto}`).join('\n');
+
+// Troca a lista de critérios dentro do corpo já gravado, sem mexer no resto.
+export function trocaCriterios(corpo, criterios) {
+  const linhas = String(corpo || '').split(/\r?\n/);
+  const s = secao(linhas, 'Critérios de aceite');
+  if (!s) return String(corpo || '');
+  // Troca só as linhas de critério, na ordem; observações e sub-itens da seção ficam como estão.
+  let k = 0;
+  const meio = linhas.slice(s.ini + 1, s.fim).map((l) => (ITEM.test(l) && k < criterios.length ? criteriosMd([criterios[k++]]) : l));
+  return [...linhas.slice(0, s.ini + 1), ...meio, ...linhas.slice(s.fim)].join('\n');
+}
+
+export function appendNote(corpo, titulo, texto) {
+  const itens = String(texto).split('\n').map((l) => l.trim().replace(/^[-•]\s*/, '')).filter(Boolean);
+  return `${String(corpo || '').replace(/\s+$/, '')}\n\n## ${titulo}\n\n${itens.map((l) => `- ${l}`).join('\n')}\n`;
+}
+
+export function buildBody({ nome, problema, depende_de, prompt, criterios, validacao }) {
+  const p = String(prompt).replace(/\r\n/g, '\n').replace(/\s+$/, '');
+  const c = cercaPara(p);
+  return [
+    `# ${nome}`, '',
+    '## Problema e impacto', '', String(problema).trim(), '',
+    `Depende de: ${depende_de || 'nenhuma'}.`, '',
+    '## Prompt', '', c, p, c, '',
+    '## Critérios de aceite', '', criteriosMd(criterios.map((texto) => ({ texto, feito: false }))), '',
+    '## Validação', '', String(validacao).trim(), '',
+  ].join('\n');
+}
+
+// ---------- cards ----------
+
+// "APP-12" → { sigla: 'APP', numero: 12 }
+export function parseTar(value) {
+  const m = String(value ?? '').trim().match(/^([A-Za-z][A-Za-z0-9]*?)[-\s]?(\d+)$/); // não guloso: "A12" é A-12; "A1-2" segue sendo A1-2
+  if (!m) throw new Error(`Informe a etapa como SIGLA-N, ex.: "APP-12" (recebido: "${value}")`);
+  return { sigla: m[1].toUpperCase(), numero: Number(m[2]) };
+}
+
+const ARQ_CARD = /^([A-Za-z][A-Za-z0-9]*)-(\d+)\.md$/;
+
+export function shapeTask(md, arquivo, projeto) {
+  const { fm } = fmLe(md);
+  const [, sigla, num] = basename(arquivo).match(ARQ_CARD);
+  const t = {
+    tar: `${sigla.toUpperCase()}-${Number(num)}`,
+    numero: Number(num),
+    nome: fm.nome ?? null,
+    status: STATUSES.includes(fm.status) ? fm.status : null,
+    severidade: fm.severidade ?? null,
+    area: fm.area ?? null,
+    especialista: fm.especialista ?? null,
+    prompt_tipo: fm.prompt_tipo ?? null,
+    ia_recomendada: fm.ia_recomendada ?? null,
+    onde: fm.onde ?? null,
+    projeto: projeto.nome,
+    arquivo: `${projeto.id}/${basename(arquivo)}`,
+    url: uri(arquivo),
+  };
+  // O texto cru e o projeto viajam junto com o card, sem aparecer na resposta das ferramentas.
+  Object.defineProperty(t, 'item', { value: { arquivo, md }, enumerable: false, writable: true });
+  Object.defineProperty(t, 'projetoCompleto', { value: projeto, enumerable: false });
+  return t;
+}
+
+export async function tasksOfProject(projectId) {
+  const projeto = await projectById(projectId);
+  const nomes = (await readdir(projeto.pasta)).filter((f) => ARQ_CARD.test(f));
+  return Promise.all(nomes.map(async (f) => shapeTask(await readFile(join(projeto.pasta, f), 'utf8'), join(projeto.pasta, f), projeto)));
+}
+
+export async function findTask(tar) {
+  const { sigla, numero } = parseTar(tar);
+  const projeto = (await listProjects()).find((p) => norm(p.sigla) === norm(sigla));
+  if (!projeto) throw new Error(`Nenhum projeto com a sigla "${sigla}" no cofre.`);
+  const arq = join(projeto.pasta, `${sigla}-${numero}.md`);
+  const md = await lerSeExiste(arq);
+  if (md == null) throw new Error(`${sigla}-${numero} não encontrado no projeto "${projeto.nome}".`);
+  return shapeTask(md, arq, projeto);
+}
+
+// Seções que o esqueleto do prompt exige; criar_tarefa recusa o que não tiver, e ler_tarefa desconfia do que voltar sem elas.
+export const SECOES_PROMPT = ['# PAPEL', '# CONTEXTO', '# OBJETIVO', '# TAREFAS', '# ESCOPO E PARADA', '# CRITÉRIOS DE ACEITE', '# VALIDAÇÃO', '# COMMITS', '# AVISO NO CHAT'];
+
+export function readBody(task) {
+  const { corpo } = fmLe(task.item.md);
+  const prompt = lePrompt(corpo);
+  return { texto: corpo, prompt, promptCompleto: prompt != null && SECOES_PROMPT.every((s) => prompt.includes(s)), criterios: parseCriterios(corpo) };
+}
+
+// "Depende de: APP-1 e APP-2" → ['APP-1', 'APP-2']. Lê o cabeçalho do corpo e o do prompt.
+// `siglas` (Set em maiúsculas, de siglasDoCofre) descarta o que parece ID mas não é de projeto nosso, como "UTF-8" ou "SHA-256".
+export function parseDeps(text, siglas) {
+  const deps = new Set();
+  for (const m of String(text || '').matchAll(/Depende de:?\**:?\s*([^\n]*)/gi)) {
+    for (const n of m[1].matchAll(/\b([A-Z][A-Z0-9]*)-(\d+)\b/g)) if (!siglas || siglas.has(n[1])) deps.add(`${n[1]}-${n[2]}`);
+  }
+  return [...deps];
+}
+
+const gravaCard = (task, fm, corpo) => writeFile(task.item.arquivo, `${fmEscreve(fm)}\n${corpo.replace(/^\n+/, '')}`);
+
+async function reescreve(task, status, corpo) {
+  const { fm, corpo: atual } = fmLe(task.item.md);
+  const novo = corpo ?? atual;
+  await gravaCard(task, { ...fm, status }, novo);
+  task.item.md = `${fmEscreve({ ...fm, status })}\n${novo.replace(/^\n+/, '')}`;
+  task.status = status;
+}
+
+export async function setStatus(task, status) {
+  if (!STATUSES.includes(status)) throw new Error(`Status inválido: "${status}". Use um de: ${STATUSES.join(' | ')}.`);
+  await reescreve(task, status);
+  return status;
+}
+
+export async function createTask({ projectId, nome, severidade, area, especialista, prompt_tipo, onde, ia_recomendada, corpo }) {
+  const projeto = await projectById(projectId);
+  // Card Arquivada não conta: o nome pode ser reaproveitado.
+  const repetido = (await tasksOfProject(projectId)).find((t) => t.status !== 'Arquivada' && norm(t.nome) === norm(nome));
+  if (repetido) throw new Error(`Já existe o card ${repetido.tar} (${repetido.status}) com este nome ("${repetido.nome}") no projeto ${projeto.nome}: use-o em vez de criar outro.`);
+  for (let tentativa = 0; tentativa < 5; tentativa++) {
+    const maior = Math.max(0, ...(await readdir(projeto.pasta)).map((f) => Number(f.match(ARQ_CARD)?.[2] ?? 0)));
+    const tar = `${projeto.sigla}-${maior + 1}`;
+    // O SIGLA-N só existe depois de escolhido o número: troca o marcador "TAR-N" do prompt pelo ID real.
+    const fix = (s) => String(s).replace(/\bTAR-N\b/g, tar);
+    const md = `${fmEscreve({ nome, status: 'A fazer', severidade, area, especialista, prompt_tipo, ia_recomendada, onde })}\n${buildBody({
+      nome, problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt), criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao),
+    })}`;
+    const arq = join(projeto.pasta, `${tar}.md`);
+    try { await writeFile(arq, md, { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') continue; throw e; } // outro processo criou o mesmo número
+    return { tar, url: uri(arq), arquivo: `${projeto.id}/${tar}.md` };
+  }
+  throw new Error('Não consegui um número livre para o card (conflito de gravação); tente de novo.');
+}
+
+const VEREDITO_STATUS = { CONCLUIDA: 'Concluída', PARCIAL: 'Em andamento', NAO_CONCLUIDA: 'A fazer' };
+
+// Valida tudo antes de gravar. Uma só escrita: critérios, nota e status vão juntos, então repetir depois de uma falha não duplica nada.
+export async function closeTask(task, criterios, { veredito, atendidos = [], oQueFalta }) {
+  const status = VEREDITO_STATUS[veredito];
+  if (!status) throw new Error(`Veredito inválido: "${veredito}".`);
+  if (veredito !== 'CONCLUIDA' && !oQueFalta?.trim()) throw new Error('Informe o_que_falta.');
+  if (veredito === 'PARCIAL' && !atendidos.length) throw new Error('Em PARCIAL, informe criterios_atendidos (nenhum atendido é NAO_CONCLUIDA).');
+  if (veredito === 'CONCLUIDA' && !criterios.length) throw new Error('O card não tem critérios legíveis, então não dá para conferir nem fechar como CONCLUIDA: no arquivo do card, refaça os critérios como lista "- [ ]" na seção "Critérios de aceite" e tente de novo.');
+  const fora = atendidos.filter((n) => n > criterios.length);
+  if (fora.length) throw new Error(`Critério ${fora.join(', ')} não existe: o card tem ${criterios.length}.`);
+  const done = veredito === 'CONCLUIDA' ? criterios.map((_, i) => i + 1) : atendidos;
+  let corpo = trocaCriterios(fmLe(task.item.md).corpo, criterios.map((c, i) => ({ texto: c.texto, feito: done.includes(i + 1) })));
+  if (oQueFalta?.trim()) corpo = appendNote(corpo, `O que falta (${new Date().toISOString().slice(0, 10)})`, oQueFalta);
+  await reescreve(task, status, corpo);
+  return status;
+}

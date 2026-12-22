@@ -10,7 +10,7 @@ Quando usar: versão nova pronta no `main` local, ou versão publicada com defei
 ## Destino: marketplace GitHub (plugin do Claude Code)
 
 ### Pré-checagens (Git Bash, na raiz do repo)
-1. `npm test` → `pass 7`, `fail 0` (ou o total atual).
+1. `npm test` → `pass 28`, `fail 0` (ou o total atual).
 2. `grep -n '"version"' .claude-plugin/plugin.json package.json && sed -n 1,10p package-lock.json | grep version && grep -n "version:" mcp-tarefas-projetos/server.js` → o mesmo número novo em todos.
 3. `CHANGELOG.md` com a entrada da versão.
 
@@ -34,6 +34,6 @@ O marketplace instala o que está no `main`: não há como apontar para uma vers
 3. Siga "Publicar" a partir do passo 1.
 
 ### O que NÃO é revertido
-- Cards criados ou alterados no Plane pela versão com defeito (status, critérios marcados, notas "O que falta").
+- Arquivos criados ou alterados no cofre pela versão com defeito (cards novos, status, critérios marcados, notas "O que falta"): confira no Obsidian ou no git do cofre, se houver.
 - A skill pessoal já copiada: copie de novo depois da reversão.
 - A cópia de uso, até o próximo `git pull`.

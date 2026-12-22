@@ -1,20 +1,20 @@
 ---
 name: tarefas-projetos
-description: Fila de tarefas dos projetos no Plane, direto no Claude Code. Use quando o usuário pedir a próxima tarefa, pedir para criar tarefa ou prompt de correção, conferir se um card (SIGLA-N) foi feito, ou ver a tela rodando e comparar com o desenho aprovado.
+description: Fila de tarefas dos projetos no cofre do Obsidian, direto no Claude Code. Use quando o usuário pedir a próxima tarefa, pedir para criar tarefa ou prompt de correção, conferir se um card (SIGLA-N) foi feito, ou ver a tela rodando e comparar com o desenho aprovado.
 ---
 
 # Tarefas de projetos
 
-Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `projeto_do_repositorio`, `criar_projeto`, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `opcoes_projeto`, `criar_tarefa`, `conferir_tarefa`, `fechar_tarefa`). Se elas não estiverem disponíveis, avise e pare: não use outro caminho (nem o MCP oficial do Plane) para gravar.
+Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `projeto_do_repositorio`, `criar_projeto`, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `opcoes_projeto`, `criar_tarefa`, `conferir_tarefa`, `fechar_tarefa`). Se elas não estiverem disponíveis, avise e pare: não use outro caminho (nem editar os arquivos do cofre à mão para criar card) para gravar.
 
-O identificador do card é o do Plane: `SIGLA-N` (ex.: `APP-12`), único por projeto. Cite sempre o ID completo; não existe numeração global.
+O identificador do card é `SIGLA-N` (ex.: `APP-12`), único por projeto. Cite sempre o ID completo; não existe numeração global.
 
-Responda em português. **Cada repositório tem o seu projeto no Plane.** Antes de listar, pegar a fila ou criar card, chame `projeto_do_repositorio(repo)` com o caminho absoluto da pasta de trabalho e use o projeto devolvido em todas as ferramentas (`projeto`). Ele procura `Plane: SIGLA` no CLAUDE.md/AGENTS.md, depois a linha Origem do projeto, depois nome ou sigla igual ao da pasta. O `Plane: SIGLA` fica sozinho numa linha do arquivo. As ferramentas só aceitam o projeto do repositório da sessão e recusam projeto ou card de outro sistema; se o usuário pedir outro projeto, diga que precisa abrir o Claude Code na pasta dele. Se recusar por **mais de um**, mostre `listar_projetos` e pergunte qual é. Se recusar por **nenhum projeto**, o sistema é novo: proponha o projeto (nome do sistema, sigla de 2 a 5 letras, Origem = caminho absoluto da pasta, Stack e Ferramenta de destino que você souber), espere o ok do usuário e chame `criar_projeto`; depois siga com o projeto criado. Um projeto por sistema; nunca crie card em projeto de outro repositório. Achado o projeto, se o CLAUDE.md ainda não tiver `Plane: SIGLA`, ofereça acrescentar essa linha (só com o ok do usuário).
+Responda em português. **Cada repositório tem o seu projeto no cofre do Obsidian (uma pasta com o nome do sistema).** Antes de listar, pegar a fila ou criar card, chame `projeto_do_repositorio(repo)` com o caminho absoluto da pasta de trabalho e use o projeto devolvido em todas as ferramentas (`projeto`). Ele procura `Obsidian: SIGLA` no CLAUDE.md/AGENTS.md, depois a linha Origem do projeto, depois nome ou sigla igual ao da pasta. O `Obsidian: SIGLA` fica sozinho numa linha do arquivo. As ferramentas só aceitam o projeto do repositório da sessão e recusam projeto ou card de outro sistema; se o usuário pedir outro projeto, diga que precisa abrir o Claude Code na pasta dele. Se recusar por **mais de um**, mostre `listar_projetos` e pergunte qual é. Se recusar por **nenhum projeto**, o sistema é novo: proponha o projeto (nome do sistema, sigla de 2 a 5 letras, Origem = caminho absoluto da pasta, Stack e Ferramenta de destino que você souber), espere o ok do usuário e chame `criar_projeto`; depois siga com o projeto criado. Um projeto por sistema; nunca crie card em projeto de outro repositório. Achado o projeto, se o CLAUDE.md ainda não tiver `Obsidian: SIGLA`, ofereça acrescentar essa linha (só com o ok do usuário).
 
 ## Regras que valem sempre
 
 - Um card = uma etapa. O título leva o código da etapa: `<código> · <tarefa>`.
-- Crie os cards sempre de cima para baixo, na sequência de execução (a etapa 1 primeiro, a última por último), para a lista do Plane ficar na ordem certa. Card de teste vai por último.
+- Crie os cards sempre de cima para baixo, na sequência de execução (a etapa 1 primeiro, a última por último), para os números ficarem na ordem de execução. Card de teste vai por último.
 - Nunca altere card "Concluída" ou "Arquivada" sem pedido explícito do usuário.
 - Só cite arquivo, linha, skill ou comando que você confirmou neste repositório.
 - Commit só com pedido do usuário; quando pedir, cite o card (`APP-12 descrição`, e `fecha APP-12` no commit final).
@@ -41,7 +41,7 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
 
 ## 2. Criar tarefa
 
-0. **Projeto.** Com o projeto do repositório (`projeto_do_repositorio`), chame `opcoes_projeto(projeto)` antes de analisar. Ele devolve a descrição do projeto no Plane (Origem, Stack, Ferramenta de destino) e os valores de Área, Especialista e Tipo de prompt que o projeto aceita (o padrão mais as labels dele; `origem_das_opcoes` mostra o que é extra do projeto). Use só esses valores, nos campos do card e como lentes da análise. Use a descrição do projeto para escrever CONTEXTO (sistema, stack) e para a ferramenta de destino do prompt. Valor que o projeto não tem: crie a label no Plane ou escolha outro; não invente.
+0. **Projeto.** Com o projeto do repositório (`projeto_do_repositorio`), chame `opcoes_projeto(projeto)` antes de analisar. Ele devolve a descrição do projeto (Origem, Stack, Ferramenta de destino) e os valores de Área, Especialista e Tipo de prompt que o projeto aceita (o padrão mais os que os cards dele já usam; `origem_das_opcoes` mostra o que é extra do projeto). Use só esses valores, nos campos do card e como lentes da análise. Use a descrição do projeto para escrever CONTEXTO (sistema, stack) e para a ferramenta de destino do prompt. Valor novo é aceito, mas prefira um dos listados; não invente à toa.
 1. Contexto dirigido, nunca o repositório inteiro. Nesta ordem, parando quando já souber onde mexer:
    a. `AGENTS.md`/`CLAUDE.md` do repositório.
    b. Se existir `docs/INDEX.md` (padrão da skill `padrao-docs`): leia-o e só os docs que ele aponta para a área pedida (arquitetura, regras, fluxos, `operations/erros.md`). Divergência entre doc e código vira achado do card.
@@ -54,10 +54,10 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
    - Segredo encontrado no código é achado Crítico; nunca repita o valor no chat, no prompt ou no card.
    - Anote também o que funciona e deve ser preservado (vai em "Preservar" no prompt).
 2. Divida em etapas pequenas (no máximo 8 arquivos em "Pode alterar" por etapa). Pedido visual sem desenho aprovado: mostre a proposta e espere o ok antes de criar o card.
-3. **Confirmação antes do Plane.** Mostre a tabela `ID | Severidade | Área | Onde | Problema | Etapa` e o prompt de cada etapa, e pergunte quais etapas o usuário confirma. Só etapa confirmada vira card; as outras ficam só no chat. Item "a verificar" confirmado vira card com nome iniciando por "Verificar" e prompt que pede a checagem e o relato, sem alterar código.
+3. **Confirmação antes de gravar.** Mostre a tabela `ID | Severidade | Área | Onde | Problema | Etapa` e o prompt de cada etapa, e pergunte quais etapas o usuário confirma. Só etapa confirmada vira card; as outras ficam só no chat. Item "a verificar" confirmado vira card com nome iniciando por "Verificar" e prompt que pede a checagem e o relato, sem alterar código.
    Antes de criar, chame `listar_tarefas(projeto)`: se já existir card com o mesmo nome, não duplique; avise e mostre o ID existente.
-   Escreva o prompt de cada etapa confirmada no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o marcador `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo ID real do Plane. Em "Depende de", use o ID real dos cards anteriores.
-   O card herda as labels `Área:`, `Esp:` e `Prompt:`, que são do project. `criar_tarefa` recusa valor que o projeto não tem e lista as opções; valor novo vem de uma label criada no Plane (`Esp: <valor>`); o padrão sempre vale e as labels que faltarem são criadas ao gravar o card.
+   Escreva o prompt de cada etapa confirmada no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o marcador `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo ID real. Em "Depende de", use o ID real dos cards anteriores.
+   Área, Especialista e Tipo de prompt viram propriedades da nota do card (`area`, `especialista`, `prompt_tipo`); o texto é livre, e `opcoes_projeto` lista o que o projeto já usa.
    Achado visual: `criar_tarefa` não tem parâmetro de imagem. Guarde as capturas fora do repositório, cite os caminhos em "Onde" e descreva a diferença no prompt.
    **Redação do prompt (`prompt-engineer:prompt-engineer`).** Se a skill estiver instalada, use-a para redigir e enxugar o texto de cada seção do esqueleto antes do `criar_tarefa`; sem ela, escreva direto no esqueleto. A ferramenta de destino é a "Ferramenta de destino" do projeto; não pergunte de novo. O esqueleto e as 9 seções obrigatórias valem sempre: não troque as seções por um bloco único.
    Envie também `ia_recomendada` em todo card, pela tabela: Haiku · Low para ajuste mecânico em um arquivo; Sonnet · Medium para correção comum em poucos arquivos; Sonnet · High para vários arquivos ou lógica de negócio; Opus · High para segurança, banco, migração ou severidade Crítico; Opus · Max para refatoração ampla ou bug sem causa conhecida. Na dúvida entre dois níveis, suba se a severidade for Alto ou Crítico. Ao mostrar `ler_tarefa` ou `proxima_tarefa`, diga a IA recomendada antes do prompt.
@@ -81,7 +81,7 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
 
 ### Esqueleto do prompt
 
-`TAR-N` é só o ID do próprio card (COMMITS e AVISO NO CHAT): a ferramenta troca todo `TAR-N` do texto pelo ID real. Em "Depende de" use o ID real da etapa anterior (ex.: `APP-11`), nunca `TAR-N`. Sem linhas em branco dentro do prompt: o editor do Plane corta o bloco de código na primeira.
+`TAR-N` é só o ID do próprio card (COMMITS e AVISO NO CHAT): a ferramenta troca todo `TAR-N` do texto pelo ID real. Em "Depende de" use o ID real da etapa anterior (ex.: `APP-11`), nunca `TAR-N`.
 
 ```
 # ETAPA [código] · [tarefa]
@@ -135,7 +135,7 @@ Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendên
    - parte → `PARCIAL`, com `criterios_atendidos` (obrigatório, ao menos um) e `o_que_falta`;
    - nada → `NAO_CONCLUIDA`, com `o_que_falta`.
    Na dúvida, PARCIAL.
-   Se `criterios` vier vazio, o card perdeu a lista de critérios (o Plane reescreve a lista quando alguém salva o card na interface): `CONCLUIDA` é recusada. Peça ao usuário para refazer a lista de marcar em "Critérios de aceite" ou feche como `PARCIAL`.
+   Se `criterios` vier vazio, o card perdeu a lista de critérios (alguém apagou ou reescreveu a lista na nota): `CONCLUIDA` é recusada. Peça ao usuário para refazer a lista de marcar em "Critérios de aceite" (lista `- [ ]`) ou feche como `PARCIAL`.
 5. PARCIAL mantém o card "Em andamento": a próxima sessão o retoma pela fila (`proxima_tarefa` devolve `retomada: true`). Só crie card complementar (seção 2) se o usuário pedir.
 
 ## 4. Ver a tela rodando
@@ -143,5 +143,5 @@ Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendên
 1. Descubra como o projeto sobe para teste, nesta ordem: instruções de agentes, `package.json` (scripts `dev`, `e2e`, servidor de mock), `playwright.config.*`. Prefira o servidor de mock dos testes e2e, que não precisa de banco nem de login real.
 2. Suba o servidor em segundo plano e tire as capturas com o Playwright (o do próprio projeto, o MCP do Playwright com `browser_take_screenshot` e `fullPage`, ou a skill `playwright-skill`), em 1440 px e 390 px de largura, página inteira. Salve em uma pasta temporária fora do repositório e guarde os caminhos absolutos.
 3. Abra as capturas e a referência aprovada (procure em `docs/referencias/` e no card) e compare bloco a bloco: ordem, espaços, tamanhos de letra, cores, textos cortados ou sobrepostos, rolagem lateral.
-4. Mostre as capturas ao usuário e liste as diferenças. Não corrija nada nesta etapa: diferença vira card (seção 2), com os caminhos absolutos das capturas na linha "Onde" e a diferença descrita no prompt, ou entra no `o_que_falta` do card conferido. O MCP não anexa imagens ao Plane: se o usuário quiser a evidência visual no card, ele anexa pela interface do Plane.
+4. Mostre as capturas ao usuário e liste as diferenças. Não corrija nada nesta etapa: diferença vira card (seção 2), com os caminhos absolutos das capturas na linha "Onde" e a diferença descrita no prompt, ou entra no `o_que_falta` do card conferido. O MCP não anexa imagens: se o usuário quiser a evidência visual no card, ele a arrasta para a nota no Obsidian.
 5. Encerre o servidor que você subiu.

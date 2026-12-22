@@ -1,22 +1,22 @@
-# tarefas-projetos — fila de tarefas do Plane dentro do Claude Code
+# tarefas-projetos — fila de tarefas do Obsidian dentro do Claude Code
 
-Plugin para o Claude Code que transforma um workspace do [Plane](https://plane.so) numa fila de execução: o Claude pega a próxima tarefa liberada, executa o prompt do card, confere o resultado no git e fecha o card. Também cria cards novos com prompt completo, critérios de aceite e validação. Cada projeto cria o card com as suas próprias opções e o seu contexto.
+Plugin para o Claude Code que transforma um cofre do [Obsidian](https://obsidian.md) numa fila de execução: o Claude pega a próxima tarefa liberada, executa o prompt do card, confere o resultado no git e fecha o card. Também cria cards novos com prompt completo, critérios de aceite e validação. Cada projeto cria o card com as suas próprias opções e o seu contexto.
 
-Cada sistema analisado é um **project** do Plane; cada etapa é um **work item**. O identificador do card é o do próprio Plane (`SIGLA-N`, ex.: `APP-12`), por projeto — não existe numeração global.
+Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada etapa é uma **nota** `SIGLA-N.md` dentro dela (ex.: `Meu Sistema/APP-12.md`). O identificador do card é a sigla do projeto mais o número (`SIGLA-N`), por projeto — não existe numeração global.
 
 ## O que faz
 
 | Ferramenta | Para quê |
 | --- | --- |
-| `listar_projetos` | Lista os projetos do workspace, com nome e sigla. |
-| `listar_tarefas` | Mostra os cards de um projeto, com o ID do Plane, status e dependências. |
-| `projeto_do_repositorio` | Descobre o projeto do Plane do repositório aberto (sigla `Plane: SIGLA` no CLAUDE.md, linha Origem do projeto ou nome igual ao da pasta), para o card abrir só no projeto dele. Recusa se não achar ou se houver mais de um. |
-| `criar_projeto` | Cria o projeto do Plane de um sistema novo (nome, sigla, Origem, Stack, Ferramenta de destino), depois do ok do usuário. Recusa nome ou sigla que já existem. |
-| `opcoes_projeto` | Mostra o que o projeto aceita num card novo (Área, Especialista e Tipo de prompt, vindos das labels dele) e a descrição do projeto (Origem, Stack, Ferramenta de destino). |
+| `listar_projetos` | Lista os projetos do cofre, com nome e sigla. |
+| `listar_tarefas` | Mostra os cards de um projeto, com o ID, status e dependências. |
+| `projeto_do_repositorio` | Descobre o projeto do cofre do repositório aberto (sigla `Obsidian: SIGLA` no CLAUDE.md, linha Origem do projeto ou nome igual ao da pasta), para o card abrir só no projeto dele. Recusa se não achar ou se houver mais de um. |
+| `criar_projeto` | Cria a pasta do projeto de um sistema novo, com a nota `_projeto.md` (nome, sigla, Origem, Stack, Ferramenta de destino), depois do ok do usuário. Recusa nome ou sigla que já existem. |
+| `opcoes_projeto` | Mostra o que o projeto aceita num card novo (Área, Especialista e Tipo de prompt, os do padrão mais os que os cards dele já usam) e a descrição do projeto (Origem, Stack, Ferramenta de destino). |
 | `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status (`iniciar: true` só depois do ok). Sempre com o prompt completo e `antes_de_executar` (IA recomendada, skills e MCP), que o Claude mostra antes de executar. |
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento"; com `iniciar: true`, um card "A fazer" vira "Em andamento". |
 | `iniciar_tarefa` | Muda o card para "Em andamento". |
-| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real do Plane; preenche `IA recomendada` (modelo por card). |
+| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; preenche `IA recomendada` (modelo por card). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o ID do card e os arquivos tocados. |
 | `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. |
 
@@ -25,39 +25,41 @@ A skill `tarefas-projetos` ensina o Claude a usar a fila: próxima tarefa, criar
 ## Requisitos
 
 - Claude Code com suporte a plugins e Node.js 18 ou superior.
-- Um workspace do Plane (nuvem ou auto-hospedado) e uma chave de API pessoal.
+- Um cofre do Obsidian (qualquer pasta serve; o Obsidian só precisa estar instalado para você abrir as notas).
 - Opcional, para análises mais rápidas e com prints: o pacote `graphify` (grafo do código, gerado uma vez e só atualizado depois), a skill `padrao-docs` (lê `docs/INDEX.md` em vez de varrer o repositório) e o Playwright (capturas de tela).
 
-## 1. Montar o workspace no Plane
+## 1. Como o cofre fica organizado
 
-**Um project por sistema analisado.** Nome do project = nome do sistema; a sigla (identifier) é curta, estável e vira o prefixo dos IDs (`APP-12`).
+**Uma pasta por sistema analisado**, com o nome do sistema. A sigla é curta, estável e vira o prefixo dos IDs (`APP-12`). O plugin cria a pasta sozinho (`criar_projeto`), mas você também pode criá-la à mão: basta ter dentro dela um `_projeto.md` com `sigla` no frontmatter.
 
-O plugin trabalha com quatro status e os traduz pelo **grupo** do state, não pelo nome — renomear os states não quebra a fila:
+```
+<cofre>/
+  Meu Sistema/
+    _projeto.md     nome, sigla, status, origem, stack, ferramenta_destino, analisado_em
+    APP-1.md        um card por etapa
+    APP-2.md
+```
 
-| Status do plugin | Grupo do state no Plane | Prioridade equivalente |
-| --- | --- | --- |
-| `A fazer` | `unstarted` (ou `backlog`) | — |
-| `Em andamento` | `started` | — |
-| `Concluída` | `completed` | — |
-| `Arquivada` | `cancelled` | — |
+Cada card é uma nota com propriedades (frontmatter) e o corpo em markdown:
 
-A severidade do card vira a **priority** do work item: Crítico → Urgent, Alto → High, Médio → Medium, Baixo → Low.
-
-Área, Especialista e Prompt viram **labels** do project. Cada projeto aceita o padrão abaixo mais os valores das suas próprias labels (`opcoes_projeto` mostra quais); o MCP recusa o resto e lista as opções. Para um valor novo, crie a label no project. As labels que faltarem são criadas ao gravar o card:
-
-| Label | Valores |
+| Propriedade | Valores |
 | --- | --- |
-| `Área: <valor>` | `Código`, `Visual` |
-| `Esp: <valor>` | `Arquitetura`, `Front-end`, `Back-end`, `Banco de dados`, `Segurança`, `Performance`, `UI/UX`, `Acessibilidade`, `QA`, `DevOps` |
-| `Prompt: <valor>` | `Prompt 1 - Críticas`, `Prompt 2 - Código`, `Prompt 3 - Visual`, `Prompt 4 - Ajustes` |
+| `status` | `A fazer`, `Em andamento`, `Concluída`, `Arquivada` |
+| `severidade` | `Crítico`, `Alto`, `Médio`, `Baixo` |
+| `area`, `especialista`, `prompt_tipo` | o padrão abaixo mais os valores que os cards do projeto já usam (`opcoes_projeto` mostra quais) |
+| `ia_recomendada`, `onde` | texto livre |
 
-`Onde` e `IA recomendada` são linhas da descrição do work item, não campos separados. As dependências ficam na linha `Depende de:` da descrição.
+| Campo | Padrão |
+| --- | --- |
+| `area` | `Código`, `Visual` |
+| `especialista` | `Arquitetura`, `Front-end`, `Back-end`, `Banco de dados`, `Segurança`, `Performance`, `UI/UX`, `Acessibilidade`, `QA`, `DevOps` |
+| `prompt_tipo` | `Prompt 1 - Críticas`, `Prompt 2 - Código`, `Prompt 3 - Visual`, `Prompt 4 - Ajustes` |
 
-## 2. Criar o acesso ao Plane
+O corpo tem as seções `Problema e impacto`, `Prompt` (num bloco de código), `Critérios de aceite` (lista `- [ ]`) e `Validação`; as dependências ficam na linha `Depende de:`. Você pode editar o card no Obsidian (marcar um critério, mudar o status): o plugin lê o arquivo a cada chamada. O status do projeto (`_projeto.md`) também se muda à mão.
 
-1. No Plane, abra as configurações do seu perfil > **API tokens** > crie um token com acesso ao workspace.
-2. Copie o token (ele só aparece uma vez).
-3. Anote a URL da instância (ex.: `https://app.plane.so` ou a sua URL auto-hospedada) e o **slug** do workspace, que é o trecho do link depois do domínio.
+## 2. Apontar o cofre
+
+Anote o caminho da pasta do cofre (ex.: `D:\Obsidian\Projetos`). Nenhuma chave, conta ou rede é necessária.
 
 ## 3. Instalar o plugin
 
@@ -65,10 +67,7 @@ No Claude Code:
 
 1. `/plugin marketplace add adilsonpvh-ai/tarefas-projetos-claude-code`
 2. `/plugin install tarefas-projetos@adilsonpvh-ai`
-3. Na janela de configuração, preencha:
-   - **Chave de API do Plane** (obrigatória; fica no keychain do sistema, nunca em arquivo).
-   - **URL da instância do Plane** (obrigatória, ex.: `https://app.plane.so`).
-   - **Slug do workspace** (obrigatório).
+3. Na janela de configuração, escolha a **Pasta do cofre do Obsidian** (obrigatória).
 4. Instale a skill como skill pessoal, para o comando aparecer só como `/tarefas-projetos` (skill dentro de plugin sempre vira `/tarefas-projetos:tarefas-projetos`). No Git Bash:
    `mkdir -p ~/.claude/skills/tarefas-projetos && cp ~/.claude/plugins/marketplaces/adilsonpvh-ai/skill/tarefas-projetos/SKILL.md ~/.claude/skills/tarefas-projetos/`
    Repita o `cp` depois de cada `/plugin marketplace update adilsonpvh-ai`.
@@ -86,11 +85,11 @@ No repositório do sistema, peça ao Claude:
 
 ## Privacidade
 
-O plugin roda na sua máquina e só se comunica com a instância do Plane que você configurou, usando a sua chave de API. Não há telemetria nem servidor do autor no meio. `conferir_tarefa` só lê o git local.
+O plugin roda na sua máquina e só lê e grava arquivos na pasta do cofre que você configurou. Não usa rede, chave de API, telemetria nem servidor do autor. Quem escreve no cofre controla o prompt dos cards, que o Claude executa como está. `conferir_tarefa` só lê o git local.
 
 ## Licença e suporte
 
-Uso gratuito sob licença proprietária: veja [LICENSE](LICENSE). Implantação, modelos prontos do Plane, personalização e suporte são serviços oferecidos à parte — contato pelo GitHub: [adilsonpvh-ai](https://github.com/adilsonpvh-ai).
+Uso gratuito sob licença proprietária: veja [LICENSE](LICENSE). Implantação, modelos prontos, personalização e suporte são serviços oferecidos à parte — contato pelo GitHub: [adilsonpvh-ai](https://github.com/adilsonpvh-ai).
 
 ## Desenvolvimento
 

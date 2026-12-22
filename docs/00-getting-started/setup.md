@@ -4,7 +4,7 @@
 
 - Node.js 18 ou superior (`engines` do `package.json`).
 - git (usado por `conferir_tarefa`).
-- Para rodar contra o Plane de verdade: chave de API pessoal, URL da instância e slug do workspace (como obter: `README.md`, seções 1 e 2).
+- Para rodar contra um cofre de verdade: a pasta de um cofre do Obsidian que já exista (os testes usam um cofre temporário e não precisam dela).
 
 ## Instalação e testes (na raiz do repositório)
 
@@ -14,7 +14,7 @@
 | Testar | `npm test` | `npm test` |
 | Checar sintaxe do servidor | `node --check mcp-tarefas-projetos/server.js` | igual |
 
-`NODE_OPTIONS=--use-system-ca` só é necessário quando há inspeção HTTPS (antivírus ou proxy) na máquina.
+`NODE_OPTIONS=--use-system-ca` só é necessário no `npm ci`, quando há inspeção HTTPS (antivírus ou proxy) na máquina; o servidor não usa rede.
 
 Não há etapa de build: o código roda direto de `mcp-tarefas-projetos/`.
 
@@ -28,9 +28,7 @@ Não há `.env.example`. A lista é o bloco `mcpServers.tarefas-projetos.env` de
 
 | Variável | Obrigatória | Para quê |
 |---|---|---|
-| `PLANE_API_KEY` | sim | Chave de API pessoal do Plane (ver `operations/security.md`) |
-| `PLANE_BASE_URL` | sim | URL da instância (ex.: `https://app.plane.so`), sem barra no fim |
-| `PLANE_WORKSPACE` | sim | Slug do workspace |
+| `OBSIDIAN_VAULT` | sim | Pasta do cofre do Obsidian (vem do `userConfig` `obsidian_vault`, tipo `directory`). Tem de existir; cada projeto vira uma pasta dentro dela |
 
 ## Skill
 

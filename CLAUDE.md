@@ -5,12 +5,12 @@ As regras de somente leitura e de "só entregar prompts" do `../CLAUDE.md` (past
 neste repositório pode editar arquivos, instalar dependências, commitar e dar push (sempre a pedido).
 
 ## O que é
-- `mcp-tarefas-projetos/`: servidor MCP (stdio, Node 18+, ESM) que lê e grava os work items de um workspace do Plane (um project por sistema).
-  - `server.js`: registra as ferramentas de `tools.js` e conecta no stdio. `tools.js`: as ferramentas MCP (handlers e schemas). `plane.js`: API REST do Plane. `queue.js`: regra da próxima tarefa (`pickNext`).
+- `mcp-tarefas-projetos/`: servidor MCP (stdio, Node 18+, ESM) que lê e grava os cards de um cofre do Obsidian (uma pasta por sistema, uma nota `SIGLA-N.md` por card).
+  - `server.js`: registra as ferramentas de `tools.js` e conecta no stdio. `tools.js`: as ferramentas MCP (handlers e schemas). `obsidian.js`: o cofre (projetos, cards, frontmatter, markdown). `queue.js`: regra da próxima tarefa (`pickNext`).
 - `skill/tarefas-projetos/SKILL.md`: skill com as regras de uso do MCP. Fora do plugin de propósito (sem `"skills"` no `plugin.json`): instalada como skill pessoal em `~/.claude/skills/tarefas-projetos/` para o comando ser só `/tarefas-projetos`.
-- `.claude-plugin/`: `plugin.json` (plugin = MCP + skill, token via userConfig no keychain) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`).
+- `.claude-plugin/`: `plugin.json` (plugin = MCP + skill, cofre via userConfig) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`).
 - Remoto: `github.com/adilsonpvh-ai/tarefas-projetos-claude-code` (privado).
-- Plane: TPM
+- Obsidian: TPM
 
 ## Docs
 - Antes de codar, leia `docs/INDEX.md` e só o doc que ele indicar.
@@ -20,10 +20,10 @@ neste repositório pode editar arquivos, instalar dependências, commitar e dar 
 ## Comandos (na raiz do repositório)
 - Instalar: `NODE_OPTIONS=--use-system-ca npm ci`
 - Testar: `npm test`
-- Rodar: `node mcp-tarefas-projetos/server.js` (precisa de `PLANE_API_KEY`, `PLANE_BASE_URL` e `PLANE_WORKSPACE` no ambiente)
+- Rodar: `node mcp-tarefas-projetos/server.js` (precisa de `OBSIDIAN_VAULT` no ambiente: a pasta do cofre)
 - Sem bundle: o Claude Code instala as dependências do `package.json` + `package-lock.json` da raiz ao instalar o plugin. Mantenha os dois na raiz, só com dependências do registro npm. A cada versão, aumente `version` em `.claude-plugin/plugin.json`.
 
 ## Regras
-- Cards no Plane: criar sempre de cima para baixo, na sequência de execução (etapa 1 primeiro). Ao reordenar, `sort_order` crescente (1000, 2000, …) na ordem de execução; card de teste por último.
-- `PLANE_API_KEY` só por variável de ambiente; nunca no código, em `.env` commitado ou em log.
+- Cards no cofre: criar sempre de cima para baixo, na sequência de execução (etapa 1 primeiro): o número do card segue a ordem de criação. Card de teste por último.
+- Sem segredo no código: o MCP só lê `OBSIDIAN_VAULT` e não usa rede. Não commite o cofre nem `.env`.
 - Cópia de uso do MCP: `C:\Users\adils\mcp\tarefas-projetos-claude-code`. Depois de push, atualize-a com `git pull` + `npm ci` (na raiz).

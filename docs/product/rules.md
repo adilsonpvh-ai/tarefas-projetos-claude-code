@@ -1,6 +1,6 @@
 # Regras
 
-Fonte: código do MCP e skill na versão 3.0.0. Este doc é normativo: mudar uma regra aqui exige aprovação, e o código passa a seguir o doc.
+Fonte: código do MCP e skill na versão 4.0.0. Este doc é normativo: mudar uma regra aqui exige aprovação, e o código passa a seguir o doc.
 
 ## Fila
 
@@ -13,9 +13,9 @@ Fonte: código do MCP e skill na versão 3.0.0. Este doc é normativo: mudar uma
 
 5. Um card = uma etapa, com título `<código> · <tarefa>`.
 6. O prompt segue o esqueleto da skill e precisa das seções PAPEL, CONTEXTO, OBJETIVO, TAREFAS, ESCOPO E PARADA, CRITÉRIOS DE ACEITE, VALIDAÇÃO, COMMITS e AVISO NO CHAT; pelo menos 200 caracteres e 1 critério.
-7. O marcador `TAR-N` no prompt, problema, critérios e validação é trocado pelo ID real do Plane ao criar.
-8. Um projeto por sistema. Card só nasce, e só é lido ou alterado, no projeto do próprio repositório da sessão: com o projeto resolvido pela pasta (raiz do git, `Plane: SIGLA`, Origem), todas as ferramentas recusam projeto ou `SIGLA-N` de outro sistema; para trabalhar noutro sistema, abra o Claude Code na pasta dele. Sistema sem projeto: a skill propõe nome, sigla e Origem, espera o ok e cria com `criar_projeto`; nunca usa o projeto de outro sistema.
-9. Área, Especialista e Tipo de prompt do card têm de ser o padrão ou valores das labels `Área:`, `Esp:` e `Prompt:` do próprio project; o `criar_tarefa` recusa o resto e lista as opções (`opcoes_projeto`). `prints` não é suportado e é recusado.
+7. O marcador `TAR-N` no prompt, problema, critérios e validação é trocado pelo ID real (`SIGLA-N`) ao criar.
+8. Um projeto por sistema. Card só nasce, e só é lido ou alterado, no projeto do próprio repositório da sessão: com o projeto resolvido pela pasta (raiz do git, `Obsidian: SIGLA`, Origem), todas as ferramentas recusam projeto ou `SIGLA-N` de outro sistema; para trabalhar noutro sistema, abra o Claude Code na pasta dele. Sistema sem projeto: a skill propõe nome, sigla e Origem, espera o ok e cria com `criar_projeto`; nunca usa o projeto de outro sistema.
+9. Área, Especialista e Tipo de prompt do card são o padrão (`OPCOES_PADRAO`) mais os valores que os cards do próprio projeto já usam (`opcoes_projeto`); valor novo é aceito (texto livre). `prints` não é suportado e é recusado.
 10. Só etapa confirmada pelo usuário vira card; nome repetido no projeto não é duplicado (skill).
 
 ## Execução e fechamento
@@ -27,13 +27,13 @@ Fonte: código do MCP e skill na versão 3.0.0. Este doc é normativo: mudar uma
 
 ## Permissões
 
-Não há papéis. O alcance é o do usuário dono da chave de API: os projects do workspace a que ele tem acesso.
+Não há papéis nem credencial. O alcance é o do usuário do sistema operacional sobre a pasta do cofre (`OBSIDIAN_VAULT`); o escopo por repositório (regra 8) limita cada sessão ao projeto do próprio repositório.
 
 ## Glossário
 
 | Termo | Definição | Nome no código | Não confundir com |
 |---|---|---|---|
-| Card | Work item de um project do Plane | `item`, `task` | Projeto |
-| SIGLA-N | ID do card: sigla do project + `sequence_id` | `tar`, `numero` | UUID do work item (`item.id`) |
-| Projeto | Sistema analisado; é um project do Plane | `projeto`, `projectId` | Este repositório |
+| Card | Arquivo `SIGLA-N.md` na pasta do projeto, no cofre do Obsidian | `item`, `task` | Projeto |
+| SIGLA-N | ID do card e nome do arquivo: sigla do projeto + número (maior número existente + 1) | `tar`, `numero` | — |
+| Projeto | Sistema analisado; é uma pasta do cofre com o nome dele e um `_projeto.md` | `projeto`, `projectId` | Este repositório |
 | Etapa | Uma unidade de trabalho; vira um card | — | Tarefa dentro do prompt (seção TAREFAS) |

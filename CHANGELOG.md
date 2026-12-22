@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.0.0 · 2026-12-22
+- **Mudança de base: o plugin passa a gravar no cofre do Obsidian, não no Plane.** `plane.js` saiu, `obsidian.js` entrou: sem API, sem rede, sem chave. As 11 ferramentas, a fila (`pickNext`), o ID `SIGLA-N` e o escopo por repositório continuam.
+- Cada sistema é uma **pasta** do cofre com o nome do projeto, com `_projeto.md` (sigla, status, origem, stack, ferramenta de destino) e um `SIGLA-N.md` por card (propriedades no frontmatter; prompt em bloco de código; critérios como lista `- [ ]`).
+- Configuração nova: só `OBSIDIAN_VAULT` (pasta do cofre). Saem `PLANE_API_KEY`, `PLANE_BASE_URL`, `PLANE_WORKSPACE` e o keychain. Reconfigure o plugin em `/plugin` > tarefas-projetos.
+- O marcador do repositório passa a ser `Obsidian: SIGLA` no CLAUDE.md (antes `Plane: SIGLA`).
+- Cards do Plane **não foram migrados**: o cofre começa vazio.
+- Área, Especialista e Tipo de prompt: o padrão mais os valores que os cards do projeto já usam; valor novo é aceito (sem labels, sem recusa).
+- Some o corte do prompt na linha em branco (era do editor do Plane): o prompt volta inteiro.
+
 ## 3.4.0 · 2026-12-22
 - **Fiel ao projeto do repositório:** a sessão herda o projeto do repositório aberto (raiz do git, `Plane: SIGLA`, Origem). Com ele resolvido, `listar_tarefas`, `proxima_tarefa`, `opcoes_projeto`, `criar_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `conferir_tarefa` e `fechar_tarefa` recusam projeto ou `SIGLA-N` de outro sistema, antes de buscar qualquer card. Pasta sem projeto não é bloqueada (sistema novo segue por `criar_projeto`).
 

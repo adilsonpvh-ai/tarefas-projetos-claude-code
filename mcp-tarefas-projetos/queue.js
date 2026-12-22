@@ -1,11 +1,11 @@
-// Escolhe a próxima tarefa liberada. Função pura, testável sem o Plane.
+// Escolhe a próxima tarefa liberada. Função pura, testável sem o cofre.
 const DONE = new Set(['Concluída', 'Arquivada']);
 
 const byName = (a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }) || a.numero - b.numero;
 
 // Card "Em andamento" (interrompido ou PARCIAL) vem antes de abrir um novo: senão nunca volta à fila.
 export function pickNext(tasks, depsOf) {
-  // Chaveado pelo ID do Plane (SIGLA-N): o número é por projeto, só o ID completo é único.
+  // Chaveado pelo ID (SIGLA-N): o número é por projeto, só o ID completo é único.
   const byTar = new Map(tasks.map((t) => [t.tar, t]));
   const doing = tasks.filter((t) => t.status === 'Em andamento').sort(byName);
   const todo = tasks.filter((t) => t.status === 'A fazer').sort(byName);

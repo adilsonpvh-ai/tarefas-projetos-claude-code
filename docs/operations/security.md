@@ -4,30 +4,20 @@
 
 | Ameaça | Mitigação | Onde |
 |---|---|---|
-| Vazamento da chave de API do Plane | Chave só em variável de ambiente, vinda do `userConfig` sensível do plugin (keychain); nunca em arquivo, log ou mensagem de erro | `plugin.json`, `plane.js` (`call`) |
-| Chave vazando por redirecionamento ou em claro | `X-API-Key` é cabeçalho próprio e o `fetch` não o remove ao redirecionar: `PLANE_BASE_URL` tem de ser https (http só em localhost) e a chamada recusa redirecionamento (`redirect: 'error'`) | `plane.js` (`baseUrl`, `call`) |
-| Card pela metade quando a descrição não grava | O card é movido para um state do grupo `cancelled` em vez de ficar vazio na fila | `plane.js` (`createTask`) |
-| Anexo malicioso vindo de print | `criar_tarefa` não tem parâmetro de anexo: o MCP nunca lê arquivo do disco para o card | `server.js` (`criar_tarefa`) |
-| Instrução maliciosa dentro do prompt de um card | Não mitigado no código: o prompt é executado pelo Claude como está. Só quem tem acesso ao workspace escreve no card | — |
-| Comando arbitrário via git | `execFile` com argumentos em lista, sem shell | `server.js` (`conferir_tarefa`) |
+| Escrita fora do cofre (nome de projeto com `..` ou separador de caminho) | Todo caminho nasce de `OBSIDIAN_VAULT`; o nome da pasta passa por `nomeDePasta`, que troca `\ / : * ? " < > \|` por `-`; o card é achado pela sigla e pelo número, nunca por caminho informado | `obsidian.js` (`vault`, `nomeDePasta`, `createProject`) |
+| Card sobrescrito ou perdido | Card novo grava com flag `wx` (recusa arquivo existente e tenta o próximo número, até 5 vezes); alterar card é um `writeFile` só, com critérios, nota e status juntos | `obsidian.js` (`createTask`, `reescreve`, `closeTask`) |
+| Edição simultânea no mesmo card (duas sessões, ou o Obsidian aberto) | Não mitigado: não há trava; vale a última gravação. Evite fechar o mesmo card em duas sessões | — |
+| Anexo malicioso vindo de print | `criar_tarefa` não tem parâmetro de anexo: o MCP nunca lê arquivo do disco para o card | `tools.js` (`criar_tarefa`) |
+| Instrução maliciosa dentro do prompt de um card | Não mitigado no código: o prompt é executado pelo Claude como está. Quem escreve no cofre controla o prompt | — |
+| Comando arbitrário via git | `execFile` com argumentos em lista, sem shell | `tools.js` (`conferir_tarefa`) |
 
 ## Auth
 
-Chave de API pessoal do Plane no cabeçalho `X-API-Key`. O alcance do MCP é o do usuário dono da chave: os projects do workspace a que ele tem acesso. Não há escopo por projeto.
+Nenhuma. O servidor não usa rede nem credencial: o acesso é o do usuário do sistema operacional sobre a pasta do cofre. O alcance do MCP é o cofre inteiro (`OBSIDIAN_VAULT`); dentro dele, cada sessão só lê e grava os cards do projeto do próprio repositório (`projeto_do_repositorio`, `Obsidian: SIGLA`).
 
 ## Segredos
 
-| Segredo | Onde está configurado |
-|---|---|
-| `PLANE_API_KEY` (plugin) | Keychain do sistema, via `/plugin` > tarefas-projetos > configurar |
-| `PLANE_API_KEY` (cópia de uso, se rodada à parte) | Variável de ambiente da sessão que a inicia |
-
-Rotação:
-1. Emitir: Plane > configurações do perfil > API tokens > novo token.
-2. Atualizar todos os locais: `/plugin` > tarefas-projetos > configurar > Chave de API do Plane; e a variável da cópia de uso, se houver.
-3. Reimplantar: `/reload-plugins`.
-4. Verificar: pedir "lista os projetos" (`listar_projetos` responde sem erro 401 ou 403).
-5. Revogar o token antigo no Plane.
+Não há segredo. O plugin só pede a pasta do cofre (`obsidian_vault`, tipo `directory`), que não é sensível. Quem tem permissão de escrita na pasta do cofre (inclusive um serviço de sincronização) controla os prompts dos cards.
 
 ## Dependências
 
@@ -37,8 +27,8 @@ Rotação:
 
 ## Dados pessoais
 
-- O MCP não envia imagens: só o texto do card (problema, prompt, critérios) vai para o Plane.
-- O MCP não guarda nada localmente e não tem telemetria; só fala com a instância em `PLANE_BASE_URL`, que é escolhida na instalação (por isso não há `network.hosts` fixo no `plugin.json`).
+- O MCP não envia nada para fora da máquina: não há rede nem telemetria. O texto do card (problema, prompt, critérios) fica só nos arquivos do cofre.
+- O MCP não guarda estado próprio; tudo fica nos `.md` do cofre.
 
 ## Auditorias
 
