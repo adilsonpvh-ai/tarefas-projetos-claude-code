@@ -8,6 +8,7 @@ neste repositório pode editar arquivos, instalar dependências, commitar e dar 
 - `mcp-tarefas-projetos/`: servidor MCP (stdio, Node 18+, ESM) que lê e grava os cards de um cofre do Obsidian (uma pasta por sistema, uma nota `SIGLA-N.md` por card).
   - `server.js`: registra as ferramentas de `tools.js` e conecta no stdio. `tools.js`: as ferramentas MCP (handlers e schemas). `obsidian.js`: o cofre (projetos, cards, frontmatter, markdown). `queue.js`: regra da próxima tarefa (`pickNext`).
 - `skill/tarefas-projetos/SKILL.md`: skill com as regras de uso do MCP. Fora do plugin de propósito (sem `"skills"` no `plugin.json`): instalada como skill pessoal em `~/.claude/skills/tarefas-projetos/` para o comando ser só `/tarefas-projetos`.
+- `skills/prompt-master/`: cópia da skill `prompt-master` (github.com/nidhinjs/prompt-master, MIT, v1.8.2, LICENSE incluída), carregada pelo plugin em todo projeto; redige o conteúdo dos prompts dos cards. Para atualizar, copie a nova versão por cima e confira que o esqueleto de 9 seções continua mandando.
 - `.claude-plugin/`: `plugin.json` (plugin = MCP + skill, cofre via userConfig) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`).
 - Remoto: `github.com/adilsonpvh-ai/tarefas-projetos-claude-code` (privado).
 - Obsidian: TPM

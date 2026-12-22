@@ -471,3 +471,30 @@ test('projeto nasce com as 3 pastas de status e card fora do lugar é organizado
   await cofre.tasksOfProject('Sistema O'); // idempotente
   assert.equal((await cofre.findTask('OOO-01')).status, 'Concluída');
 });
+
+test('conferir_tarefa acha "fecha ID" no corpo do commit e não confunde TPM-1 com TPM-10', async () => {
+  novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const repo = mkdtempSync(join(tmpdir(), 'tpm-git-'));
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'AAA-01 muda algo', '-m', 'detalhe\n\nfecha AAA-01');
+  assert.equal((await ferramentas.conferir_tarefa.fn({ tar: 'AAA-01', repo })).tem_commit_de_fechamento, true);
+  const r2 = mkdtempSync(join(tmpdir(), 'tpm-git-'));
+  const g2 = (...a) => execFileSync('git', ['-C', r2, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  g2('init', '-q');
+  g2('commit', '-q', '--allow-empty', '-m', 'AAA-01 parcial', '-m', 'sem fechamento aqui');
+  g2('commit', '-q', '--allow-empty', '-m', 'AAA-10 outro', '-m', 'fecha AAA-10');
+  const sem = await ferramentas.conferir_tarefa.fn({ tar: 'AAA-01', repo: r2 });
+  assert.equal(sem.tem_commit_de_fechamento, false);
+  assert.deepEqual(sem.commits.map((c) => c.mensagem), ['AAA-01 parcial']);
+});
+
+test('o plugin leva a skill prompt-master (com a licença) e as instruções do servidor a mandam usar', () => {
+  const lerRepo = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  assert.match(lerRepo('skills/prompt-master/SKILL.md'), /^---\r?\nname: prompt-master/);
+  assert.match(lerRepo('skills/prompt-master/LICENSE'), /MIT License/);
+  assert.match(lerRepo('mcp-tarefas-projetos/server.js'), /skill prompt-master/);
+  assert.match(lerRepo('skill/tarefas-projetos/SKILL.md'), /tarefas-projetos:prompt-master/);
+});

@@ -201,15 +201,15 @@ tool('conferir_tarefa', 'Confere um card contra o repositório (somente leitura)
   const gitRaw = async (...args) => (await run('git', ['-C', repo, ...args], { maxBuffer: 4e6 })).stdout;
   const git = async (...args) => (await gitRaw(...args)).trim();
   // ID inteiro: não precedido de letra, número ou hífen (WEBAPP-1) e não seguido de dígito (APP-12).
-  const log = await git('log', '--all', '--extended-regexp', `--grep=(^|[^A-Za-z0-9-])${t.tar}([^0-9]|$)`, '--format=%h|%cI|%s');
-  const commits = log ? log.split('\n').map((l) => { const [hash, data, ...m] = l.split('|'); return { hash, data, mensagem: m.join('|') }; }) : [];
+  const log = await git('log', '--all', '--extended-regexp', `--grep=(^|[^A-Za-z0-9-])${t.tar}([^0-9]|$)`, '--format=%h%x1f%cI%x1f%s%x1f%b%x1e'); // %x1f/%x1e separam campos e commits; o corpo (%b) entra para achar o "fecha"
+  const commits = log.split('\x1e').map((r) => r.trim()).filter(Boolean).map((r) => { const [hash, data, mensagem, corpo = ''] = r.split('\x1f'); return { hash, data, mensagem, corpo }; });
   const files = new Set();
   for (const c of commits) (await git('show', '--name-only', '--format=', c.hash)).split('\n').filter(Boolean).forEach((f) => files.add(f));
-  const fechado = commits.some((c) => new RegExp(`fecha\\s+${t.tar}\\b`, 'i').test(c.mensagem));
+  const fechado = commits.some((c) => new RegExp(`fecha\\s+${t.tar}\\b`, 'i').test(`${c.mensagem}\n${c.corpo}`));
   const pendente = (await gitRaw('status', '--short')).replace(/\s+$/, ''); // sem trim() no início: " M arquivo" perderia o espaço da 1ª linha
   return {
     tar: t.tar, nome: t.nome, status: t.status,
-    commits, tem_commit_de_fechamento: fechado, arquivos_tocados: [...files],
+    commits: commits.map(({ corpo, ...c }) => c), tem_commit_de_fechamento: fechado, arquivos_tocados: [...files],
     nao_commitado: pendente ? pendente.split('\n') : [],
     criterios: body.criterios.map(({ texto, feito }) => ({ texto, marcado: feito })),
     leitura: !commits.length ? 'Nenhum commit cita este card: nada foi executado no código.'

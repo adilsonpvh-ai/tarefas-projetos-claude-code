@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.7.0 · 2026-12-22
+- O plugin passa a levar a skill `prompt-master` (nidhinjs/prompt-master, MIT, v1.8.2, com a LICENSE) em `skills/prompt-master/`: quem instala o plugin a recebe automaticamente, em todo projeto, sem instalar nada à parte. A redação dos prompts dos cards usa essa skill (regra na skill `tarefas-projetos` e nas instruções do servidor).
+
+## 4.6.2 · 2026-12-22
+- A redação do prompt dos cards passa a usar a skill `prompt-master` (no lugar de `prompt-engineer`), em todo projeto que usa o plugin: a regra está na skill `tarefas-projetos` e nas instruções do servidor. A skill redige o conteúdo; o esqueleto de 9 seções e o marcador `TAR-N` continuam mandando, e a ferramenta de destino é a do projeto (sem perguntar).
+
+## 4.6.1 · 2026-12-22
+- `conferir_tarefa` reconhece "fecha SIGLA-NN" também no corpo da mensagem do commit (antes só no assunto). Fecha TPM-02.
+
 ## 4.6.0 · 2026-12-22
 - As 4 pastas de status (`A fazer`, `Em andamento`, `Concluída`, `Arquivada`) nascem junto com o projeto (`criar_projeto`) e são recriadas se faltarem.
 - Qualquer leitura de cards (`listar_tarefas`, `proxima_tarefa`, `ler_tarefa`...) deixa cada card na pasta do seu status, sozinha: card antigo solto na raiz, ou movido ou editado à mão, é arrumado. O status do frontmatter manda; nunca sobrescreve arquivo existente.
