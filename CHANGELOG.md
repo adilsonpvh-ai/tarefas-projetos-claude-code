@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0 · 2026-12-21
+- **Revisão pelo Codex removida.** Saíram o campo `revisao_codex`, a opção do plugin, a variável `TAREFAS_REVISAO_CODEX` e a seção "Revisão Codex" do card.
+- Novo `opcoes_projeto`: devolve a descrição do projeto no Plane e os valores de Área, Especialista e Tipo de prompt que ele aceita (as labels dele). `criar_tarefa` deixa de usar listas fixas e recusa valor que o projeto não tem; projeto sem labels usa o padrão antigo.
+- Novo `projeto_do_repositorio`: cada repositório abre card só no seu projeto do Plane (sigla `Plane: SIGLA` no CLAUDE.md, linha Origem do projeto ou nome igual ao da pasta). Sem projeto achado, recusa em vez de cair em outro.
+- A skill chama `opcoes_projeto` antes de criar cards e monta CONTEXTO e ferramenta de destino a partir da descrição do projeto.
+
 ## 3.0.0 · 2026-12-21
 - **Mudança de base: o plugin passa a gravar no Plane, não no Notion.** A camada de API foi reescrita (`notion.js` saiu, `plane.js` entrou); as 8 ferramentas, a fila (`pickNext`) e as travas de status continuam iguais.
 - Cada sistema é um **project** do Plane e cada etapa um **work item**. O identificador deixa de ser global (`TAR-N`) e passa a ser o do Plane, por projeto: `SIGLA-N` (ex.: `APP-12`).

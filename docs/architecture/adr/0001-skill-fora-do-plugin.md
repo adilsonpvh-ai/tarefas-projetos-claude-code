@@ -15,4 +15,4 @@ O `plugin.json` não declara `skills`: o plugin distribui só o MCP. A skill con
 
 ## Consequências
 - A skill não se atualiza com o plugin: a cada mudança em `SKILL.md` é preciso copiar de novo (README, passo 4 da instalação).
-- `${user_config.*}` só é substituído em skill de plugin. A skill não pode mais ler configuração assim: o que ela precisa saber vem do MCP (ex.: `revisao_codex` no retorno de `listar_tarefas`).
+- `${user_config.*}` só é substituído em skill de plugin. A skill não pode mais ler configuração assim: o que ela precisa saber vem do MCP (ex.: as opções do projeto, em `opcoes_projeto`).

@@ -5,11 +5,11 @@ description: Fila de tarefas dos projetos no Plane, direto no Claude Code. Use q
 
 # Tarefas de projetos
 
-Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `criar_tarefa`, `conferir_tarefa`, `fechar_tarefa`). Se elas não estiverem disponíveis, avise e pare: não use outro caminho (nem o MCP oficial do Plane) para gravar.
+Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `projeto_do_repositorio`, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `opcoes_projeto`, `criar_tarefa`, `conferir_tarefa`, `fechar_tarefa`). Se elas não estiverem disponíveis, avise e pare: não use outro caminho (nem o MCP oficial do Plane) para gravar.
 
 O identificador do card é o do Plane: `SIGLA-N` (ex.: `APP-12`), único por projeto. Cite sempre o ID completo; não existe numeração global.
 
-Responda em português. O projeto é o do repositório aberto; se o nome não for óbvio, chame `listar_projetos` e pergunte.
+Responda em português. **Cada repositório tem o seu projeto no Plane.** Antes de listar, pegar a fila ou criar card, chame `projeto_do_repositorio(repo)` com o caminho absoluto da pasta de trabalho e use o projeto devolvido em todas as ferramentas (`projeto`). Ele procura `Plane: SIGLA` no CLAUDE.md/AGENTS.md, depois a linha Origem do projeto, depois nome ou sigla igual ao da pasta. Se recusar (nenhum projeto ou mais de um), mostre `listar_projetos` e pergunte qual é; **nunca** crie card em projeto de outro repositório. Achado o projeto, se o CLAUDE.md ainda não tiver `Plane: SIGLA`, ofereça acrescentar essa linha (só com o ok do usuário).
 
 ## Regras que valem sempre
 
@@ -32,7 +32,7 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
    Vários cards pedidos: uma orientação por card, na ordem de execução.
    **Pare aqui e espere o ok.** Não inicie, não marque "Em andamento" e não edite nada antes disso.
 3. Depois do ok: `iniciar_tarefa(tar)` se o card estiver "A fazer". Se for `retomada: true` (já estava "Em andamento", interrompido ou PARCIAL), rode `conferir_tarefa` para ver o que já foi feito e execute só o que falta.
-   Execute o prompt do card exatamente como está (ele já traz escopo, parada, critérios e validação). Se o usuário tiver a skill `etapa-com-revisao-codex`, siga-a para executar.
+   Execute o prompt do card exatamente como está (ele já traz escopo, parada, critérios e validação).
 4. Ao terminar, faça a seção 3 (conferir e fechar) na mesma resposta, sem esperar pedido: todos os critérios com evidência e testes passando → `CONCLUIDA`; qualquer pendência → `PARCIAL`.
 5. Ao encerrar um card, chame `proxima_tarefa(projeto)` (não inicia) e termine a resposta com `Pela fila, o próximo é:` seguido da orientação do passo 2 para esse card.
    - Não inicie o próximo card nem o marque "Em andamento": espere o usuário trocar o modelo e pedir.
@@ -40,13 +40,14 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
 
 ## 2. Criar tarefa
 
+0. **Projeto.** Com o projeto do repositório (`projeto_do_repositorio`), chame `opcoes_projeto(projeto)` antes de analisar. Ele devolve a descrição do projeto no Plane (Origem, Stack, Ferramenta de destino) e os valores de Área, Especialista e Tipo de prompt que o projeto aceita (as labels dele). Cada projeto tem as suas: use só esses valores, nos campos do card e como lentes da análise. Use a descrição do projeto para escrever CONTEXTO (sistema, stack) e para a ferramenta de destino do prompt. Valor que o projeto não tem: crie a label no Plane ou escolha outro; não invente.
 1. Contexto dirigido, nunca o repositório inteiro. Nesta ordem, parando quando já souber onde mexer:
    a. `AGENTS.md`/`CLAUDE.md` do repositório.
    b. Se existir `docs/INDEX.md` (padrão da skill `padrao-docs`): leia-o e só os docs que ele aponta para a área pedida (arquitetura, regras, fluxos, `operations/erros.md`). Divergência entre doc e código vira achado do card.
    c. Se existir `graphify-out/graph.json`: se houver commits depois da última geração, rode `graphify update .` (sem LLM, só o que mudou). Depois localize com `graphify query "<pergunta sobre a área>" --budget 1500`, `graphify explain "<símbolo>"` ou `graphify path "<A>" "<B>"`, e abra só os trechos apontados (leitura por faixa de linhas).
    d. Sem grafo: se a skill `graphify` estiver instalada, gere uma vez com `/graphify .` e siga o passo c; as próximas análises reaproveitam o grafo. Sem ela, use Grep/Glob direcionados à área.
    Leia o bloco inteiro de cada achado e quem o chama, e nada além disso.
-   Analise só com as lentes que se aplicam, os mesmos valores do campo Especialista: Arquitetura, Front-end, Back-end, Banco de dados, Segurança, Performance, UI/UX, Acessibilidade, QA, DevOps.
+   Analise só com as lentes que se aplicam: os valores de Especialista devolvidos por `opcoes_projeto`.
    - Só entra achado com evidência (arquivo:linha, ou tela e elemento). O que não deu para confirmar é "a verificar", não problema.
    - Severidade: Crítico (quebra, perde dados ou expõe segurança) · Alto (bug relevante ou experiência muito ruim) · Médio (qualidade e manutenção) · Baixo (polimento).
    - Segredo encontrado no código é achado Crítico; nunca repita o valor no chat, no prompt ou no card.
@@ -55,7 +56,7 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
 3. **Confirmação antes do Plane.** Mostre a tabela `ID | Severidade | Área | Onde | Problema | Etapa` e o prompt de cada etapa, e pergunte quais etapas o usuário confirma. Só etapa confirmada vira card; as outras ficam só no chat. Item "a verificar" confirmado vira card com nome iniciando por "Verificar" e prompt que pede a checagem e o relato, sem alterar código.
    Antes de criar, chame `listar_tarefas(projeto)`: se já existir card com o mesmo nome, não duplique; avise e mostre o ID existente.
    Escreva o prompt de cada etapa confirmada no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o marcador `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo ID real do Plane. Em "Depende de", use o ID real dos cards anteriores.
-   O card herda as labels `Área:`, `Esp:` e `Prompt:`, que são do project: o `criar_tarefa` cria no project do card as que ainda não existirem.
+   O card herda as labels `Área:`, `Esp:` e `Prompt:`, que são do project. `criar_tarefa` recusa valor que o projeto não tem e lista as opções; projeto novo, sem labels, usa o padrão e cria as labels ao gravar o primeiro card.
    Achado visual: `prints` não é suportado no Plane. Guarde as capturas fora do repositório, cite os caminhos em "Onde" e descreva a diferença no prompt.
    **Redação do prompt (`prompt-master`).** Se a skill `prompt-master` estiver instalada, use-a para redigir e enxugar o texto de cada seção do esqueleto antes do `criar_tarefa`. A ferramenta de destino é a "Ferramenta de destino" da pasta do sistema; não pergunte de novo. O esqueleto e as 9 seções valem sempre: não use o formato de saída dela ("🎯 Target", aviso de ferramenta agêntica) nem troque as seções por um bloco único. Sem a skill, escreva direto no esqueleto.
    Envie também `ia_recomendada` em todo card (se a skill `ia-recomendada-tarefas` estiver instalada, siga a tabela dela). Sem ela: Haiku 5.5 · Low para ajuste mecânico em um arquivo; Sonnet 5.5 · Medium para correção comum em poucos arquivos; Sonnet 5.5 · High para vários arquivos ou lógica de negócio; Opus 5.5 · High para segurança, banco, migração ou severidade Crítico; Opus 5.5 · Max para refatoração ampla ou bug sem causa conhecida. Na dúvida entre dois níveis, suba se a severidade for Alto ou Crítico. Se a base não tiver a coluna, a ferramenta ignora o campo. Ao mostrar `ler_tarefa` ou `proxima_tarefa`, diga a IA recomendada antes do prompt.
@@ -75,10 +76,6 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
    | Trabalho com issues ou PR | — | GitHub |
 
    O prompt roda em outra ferramenta (Lovable, Cursor, Antigravity): ela pode não ter a skill ou o MCP. Nesse caso, escreva a orientação como instrução dentro do prompt e avise o usuário do que ele precisa instalar ou conectar.
-   **Revisão pelo Codex (opcional).** O campo `revisao_codex` do `listar_tarefas` (chamado antes de criar) diz se a opção do plugin está ligada.
-   - `true`: antes de cada `criar_tarefa`, chame o agente `codex:codex-rescue` (do codex-plugin-cc) com o pedido: "Somente leitura, sem editar arquivos e sem `--write`: revise este card de tarefa. Aponte evidência fraca, escopo grande ou vago, critérios de aceite não verificáveis, validação que não prova o resultado e riscos. Responda em lista curta." e cole o rascunho (nome, onde, problema, prompt, critérios, validação). Aplique os ajustes pertinentes e envie em `revisao_codex` o parecer resumido e o que foi ajustado ou recusado, com o motivo. Nunca invente o parecer.
-   - Se o agente não existir ou falhar: pare e avise. Para usar, instale com `/plugin marketplace add openai/codex-plugin-cc`, `/plugin install codex@openai-codex` e `/codex:setup` (exige conta ChatGPT ou chave da OpenAI); ou desative a opção em `/plugin` > tarefas-projetos > configurar.
-   - `false` ou vazio: não chame o Codex e não envie `revisao_codex`.
 4. No fim, mostre a tabela `Ordem | ID | Etapa | Depende de | Status` com os links.
 
 ### Esqueleto do prompt

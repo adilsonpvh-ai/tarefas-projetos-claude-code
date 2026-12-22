@@ -19,7 +19,7 @@ neste repositório pode editar arquivos, instalar dependências, commitar e dar 
 ## Comandos (na raiz do repositório)
 - Instalar: `NODE_OPTIONS=--use-system-ca npm ci`
 - Testar: `npm test`
-- Rodar: `node mcp-tarefas-projetos/server.js` (precisa de `PLANE_API_KEY`, `PLANE_BASE_URL` e `PLANE_WORKSPACE` no ambiente; `TAREFAS_REVISAO_CODEX=true` exige parecer do Codex no `criar_tarefa`)
+- Rodar: `node mcp-tarefas-projetos/server.js` (precisa de `PLANE_API_KEY`, `PLANE_BASE_URL` e `PLANE_WORKSPACE` no ambiente)
 - Sem bundle: o Claude Code instala as dependências do `package.json` + `package-lock.json` da raiz ao instalar o plugin. Mantenha os dois na raiz, só com dependências do registro npm. A cada versão, aumente `version` em `.claude-plugin/plugin.json`.
 
 ## Regras

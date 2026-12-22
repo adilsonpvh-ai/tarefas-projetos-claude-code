@@ -38,7 +38,6 @@ Rotação:
 ## Dados pessoais
 
 - O MCP não envia imagens: só o texto do card (problema, prompt, critérios) vai para o Plane.
-- Com a revisão pelo Codex ligada, o rascunho do card (que pode citar dados do sistema) vai à OpenAI pelo codex-plugin-cc.
 - O MCP não guarda nada localmente e não tem telemetria; só fala com a instância em `PLANE_BASE_URL`, que é escolhida na instalação (por isso não há `network.hosts` fixo no `plugin.json`).
 
 ## Auditorias

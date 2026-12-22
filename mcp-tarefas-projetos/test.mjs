@@ -187,16 +187,28 @@ test('critérios sobrevivem à ida e volta do HTML, inclusive na forma do editor
   assert.deepEqual(plane.parseCriterios('<p>sem lista</p>'), []);
 });
 
-test('buildDescription grava o prompt em bloco de código e a revisão do Codex só quando enviada', () => {
+test('buildDescription grava o prompt em bloco de código', () => {
   const base = { problema: 'p', prompt: 'rode `x < y`', criterios: ['c'], validacao: 'v', onde: 'a.js', ia_recomendada: 'Sonnet 5.5 · Medium' };
   const html = plane.buildDescription(base);
   assert.equal(plane.lePrompt(html), 'rode `x < y`', 'o prompt volta sem escape');
   assert.equal(plane.campoDaDescricao(html, 'IA recomendada'), 'Sonnet 5.5 · Medium');
   assert.equal(plane.campoDaDescricao(html, 'Onde'), 'a.js');
   assert.match(plane.htmlParaTexto(html), /Depende de: nenhuma\./);
-  assert.ok(!html.includes('Revisão Codex'));
-  assert.ok(!plane.buildDescription({ ...base, revisao_codex: '  ' }).includes('Revisão Codex'));
-  assert.ok(plane.buildDescription({ ...base, revisao_codex: 'ok\n\najustei critério 2' }).includes('<h2>Revisão Codex</h2>'));
+  assert.ok(!html.includes('Codex'));
+});
+
+test('opcoesDoProjeto usa as labels do projeto e cai no padrão sem elas; createTask recusa valor fora delas', async () => {
+  env();
+  const labels = [{ id: 'l1', name: 'Área: Backend' }, { id: 'l2', name: 'Esp: Dados' }];
+  plane.setFetch(async (url) => resp(200, url.includes('/labels/') ? { results: labels } : { results: [{ id: 'p1', name: 'Sistema', identifier: 'APP' }] }));
+  const o = await plane.opcoesDoProjeto('p1');
+  assert.deepEqual(o.area, { prefixo: 'Área', valores: ['Backend'], do_projeto: true });
+  assert.deepEqual(o.especialista.valores, ['Dados']);
+  assert.deepEqual(o.prompt_tipo, { prefixo: 'Prompt', valores: plane.OPCOES_PADRAO.prompt_tipo, do_projeto: false });
+  const corpo = { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v' };
+  await assert.rejects(
+    plane.createTask({ projectId: 'p1', nome: 'X · y', severidade: 'Baixo', area: 'Visual', especialista: 'Dados', prompt_tipo: 'Prompt 2 - Código', onde: 'a', corpo }),
+    /Área "Visual" não existe no projeto Sistema\. Opções: Backend/);
 });
 
 test('createTask troca TAR-N pelo ID do Plane e cancela o card cujo corpo não foi gravado', async () => {
@@ -341,4 +353,19 @@ test('baseUrl e workspace exigem configuração (sem instância fixa no código)
   process.env.PLANE_WORKSPACE = 'ws';
   plane.setFetch(async () => resp(200, {}));
   return assert.rejects(plane.listProjects(), /PLANE_API_KEY/);
+});
+
+test('casarProjeto liga o repositório ao projeto dele e recusa o que não é dele', () => {
+  const P = [
+    { nome: 'iaamo', sigla: 'IAAMO', descricao: 'Status: Em análise\nOrigem: D:\\Projetos - IA\\iaamo' },
+    { nome: 'Pagamentos', sigla: 'PAG', descricao: 'Origem: github.com/org/pagamentos-api' },
+    { nome: 'Loja', sigla: 'LOJA', descricao: '' },
+  ];
+  assert.equal(plane.casarProjeto(P, { sigla: 'pag', pasta: 'x' }).projeto.sigla, 'PAG');
+  assert.equal(plane.casarProjeto(P, { pasta: 'iaamo' }).como, 'campo Origem do projeto');
+  assert.equal(plane.casarProjeto(P, { pasta: 'api-nova', remote: 'git@github.com:org/pagamentos-api.git' }).projeto.sigla, 'PAG');
+  assert.equal(plane.casarProjeto(P, { pasta: 'loja' }).como, 'nome ou sigla igual ao da pasta');
+  assert.throws(() => plane.casarProjeto(P, { sigla: 'ZZZ', pasta: 'x' }), /sigla "ZZZ", que não existe/);
+  assert.throws(() => plane.casarProjeto(P, { pasta: 'tarefas-projetos-claude-code' }), /Não crie o card em outro projeto/);
+  assert.throws(() => plane.casarProjeto([...P, { nome: 'iaamo 2', sigla: 'IA2', descricao: 'Origem: iaamo' }], { pasta: 'iaamo' }), /Mais de um projeto/);
 });

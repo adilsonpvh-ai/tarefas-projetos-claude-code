@@ -20,7 +20,7 @@ Estados: `A fazer`, `Em andamento`, `Concluída`, `Arquivada` (`STATUSES` em `pl
 - `proxima_tarefa` devolver card "A fazer" com dependência que não está Concluída ou Arquivada (`pickNext` em `queue.js`). Card "Em andamento" é retomado antes de qualquer "A fazer", sem reconferir dependências: já foi iniciado.
 - Card criado sem corpo ficar na fila: se a gravação da descrição falha, `criar_tarefa` move o card para um state do grupo `cancelled`.
 - `fechar_tarefa` gravar parte e recusar o resto: a entrada é validada antes da primeira gravação.
-- Card criado sem a revisão do Codex quando ela está ligada (`criar_tarefa` recusa).
+- Card criado com Área, Especialista ou Tipo de prompt que o projeto não tem (`criar_tarefa` recusa e lista as opções do projeto).
 - Card ir para Concluída sem evidência de todos os critérios. **Garantido só pela skill:** o código aceita `CONCLUIDA` sem conferir.
 - Reabrir um card Concluído sem pedido do usuário. **Garantido só pela skill:** `fechar_tarefa` aceita card Concluído.
 

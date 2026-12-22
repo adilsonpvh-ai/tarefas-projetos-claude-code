@@ -16,7 +16,6 @@
 |---|---|---|
 | API do Plane (`PLANE_BASE_URL`) | sim | Todas as ferramentas, exceto a parte de git do `conferir_tarefa`. |
 | git local | não | `conferir_tarefa`. |
-| codex-plugin-cc (OpenAI) | não | Só a criação de cards com `TAREFAS_REVISAO_CODEX=true`. |
 | Pacotes npm `@modelcontextprotocol/sdk` e `zod` | sim | O servidor não sobe sem eles. |
 
 ## Onde roda

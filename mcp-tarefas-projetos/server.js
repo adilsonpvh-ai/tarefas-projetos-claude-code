@@ -5,6 +5,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { readFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
 import * as plane from './plane.js';
 import { pickNext, orientacao } from './queue.js';
 
@@ -15,8 +17,9 @@ const INSTRUCOES = [
   'Mostre ao usuário o antes_de_executar devolvido: a linha, terminada com "Esta sessão está em <modelo atual>.", e as skills e MCP do card, dizendo quais não estão disponíveis nesta sessão e precisam ser instalados ou conectados.',
   'Pare e espere o ok do usuário, mesmo que a sessão já esteja no modelo recomendado. Não inicie, não marque "Em andamento" e não edite nada antes disso.',
   'Depois do ok: iniciar_tarefa(tar) se o card estiver "A fazer", e então execute o prompt. Vários cards pedidos: uma orientação por card, na ordem de execução, e espere o ok para o primeiro.',
+  'Cada repositório tem o seu projeto no Plane: antes de listar ou criar cards de um repositório, chame projeto_do_repositorio(repo) e use o projeto que ele devolve. Nunca crie card em projeto de outro repositório.',
 ].join('\n');
-const server = new McpServer({ name: 'tarefas-projetos', version: '3.0.0' }, { instructions: INSTRUCOES });
+const server = new McpServer({ name: 'tarefas-projetos', version: '3.1.0' }, { instructions: INSTRUCOES });
 
 const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
 const fail = (err) => ({ isError: true, content: [{ type: 'text', text: `Erro: ${err.message}` }] });
@@ -31,14 +34,28 @@ async function startIfTodo(t) {
 
 tool('listar_projetos', 'Lista os projetos (sistemas) do workspace do Plane, com a sigla usada nos IDs das etapas.', {}, () => plane.listProjects());
 
-tool('listar_tarefas', 'Lista os cards de um projeto, com o ID do Plane (SIGLA-N), status e dependências, e diz se a revisão pelo Codex está ativada (revisao_codex). Use para ver a fila.', {
+tool('projeto_do_repositorio', 'Descobre o projeto do Plane do repositório aberto, para criar e listar cards só nele. Procura a sigla marcada no CLAUDE.md/AGENTS.md ("Plane: APP"), depois a linha Origem da descrição do projeto (pasta ou remoto git), depois nome ou sigla igual ao da pasta. Se não achar ou houver mais de um, recusa: pergunte ao usuário, não escolha.', {
+  repo: z.string().describe('Caminho absoluto da pasta do repositório (a pasta de trabalho da sessão)'),
+}, async ({ repo }) => {
+  let sigla;
+  for (const arq of ['CLAUDE.md', 'AGENTS.md']) {
+    const txt = await readFile(join(repo, arq), 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return ''; });
+    sigla = txt.match(/^\s*(?:[-*]\s*)?Plane:\s*([A-Za-z][A-Za-z0-9]*)\s*$/m)?.[1];
+    if (sigla) break;
+  }
+  const remote = (await run('git', ['-C', repo, 'remote', 'get-url', 'origin']).catch(() => ({ stdout: '' }))).stdout.trim(); // sem remoto não é erro
+  const { projeto, como } = plane.casarProjeto(await plane.listProjects(), { sigla, pasta: basename(resolve(repo)), remote });
+  return { projeto: projeto.nome, sigla: projeto.sigla, achado_por: como, use_em: 'listar_tarefas, proxima_tarefa, opcoes_projeto e criar_tarefa deste repositório' };
+});
+
+tool('listar_tarefas', 'Lista os cards de um projeto, com o ID do Plane (SIGLA-N), status e dependências. Use para ver a fila.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto, ex.: "Pagamentos IAAMO" ou "APP"'),
   status: z.enum(plane.STATUSES).optional().describe('Filtra por status'),
 }, async ({ projeto, status }) => {
   const p = await plane.resolveProject(projeto);
   const tasks = (await plane.tasksOfProject(p.id)).filter((t) => !status || t.status === status);
   tasks.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }));
-  return { projeto: p.nome, sigla: p.sigla, revisao_codex: codexReviewOn(), total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) };
+  return { projeto: p.nome, sigla: p.sigla, total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) };
 });
 
 tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o status. Primeiro retoma um card "Em andamento" (interrompido ou PARCIAL, com retomada: true); senão, o primeiro "A fazer" com todas as dependências "Concluída" ou "Arquivada". Traz o prompt completo e antes_de_executar (IA recomendada, skills e MCP), que deve ser mostrado ao usuário antes de executar.', {
@@ -95,31 +112,33 @@ const corpoShape = {
   criterios: z.array(z.string()).min(1).describe('Critérios de aceite verificáveis'),
   validacao: z.string().describe('Comandos ou checagens de validação'),
   prints: z.array(z.string()).max(10).optional().describe('Ainda não suportado no Plane: enviar prints faz a criação falhar. Anexe a imagem à mão no work item.'),
-  revisao_codex: z.string().optional().describe('Parecer do Codex (codex-plugin-cc) sobre este card e o que foi ajustado. Obrigatório quando a revisão pelo Codex está ativada no plugin.'),
 };
 
-const codexReviewOn = () => process.env.TAREFAS_REVISAO_CODEX === 'true';
+tool('opcoes_projeto', 'Mostra o que o projeto aceita num card novo e o contexto dele: descrição do projeto no Plane (Origem, Stack, Ferramenta de destino) e os valores de Área, Especialista e Tipo de prompt (as labels do próprio projeto; sem labels, o padrão). Chame antes de criar_tarefa.', {
+  projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
+}, async ({ projeto }) => {
+  const p = await plane.resolveProject(projeto);
+  const o = await plane.opcoesDoProjeto(p.id);
+  return { projeto: p.nome, sigla: p.sigla, descricao: p.descricao, opcoes: { area: o.area.valores, especialista: o.especialista.valores, prompt_tipo: o.prompt_tipo.valores, severidade: ['Crítico', 'Alto', 'Médio', 'Baixo'] }, origem_das_opcoes: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.do_projeto ? 'labels do projeto' : 'padrão (o projeto ainda não tem labels)'])) };
+});
 
 tool('criar_tarefa', 'Cria um work item no projeto do Plane com state do grupo "unstarted" (A fazer), lê o ID gerado (SIGLA-N) e grava o corpo (problema, prompt em bloco de código, critérios em lista de marcar e validação). Crie na ordem de dependência.', {
   projeto: z.string(),
   nome: z.string().describe('Título no padrão "<código> · <tarefa>", ex.: "DB4 · Visão Geral: acertar espaçamentos"'),
   severidade: z.enum(['Crítico', 'Alto', 'Médio', 'Baixo']),
-  area: z.enum(['Código', 'Visual']),
-  especialista: z.enum(['Arquitetura', 'Front-end', 'Back-end', 'Banco de dados', 'Segurança', 'Performance', 'UI/UX', 'Acessibilidade', 'QA', 'DevOps']),
-  prompt_tipo: z.enum(['Prompt 1 - Críticas', 'Prompt 2 - Código', 'Prompt 3 - Visual', 'Prompt 4 - Ajustes']),
+  area: z.string().describe('Uma das áreas do projeto (veja opcoes_projeto), ex.: "Código" ou "Visual"'),
+  especialista: z.string().describe('Um dos especialistas do projeto (veja opcoes_projeto), ex.: "QA"'),
+  prompt_tipo: z.string().describe('Um dos tipos de prompt do projeto (veja opcoes_projeto), ex.: "Prompt 2 - Código"'),
   onde: z.string().describe('Arquivos e linhas, ou telas'),
   ia_recomendada: z.string().optional().describe('Modelo e esforço para executar no Claude Code, ex.: "Sonnet 5.5 · Medium". Vai numa linha da descrição do work item.'),
   ...corpoShape,
 }, async (a) => {
-  if (codexReviewOn() && !a.revisao_codex?.trim()) {
-    throw new Error('A revisão pelo Codex está ativada: antes de criar, peça ao agente codex:codex-rescue (somente leitura) que revise este card, aplique os ajustes e envie o parecer em "revisao_codex". Sem o codex-plugin-cc, desative a opção na configuração do plugin.');
-  }
   const p = await plane.resolveProject(a.projeto);
   for (const sec of ['# PAPEL', '# CONTEXTO', '# OBJETIVO', '# TAREFAS', '# ESCOPO E PARADA', '# CRITÉRIOS DE ACEITE', '# VALIDAÇÃO', '# COMMITS', '# AVISO NO CHAT']) {
     if (!a.prompt.includes(sec)) throw new Error(`O prompt não tem a seção "${sec}" do esqueleto.`);
   }
   const r = await plane.createTask({ projectId: p.id, nome: a.nome, severidade: a.severidade, area: a.area, especialista: a.especialista, prompt_tipo: a.prompt_tipo, onde: a.onde, ia_recomendada: a.ia_recomendada,
-    corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao, revisao_codex: a.revisao_codex, prints: a.prints } });
+    corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao, prints: a.prints } });
   return { projeto: p.nome, ...r, status: 'A fazer' };
 });
 

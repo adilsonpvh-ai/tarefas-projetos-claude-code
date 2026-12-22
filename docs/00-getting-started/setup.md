@@ -31,7 +31,6 @@ Não há `.env.example`. A lista é o bloco `mcpServers.tarefas-projetos.env` de
 | `PLANE_API_KEY` | sim | Chave de API pessoal do Plane (ver `operations/security.md`) |
 | `PLANE_BASE_URL` | sim | URL da instância (ex.: `https://app.plane.so`), sem barra no fim |
 | `PLANE_WORKSPACE` | sim | Slug do workspace |
-| `TAREFAS_REVISAO_CODEX` | não | `true` exige parecer do Codex no `criar_tarefa` |
 
 ## Skill
 

@@ -3,12 +3,12 @@
 ## Armadilhas vigentes
 
 - A skill não vem no plugin (ADR 0001): depois de mudar `skill/tarefas-projetos/SKILL.md`, copie para `~/.claude/skills/tarefas-projetos/`.
-- `${user_config.*}` não é substituído em skill pessoal. Informação de configuração que a skill precisa sai do MCP (ex.: `revisao_codex` em `listar_tarefas`).
+- `${user_config.*}` não é substituído em skill pessoal. Informação de configuração que a skill precisa sai do MCP (ex.: as opções do projeto, em `opcoes_projeto`).
 - A versão fica em quatro lugares: `.claude-plugin/plugin.json`, `package.json`, `server.js` (`McpServer`) e o `package-lock.json` (`npm install --package-lock-only` atualiza).
 - `fechar_tarefa` aceita reabrir card Concluída e aceita `CONCLUIDA` sem conferir nada: a proteção está só na skill.
 - `createTask` não é atômico: se a gravação da descrição falhar, ele move o card para um state do grupo `cancelled`; se nem isso der certo, o erro traz o ID para apagar à mão.
 - Escrita no Plane com 5xx ou timeout não é repetida de propósito (pode ter sido gravada); só `GET` e 429 são repetidos.
-- As labels `Área:`, `Esp:` e `Prompt:` não são criadas pelo MCP: têm de existir no project, senão `criar_tarefa` recusa dizendo quais faltam.
+- As opções de Área, Especialista e Prompt vêm das labels do project (`opcoesDoProjeto`); project sem labels usa `OPCOES_PADRAO` e `labelIds` cria as labels no primeiro card. Valor fora das labels existentes é recusado: para um valor novo, crie a label no Plane.
 - A ida e volta dos critérios no `description_html` do Plane ainda não foi testada contra uma instância real (só com HTML simulado): ver o `// shortcut:` em `plane.js`.
 - Dois cards "Em andamento" no mesmo projeto (ex.: duas sessões): `proxima_tarefa` devolve o primeiro pelo nome nas duas.
 - `server.js` não tem teste unitário (conecta ao stdio ao importar): valide com o `tools/list` de `operations/quality.md`.

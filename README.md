@@ -1,6 +1,6 @@
 # tarefas-projetos — fila de tarefas do Plane dentro do Claude Code
 
-Plugin para o Claude Code que transforma um workspace do [Plane](https://plane.so) numa fila de execução: o Claude pega a próxima tarefa liberada, executa o prompt do card, confere o resultado no git e fecha o card. Também cria cards novos com prompt completo, critérios de aceite e validação, e pode passar cada card por uma revisão do Codex (OpenAI) antes de criar.
+Plugin para o Claude Code que transforma um workspace do [Plane](https://plane.so) numa fila de execução: o Claude pega a próxima tarefa liberada, executa o prompt do card, confere o resultado no git e fecha o card. Também cria cards novos com prompt completo, critérios de aceite e validação. Cada projeto cria o card com as suas próprias opções e o seu contexto.
 
 Cada sistema analisado é um **project** do Plane; cada etapa é um **work item**. O identificador do card é o do próprio Plane (`SIGLA-N`, ex.: `APP-12`), por projeto — não existe numeração global.
 
@@ -9,7 +9,9 @@ Cada sistema analisado é um **project** do Plane; cada etapa é um **work item*
 | Ferramenta | Para quê |
 | --- | --- |
 | `listar_projetos` | Lista os projetos do workspace, com nome e sigla. |
-| `listar_tarefas` | Mostra os cards de um projeto, com o ID do Plane, status e dependências, e se a revisão pelo Codex está ligada. |
+| `listar_tarefas` | Mostra os cards de um projeto, com o ID do Plane, status e dependências. |
+| `projeto_do_repositorio` | Descobre o projeto do Plane do repositório aberto (sigla `Plane: SIGLA` no CLAUDE.md, linha Origem do projeto ou nome igual ao da pasta), para o card abrir só no projeto dele. Recusa se não achar ou se houver mais de um. |
+| `opcoes_projeto` | Mostra o que o projeto aceita num card novo (Área, Especialista e Tipo de prompt, vindos das labels dele) e a descrição do projeto (Origem, Stack, Ferramenta de destino). |
 | `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status (`iniciar: true` só depois do ok). Sempre com o prompt completo e `antes_de_executar` (IA recomendada, skills e MCP), que o Claude mostra antes de executar. |
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento"; com `iniciar: true`, um card "A fazer" vira "Em andamento". |
 | `iniciar_tarefa` | Muda o card para "Em andamento". |
@@ -24,7 +26,6 @@ A skill `tarefas-projetos` ensina o Claude a usar a fila: próxima tarefa, criar
 - Claude Code com suporte a plugins e Node.js 18 ou superior.
 - Um workspace do Plane (nuvem ou auto-hospedado) e uma chave de API pessoal.
 - Opcional, para análises mais rápidas e com prints: o pacote `graphify` (grafo do código, gerado uma vez e só atualizado depois), a skill `padrao-docs` (lê `docs/INDEX.md` em vez de varrer o repositório) e o Playwright (capturas de tela).
-- Opcional: [codex-plugin-cc](https://github.com/openai/codex-plugin-cc) e uma conta ChatGPT ou chave da OpenAI, para a revisão dos cards pelo Codex.
 
 ## 1. Montar o workspace no Plane
 
@@ -41,7 +42,7 @@ O plugin trabalha com quatro status e os traduz pelo **grupo** do state, não pe
 
 A severidade do card vira a **priority** do work item: Crítico → Urgent, Alto → High, Médio → Medium, Baixo → Low.
 
-Área, Especialista e Prompt viram **labels**, que precisam existir no project antes de criar o card (o MCP recusa e diz quais faltam):
+Área, Especialista e Prompt viram **labels** do project. Cada projeto aceita os valores das suas próprias labels (`opcoes_projeto` mostra quais); o MCP recusa valor que o projeto não tem e lista as opções. Projeto sem essas labels usa o padrão abaixo e as cria ao gravar o primeiro card:
 
 | Label | Valores |
 | --- | --- |
@@ -67,25 +68,12 @@ No Claude Code:
    - **Chave de API do Plane** (obrigatória; fica no keychain do sistema, nunca em arquivo).
    - **URL da instância do Plane** (obrigatória, ex.: `https://app.plane.so`).
    - **Slug do workspace** (obrigatório).
-   - **Revisar cards com o Codex** (opcional, desligado por padrão).
 4. Instale a skill como skill pessoal, para o comando aparecer só como `/tarefas-projetos` (skill dentro de plugin sempre vira `/tarefas-projetos:tarefas-projetos`). No Git Bash:
    `mkdir -p ~/.claude/skills/tarefas-projetos && cp ~/.claude/plugins/marketplaces/adilsonpvh-ai/skill/tarefas-projetos/SKILL.md ~/.claude/skills/tarefas-projetos/`
    Repita o `cp` depois de cada `/plugin marketplace update adilsonpvh-ai`.
 5. Rode `/reload-plugins` e confira em `/mcp`.
 
 Para mudar a configuração depois: `/plugin` > tarefas-projetos > configurar.
-
-## Revisão dos cards pelo Codex (opcional)
-
-Com a opção ligada, antes de criar cada card o Claude envia o rascunho ao Codex em modo somente leitura, aplica os ajustes pertinentes e grava o parecer no card, na seção "Revisão Codex". O MCP recusa criar o card sem esse parecer enquanto a opção estiver ligada.
-
-Para usar, instale o plugin da OpenAI e faça o login:
-
-1. `/plugin marketplace add openai/codex-plugin-cc`
-2. `/plugin install codex@openai-codex`
-3. `/codex:setup`
-
-O uso do Codex consome a sua conta ou chave da OpenAI.
 
 ## Usar
 
@@ -97,7 +85,7 @@ No repositório do sistema, peça ao Claude:
 
 ## Privacidade
 
-O plugin roda na sua máquina e só se comunica com a instância do Plane que você configurou, usando a sua chave de API. Não há telemetria nem servidor do autor no meio. `conferir_tarefa` só lê o git local. Com a revisão pelo Codex ligada, o rascunho do card é enviado à OpenAI pelo codex-plugin-cc, conforme os termos da sua conta OpenAI.
+O plugin roda na sua máquina e só se comunica com a instância do Plane que você configurou, usando a sua chave de API. Não há telemetria nem servidor do autor no meio. `conferir_tarefa` só lê o git local.
 
 ## Licença e suporte
 

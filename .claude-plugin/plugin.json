@@ -1,7 +1,7 @@
 {
   "name": "tarefas-projetos",
-  "version": "3.0.1",
-  "description": "Fila de tarefas de projetos no Plane para o Claude Code: próxima tarefa liberada, criar cards com prompt pronto, conferir no git e fechar. Revisão opcional dos cards pelo Codex.",
+  "version": "3.1.0",
+  "description": "Fila de tarefas de projetos no Plane para o Claude Code: próxima tarefa liberada, criar cards com prompt pronto, conferir no git e fechar.",
   "author": {
     "name": "adilsonpvh-ai",
     "url": "https://github.com/adilsonpvh-ai"
@@ -21,8 +21,7 @@
       "env": {
         "PLANE_API_KEY": "${user_config.plane_api_key}",
         "PLANE_BASE_URL": "${user_config.plane_base_url}",
-        "PLANE_WORKSPACE": "${user_config.plane_workspace}",
-        "TAREFAS_REVISAO_CODEX": "${user_config.revisao_codex}"
+        "PLANE_WORKSPACE": "${user_config.plane_workspace}"
       }
     }
   },
@@ -45,12 +44,6 @@
       "title": "Slug do workspace",
       "description": "O slug que aparece na URL do Plane depois do dominio, ex.: iaamo.",
       "required": true
-    },
-    "revisao_codex": {
-      "type": "boolean",
-      "title": "Revisar cards com o Codex",
-      "description": "Antes de criar cada card, o Codex (codex-plugin-cc da OpenAI) revisa o prompt e os critérios. Exige o plugin codex instalado e uma conta ChatGPT ou chave da OpenAI.",
-      "default": false
     }
   },
   "license": "LicenseRef-Proprietary"

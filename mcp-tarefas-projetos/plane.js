@@ -118,7 +118,7 @@ export async function listProjects() {
   if (!projectCache) {
     const all = await listAll((cursor) => call('GET', `/projects/?${qs({ per_page: 100, cursor })}`));
     projectCache = all.map((p) => ({
-      id: p.id, nome: p.name, sigla: p.identifier, status: statusDaDescricao(p.description),
+      id: p.id, nome: p.name, sigla: p.identifier, status: statusDaDescricao(p.description), descricao: String(p.description || ''),
       url: `${baseUrl()}/${workspace()}/projects/${p.id}/issues/`,
     }));
   }
@@ -141,6 +141,29 @@ export async function resolveProject(nameOrId) {
   if (hits.length === 1) return hits[0];
   const names = all.map((p) => `${p.nome} (${p.sigla})`).join('; ');
   throw new Error(hits.length ? `Mais de um projeto combina com "${raw}": ${hits.map((p) => p.nome).join('; ')}` : `Projeto "${raw}" não encontrado. Existentes: ${names}`);
+}
+
+// Projeto do Plane de um repositório. Cada repositório abre card só no projeto dele, nunca em outro.
+// Ordem: sigla marcada no CLAUDE.md/AGENTS.md ("Plane: APP"); linha "Origem:" da descrição do projeto com a pasta
+// ou o remoto (owner/repo); nome ou sigla igual ao da pasta. Mais de um no mesmo passo é ambíguo: pergunta, não escolhe.
+export function casarProjeto(projetos, { sigla, pasta, remote }) {
+  const lista = () => projetos.map((p) => `${p.nome} (${p.sigla})`).join('; ');
+  const slug = String(remote || '').match(/[:/]([^/:]+\/[^/]+?)(?:\.git)?\/?$/)?.[1];
+  const unico = (hits, como) => {
+    if (hits.length > 1) throw new Error(`Mais de um projeto combina com este repositório (${como}): ${hits.map((p) => p.nome).join('; ')}. Marque "Plane: SIGLA" no CLAUDE.md do repositório.`);
+    return hits.length ? { projeto: hits[0], como } : null;
+  };
+  if (sigla) {
+    const hit = unico(projetos.filter((p) => norm(p.sigla) === norm(sigla)), `"Plane: ${sigla}" no CLAUDE.md`);
+    if (!hit) throw new Error(`O CLAUDE.md do repositório aponta para a sigla "${sigla}", que não existe no workspace. Existentes: ${lista()}`);
+    return hit;
+  }
+  const origem = (p) => norm(String(p.descricao || '').match(/^\s*Origem:\s*(.+)$/im)?.[1]);
+  const porOrigem = projetos.filter((p) => origem(p) && ((norm(pasta).length >= 3 && origem(p).includes(norm(pasta))) || (slug && origem(p).includes(norm(slug)))));
+  const achado = unico(porOrigem, 'campo Origem do projeto')
+    ?? unico(projetos.filter((p) => norm(pasta) && (norm(p.nome) === norm(pasta) || norm(p.sigla) === norm(pasta))), 'nome ou sigla igual ao da pasta');
+  if (!achado) throw new Error(`Nenhum projeto do Plane é deste repositório (pasta "${pasta}"). Não crie o card em outro projeto: escolha entre ${lista()}, ou crie o projeto deste sistema.`);
+  return achado;
 }
 
 export async function projectById(id) {
@@ -206,6 +229,24 @@ export async function labelIds(projectId, pares) {
   return ids;
 }
 
+// Valores de Área, Especialista e Tipo de prompt que o projeto aceita: os das labels dele. Sem label, o padrão.
+export const OPCOES_PADRAO = {
+  area: ['Código', 'Visual'],
+  especialista: ['Arquitetura', 'Front-end', 'Back-end', 'Banco de dados', 'Segurança', 'Performance', 'UI/UX', 'Acessibilidade', 'QA', 'DevOps'],
+  prompt_tipo: ['Prompt 1 - Críticas', 'Prompt 2 - Código', 'Prompt 3 - Visual', 'Prompt 4 - Ajustes'],
+};
+const PREFIXO_OPCAO = { area: 'Área', especialista: 'Esp', prompt_tipo: 'Prompt' };
+
+export async function opcoesDoProjeto(projectId) {
+  const todas = await labelsOf(projectId);
+  const out = {};
+  for (const [campo, prefixo] of Object.entries(PREFIXO_OPCAO)) {
+    const doProjeto = todas.map((l) => labelValor([l], prefixo)).filter(Boolean);
+    out[campo] = { prefixo, valores: doProjeto.length ? doProjeto : OPCOES_PADRAO[campo], do_projeto: doProjeto.length > 0 };
+  }
+  return out;
+}
+
 export function labelValor(labels, prefixo) {
   const re = new RegExp(`^${prefixo}:\\s*(.+)$`, 'i');
   for (const l of labels || []) {
@@ -248,7 +289,7 @@ export function criteriosHtml(criterios) {
 
 const paras = (texto) => String(texto ?? '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
 
-export function buildDescription({ ia_recomendada, onde, problema, depende_de, prompt, criterios, validacao, revisao_codex }) {
+export function buildDescription({ ia_recomendada, onde, problema, depende_de, prompt, criterios, validacao }) {
   const linha = (rotulo, valor) => (valor ? `<p>${rotulo}: ${esc(valor)}</p>` : '');
   return [
     linha('IA recomendada', ia_recomendada),
@@ -258,7 +299,6 @@ export function buildDescription({ ia_recomendada, onde, problema, depende_de, p
     '<h2>Prompt</h2>', `<pre><code>${esc(prompt)}</code></pre>`,
     '<h2>Critérios de aceite</h2>', criteriosHtml(criterios.map((texto) => ({ texto, feito: false }))),
     '<h2>Validação</h2>', paras(validacao),
-    ...(revisao_codex?.trim() ? ['<h2>Revisão Codex</h2>', paras(revisao_codex)] : []),
   ].join('');
 }
 
@@ -367,6 +407,13 @@ export async function createTask({ projectId, nome, severidade, area, especialis
     throw new Error('Anexar prints ainda não está disponível no Plane: crie o card sem "prints" e anexe a imagem à mão no work item.');
   }
   const projeto = await projectById(projectId);
+  const opcoes = await opcoesDoProjeto(projectId);
+  for (const [campo, valor] of Object.entries({ area, especialista, prompt_tipo })) {
+    const { prefixo, valores } = opcoes[campo];
+    if (!valores.some((v) => norm(v) === norm(valor))) {
+      throw new Error(`${prefixo} "${valor}" não existe no projeto ${projeto.nome}. Opções: ${valores.join('; ')}. Para um valor novo, crie a label "${prefixo}: ${valor}" no Plane.`);
+    }
+  }
   const state = await stateFor(projectId, 'A fazer');
   const labels = await labelIds(projectId, { 'Área': area, Esp: especialista, Prompt: prompt_tipo });
   const criado = await items(projectId, 'POST', '', {
@@ -383,7 +430,7 @@ export async function createTask({ projectId, nome, severidade, area, especialis
     const description_html = buildDescription({
       ia_recomendada, onde,
       problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt),
-      criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao), revisao_codex: corpo.revisao_codex,
+      criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao),
     });
     await items(projectId, 'PATCH', `${criado.id}/`, { description_html });
     return { tar, url: `${baseUrl()}/${workspace()}/projects/${projectId}/issues/${criado.id}`, page_id: criado.id };
