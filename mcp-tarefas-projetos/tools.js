@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import * as cofre from './obsidian.js';
-import { pickNext, orientacao } from './queue.js';
+import { pickNext, orientacao, parseIA } from './queue.js';
 
 const run = promisify(execFile);
 
@@ -23,11 +23,14 @@ const tool = (name, description, shape, fn) => tool0(name, description, shape, !
 // Dependência com sigla que não é de projeto do cofre é ignorada, mas não em silêncio: pode ser sigla digitada errada ou projeto novo.
 const avisoIgnoradas = (ids) => (ids.length ? { dependencias_ignoradas: ids } : {});
 
-// Card "A fazer" vira "Em andamento" ao começar; outros status ficam como estão.
-async function startIfTodo(t) {
-  if (t.status !== 'A fazer') return t.status;
-  return cofre.setStatus(t, 'Em andamento');
-}
+const iaShape = z.string(); // formato "<Modelo> · <Nível>", conferido por exigeIA
+const exigeIA = (v) => { if (!parseIA(v).ok) throw new Error(`IA recomendada inválida ("${v ?? ''}"). Use "<Modelo> · <Nível>", ex.: "Sonnet 5.5 · High" (modelo: Haiku, Sonnet, Opus ou Fable; nível: Low, Medium, High, XHigh ou Max).`); };
+
+// Portão: o prompt de um card "A fazer" só sai de iniciar_tarefa (depois do ok do usuário); ler_tarefa e proxima_tarefa devolvem só a orientação.
+const BLOQUEIO = 'O prompt só é liberado por iniciar_tarefa, depois que o usuário viu antes_de_executar, trocou modelo e nível se quis e deu o ok. Não execute nada deste card antes disso.';
+const conteudoDoCard = (t, body) => (t.status === 'A fazer'
+  ? { prompt: null, prompt_bloqueado: BLOQUEIO }
+  : { prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }) });
 
 tool('listar_projetos', 'Lista os projetos (sistemas) do cofre do Obsidian, com a sigla usada nos IDs das etapas.', {}, () => cofre.listProjects());
 
@@ -126,10 +129,9 @@ tool('listar_tarefas', 'Lista os cards de um projeto, com o ID (SIGLA-N), status
   return { projeto: p.nome, sigla: p.sigla, total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) };
 });
 
-tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o status. Primeiro retoma um card "Em andamento" (interrompido ou PARCIAL, com retomada: true); senão, o primeiro "A fazer" com todas as dependências "Concluída" ou "Arquivada". Traz o prompt completo e antes_de_executar (IA recomendada, skills e MCP), que deve ser mostrado ao usuário antes de executar.', {
+tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o status. Primeiro retoma um card "Em andamento" (interrompido ou PARCIAL, com retomada: true); senão, o primeiro "A fazer" com todas as dependências "Concluída" ou "Arquivada". Não muda o status. De card "A fazer" traz só antes_de_executar (modelo, nível, skills e MCP) a mostrar ao usuário; o prompt só vem de iniciar_tarefa, depois do ok. De card "Em andamento" (retomada) traz o prompt.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
-  iniciar: z.boolean().optional().describe('Padrão false. true marca a tarefa "Em andamento": só depois que o usuário viu antes_de_executar e deu o ok.'),
-}, async ({ projeto, iniciar = false }) => {
+}, async ({ projeto }) => {
   const p = await projetoDoEscopo(projeto);
   const tasks = await cofre.tasksOfProject(p.id);
   const todo = tasks.filter((t) => t.status === 'A fazer');
@@ -142,39 +144,43 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o sta
   const progresso = `${tasks.filter((t) => t.status === 'Concluída' || t.status === 'Arquivada').length} de ${tasks.length}`;
   if (!next) return { projeto: p.nome, progresso, proxima: null, motivo: todo.length ? 'Todas as tarefas "A fazer" esperam dependências.' : 'Nenhuma tarefa "A fazer".', bloqueadas: blocked };
   const body = bodies.get(next.tar);
-  if (iniciar) await startIfTodo(next);
   const retomar = retomada ? 'Card já estava "Em andamento" (interrompido ou PARCIAL): rode conferir_tarefa para ver o que já foi feito e continue só o que falta. ' : '';
   const executar = 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.';
-  return { projeto: p.nome, progresso, retomada, proxima: { ...next, depende_de: depsOf(next), ...avisoIgnoradas(ignoradasDe(next, depsOf(next))), prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }), criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
-    ...(iniciar ? { como_seguir: retomar + executar } : { antes_de_executar: orientacao(next, body.prompt), como_seguir: comoSeguirSemIniciar(next, retomar + executar) }) };
+  return { projeto: p.nome, progresso, retomada, proxima: { ...next, depende_de: depsOf(next), ...avisoIgnoradas(ignoradasDe(next, depsOf(next))), ...conteudoDoCard(next, body), criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
+    antes_de_executar: orientacao(next, body.prompt, { texto: body.texto, deps: depsOf(next) }), como_seguir: comoSeguirSemIniciar(next, retomar + executar) };
 });
 
 // Leitura sem iniciar: o card só começa depois do ok do usuário à orientação.
 function comoSeguirSemIniciar(t, depois) {
-  return 'PARE: mostre antes_de_executar ao usuário e espere o ok, sem executar nem mudar o status. Depois do ok: '
-    + (t.status === 'A fazer' ? 'iniciar_tarefa; ' : '') + depois;
+  return 'PARE: mostre antes_de_executar.apresentar ao usuário, exatamente nesse formato, trocando só <MODELO ATUAL> e <DISPONIBILIDADE>, e espere o ok, sem executar nem mudar o status. Depois do ok: '
+    + (t.status === 'A fazer' ? `iniciar_tarefa(${t.tar}, aprovado: true), que libera o prompt; ` : '') + depois;
 }
 
-tool('ler_tarefa', 'Lê um card pelo ID (SIGLA-N): propriedades, prompt completo, critérios de aceite e, para card "A fazer" ou "Em andamento", antes_de_executar (IA recomendada, skills e MCP), que deve ser mostrado ao usuário antes de executar. Com iniciar: true, um card "A fazer" vira "Em andamento".', {
+tool('ler_tarefa', 'Lê um card pelo ID (SIGLA-N): propriedades, critérios de aceite e o prompt completo, menos o de card "A fazer": esse só sai de iniciar_tarefa, depois do ok do usuário. Para card "A fazer" ou "Em andamento" traz antes_de_executar (modelo, nível, skills e MCP), a mostrar ao usuário antes de executar. Não muda o status.', {
   tar: z.string().describe('Ex.: "APP-12"'),
-  iniciar: z.boolean().optional().describe('true só depois que o usuário viu antes_de_executar e deu o ok; omita para ler, conferir ou mostrar a orientação.'),
-}, async ({ tar, iniciar = false }) => {
-  const t = await cardDoEscopo(tar);
-  const body = cofre.readBody(t);
-  if (iniciar) await startIfTodo(t);
-  const aberto = !iniciar && (t.status === 'A fazer' || t.status === 'Em andamento');
-  const deps = cofre.parseDeps(body.texto, await cofre.siglasDoCofre()).filter((id) => id !== t.tar);
-  return { ...t, depende_de: deps, ...avisoIgnoradas(cofre.parseDeps(body.texto).filter((id) => id !== t.tar && !deps.includes(id))), prompt: body.prompt, criterios: body.criterios.map(({ texto, feito }) => ({ texto, feito })), corpo: body.promptCompleto ? undefined : body.texto,
-    ...(aberto && { antes_de_executar: orientacao(t, body.prompt ?? body.texto), como_seguir: comoSeguirSemIniciar(t, 'siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.') }) };
-});
-
-tool('iniciar_tarefa', 'Marca o card como "Em andamento". Só aceita card "A fazer".', {
-  tar: z.string(),
 }, async ({ tar }) => {
   const t = await cardDoEscopo(tar);
+  const body = cofre.readBody(t);
+  const aberto = (t.status === 'A fazer' || t.status === 'Em andamento');
+  const deps = cofre.parseDeps(body.texto, await cofre.siglasDoCofre()).filter((id) => id !== t.tar);
+  return { ...t, depende_de: deps, ...avisoIgnoradas(cofre.parseDeps(body.texto).filter((id) => id !== t.tar && !deps.includes(id))), ...conteudoDoCard(t, body), criterios: body.criterios.map(({ texto, feito }) => ({ texto, feito })),
+    ...(aberto && { antes_de_executar: orientacao(t, body.prompt ?? body.texto, { texto: body.texto, deps }), como_seguir: comoSeguirSemIniciar(t, 'siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.') }) };
+});
+
+tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o prompt, que nenhuma outra ferramenta libera num card "A fazer". Só aceita card "A fazer", com aprovado: true (o usuário viu antes_de_executar, trocou modelo e nível se quis e deu o ok) e com IA recomendada válida (modelo · nível).', {
+  tar: z.string(),
+  aprovado: z.boolean().describe('true só depois que o usuário deu o ok à orientação; sem isso a ferramenta recusa.'),
+  ia_recomendada: iaShape.optional().describe('Só para card sem IA recomendada válida: modelo e nível pela tabela da skill, ex.: "Sonnet 5.5 · High". É gravado no card.'),
+}, async ({ tar, aprovado, ia_recomendada }) => {
+  if (aprovado !== true) throw new Error('Sem aprovado: true não inicio. Mostre antes_de_executar.apresentar ao usuário e espere o ok.');
+  if (ia_recomendada) exigeIA(ia_recomendada);
+  const t = await cardDoEscopo(tar);
   if (t.status !== 'A fazer') throw new Error(`${t.tar} está "${t.status}"; só inicio card "A fazer".`);
-  await cofre.setStatus(t, 'Em andamento');
-  return `${t.tar} → Em andamento`;
+  if (!parseIA(t.ia_recomendada).ok && !ia_recomendada) throw new Error(`${t.tar} não tem IA recomendada válida (modelo · nível). Defina uma pela tabela da skill, mostre ao usuário e passe em ia_recomendada.`);
+  const body = cofre.readBody(t);
+  await cofre.setStatus(t, 'Em andamento', ia_recomendada ? { ia_recomendada } : {});
+  return { tar: t.tar, status: 'Em andamento', ia_recomendada: t.ia_recomendada, prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }), criterios: body.criterios.map((c) => c.texto),
+    como_seguir: 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.' };
 });
 
 const corpoShape = {
@@ -201,9 +207,10 @@ tool('criar_tarefa', 'Cria o card "SIGLA-NN - título.md" (NN com dois dígitos,
   especialista: z.string().describe('Um dos especialistas do projeto (veja opcoes_projeto), ex.: "QA"'),
   prompt_tipo: z.string().describe('Um dos tipos de prompt do projeto (veja opcoes_projeto), ex.: "Prompt 2 - Código"'),
   onde: z.string().describe('Arquivos e linhas, ou telas'),
-  ia_recomendada: z.string().optional().describe('Modelo e esforço para executar no Claude Code, ex.: "Sonnet 5.5 · Medium". Vai nas propriedades do card.'),
+  ia_recomendada: iaShape.describe('Modelo e nível de esforço para executar no Claude Code, ex.: "Sonnet 5.5 · Medium" (modelo: Haiku, Sonnet, Opus ou Fable; nível: Low, Medium, High, XHigh ou Max). O usuário troca com /model e /effort antes de começar. Vai nas propriedades do card.'),
   ...corpoShape,
 }, async (a) => {
+  exigeIA(a.ia_recomendada);
   const p = await projetoDoEscopo(a.projeto);
   // A seção tem de ser um título em início de linha; citar "# PAPEL" no meio de um texto ou comentário não conta.
   for (const sec of cofre.SECOES_PROMPT) {

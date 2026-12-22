@@ -7,7 +7,7 @@ Estados: `A fazer`, `Em andamento`, `Concluída`, `Arquivada` (`STATUSES` em `ob
 | De | Para | Quem faz |
 |---|---|---|
 | (novo) | A fazer | `criar_tarefa` |
-| A fazer | Em andamento | `iniciar_tarefa`, `proxima_tarefa` ou `ler_tarefa` com `iniciar: true` (só depois do ok do usuário) |
+| A fazer | Em andamento | `iniciar_tarefa` com `aprovado: true` (só depois do ok do usuário); é a única ferramenta que devolve o prompt de card "A fazer" |
 | qualquer, exceto Arquivada | Concluída | `fechar_tarefa` com `CONCLUIDA` (marca todos os critérios) |
 | qualquer, exceto Arquivada | Em andamento | `fechar_tarefa` com `PARCIAL` (marca os atendidos e grava "O que falta") |
 | qualquer, exceto Arquivada | A fazer | `fechar_tarefa` com `NAO_CONCLUIDA` (grava "O que falta") |
@@ -25,8 +25,8 @@ Estados: `A fazer`, `Em andamento`, `Concluída`, `Arquivada` (`STATUSES` em `ob
 
 ## Execução de uma tarefa (skill)
 
-1. `proxima_tarefa` ou `ler_tarefa`, sem iniciar: o Claude mostra `antes_de_executar` (IA recomendada com `/model` e `/effort`, skills e MCP do card) e espera o ok. Regra também nas `instructions` do servidor MCP.
-2. Depois do ok: `iniciar_tarefa` põe o card em Em andamento. Se `proxima_tarefa` veio com `retomada: true`, o card já estava Em andamento: `conferir_tarefa` mostra o que já foi feito e só o resto é executado.
+1. `proxima_tarefa` ou `ler_tarefa`, sem iniciar: o Claude mostra `antes_de_executar.apresentar` (ficha: modelo e nível com `/model` e `/effort`, problema, escopo, critérios e a pergunta final), sem o prompt, e espera o ok. O usuário pode trocar modelo e nível antes. Regra também nas `instructions` do servidor MCP.
+2. Depois do ok: `iniciar_tarefa(aprovado: true)` põe o card em Em andamento e devolve o prompt. Se `proxima_tarefa` veio com `retomada: true`, o card já estava Em andamento: `conferir_tarefa` mostra o que já foi feito e só o resto é executado.
 3. O Claude executa o prompt do card; commits `SIGLA-N descrição` e `fecha SIGLA-N` (ex.: `APP-12`).
 4. `conferir_tarefa` lê os commits; o Claude confere cada critério.
 5. `fechar_tarefa` na mesma resposta, sem pedir confirmação: tudo com evidência → Concluída; pendência → PARCIAL.

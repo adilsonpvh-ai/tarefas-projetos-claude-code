@@ -20,20 +20,58 @@ export function pickNext(tasks, depsOf) {
   return { next: doing[0] ?? next, retomada: doing.length > 0, blocked };
 }
 
-// O que o usuário vê antes de executar um card: IA recomendada (vira /model e /effort) e as skills e MCP do prompt.
-export function orientacao(t, prompt = '') {
-  const nome = String(t.nome ?? '').replace(' · ', ', ');
-  const [modelo = '', nivel = ''] = String(t.ia_recomendada ?? '').split('·').map((s) => s.trim());
-  const troca = [`/model ${modelo.split(' ')[0].toLowerCase()}`, nivel && `/effort ${nivel.toLowerCase()}`].filter(Boolean).join(' e ');
-  const ia = t.ia_recomendada
-    ? `IA recomendada ${t.ia_recomendada}. Troque com ${troca}`
-    : 'card sem "IA recomendada" (aplique a tabela da skill tarefas-projetos)';
-  const linhas = String(prompt).split('\n');
-  const ini = linhas.findIndex((l) => /^#\s*SKILLS E MCP/i.test(l));
-  const fim = ini < 0 ? ini : linhas.findIndex((l, i) => i > ini && /^#\s/.test(l));
-  const secao = ini < 0 ? [] : linhas.slice(ini + 1, fim < 0 ? undefined : fim);
+// "<Modelo> · <Nível>" vira os comandos /model e /effort do Claude Code. ok: false se faltar um dos dois ou não for reconhecido.
+const MODELOS = ['haiku', 'sonnet', 'opus', 'fable'];
+export const NIVEIS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export function parseIA(ia) {
+  const [modelo = '', nivel = ''] = String(ia ?? '').split('·').map((s) => s.trim());
+  const m = modelo.split(/\s+/)[0].toLowerCase();
+  const n = nivel.toLowerCase();
+  const ok = MODELOS.includes(m) && NIVEIS.includes(n);
+  return { ok, modelo, nivel, comandos: ok ? [`/model ${m}`, `/effort ${n}`] : [] };
+}
+
+// Linhas de uma seção "# TÍTULO" do prompt, até o próximo título.
+function secaoDoPrompt(prompt, titulo) {
+  const linhas = String(prompt).replace(/\r/g, '').split('\n');
+  const ini = linhas.findIndex((l) => new RegExp(`^#\\s*${titulo}`, 'i').test(l));
+  if (ini < 0) return [];
+  const fim = linhas.findIndex((l, i) => i > ini && /^#\s/.test(l));
+  return linhas.slice(ini + 1, fim < 0 ? undefined : fim).map((l) => l.trim()).filter(Boolean);
+}
+
+// O que o usuário vê antes de executar um card, no formato fixo de aprovação: IA recomendada (vira /model e /effort),
+// resumo do que o card pede e a pergunta final. <MODELO ATUAL> e <DISPONIBILIDADE> o Claude preenche com o que vê na sessão.
+// `texto` é o corpo do card (para o Problema) e `deps` os IDs de que ele depende.
+export function orientacao(t, prompt = '', { texto = '', deps = [] } = {}) {
+  const ia = parseIA(t.ia_recomendada);
+  const skills = secaoDoPrompt(prompt, 'SKILLS E MCP').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
+  const nomes = skills.map((l) => l.replace(/`/g, '').split(/:\s/)[0].replace(/^Skill/, 'skill'));
+  const modelo = ia.modelo.split(/\s+/)[0];
+  const problema = (String(texto).replace(/\r/g, '').match(/## Problema e impacto\s*\n([\s\S]*?)(?=\n\s*Depende de|\n## |$)/)?.[1] ?? '').trim();
+  const pede = secaoDoPrompt(prompt, 'TAREFAS');
+  const escopo = secaoDoPrompt(prompt, 'ESCOPO E PARADA');
+  const campo = (rotulo) => escopo.find((l) => l.toLowerCase().startsWith(rotulo))?.replace(/^[^:]*:\s*/, '');
+  const criterios = secaoDoPrompt(prompt, 'CRIT[ÉE]RIOS DE ACEITE').filter((l) => l.startsWith('- ')).map((l) => l.replace(/^- \[.\]\s*/, '').replace(/^- /, ''));
+  const linhaIA = ia.ok
+    ? `IA recomendada: ${t.ia_recomendada}${nomes.length ? ` · ${nomes.join(' · ')}` : ''}. Esta sessão está em <MODELO ATUAL>. Você pode trocar com ${ia.comandos.join(' e ')}, ou seguir em <MODELO ATUAL>.${nomes.length ? ' <DISPONIBILIDADE>' : ''}`
+    : 'IA recomendada: o card não tem modelo e nível válidos. Defina um pela tabela da skill tarefas-projetos, mostre aqui e informe em iniciar_tarefa.';
+  const partes = [
+    `${t.tar} (${t.nome}), severidade ${t.severidade ?? 'não informada'}, ${deps.length ? `depende de ${deps.join(', ')}` : 'sem dependências'}.`,
+    linhaIA,
+    problema && `Problema: ${problema}`,
+    pede.length && `O que o card pede:\n${pede.join('\n')}`,
+    campo('pode alterar') && `Escopo: ${campo('pode alterar')}`,
+    campo('não toque') && `Preservar: ${campo('não toque')}`,
+    campo('pare e pergunte') && `Para e pergunta se: ${campo('pare e pergunte')}`,
+    criterios.length && `Critérios: ${criterios.join('; ')}`,
+    t.status === 'Em andamento' ? 'O card já está Em andamento. Posso retomar e fazer só o que falta?' : 'Posso marcar o card como Em andamento e começar?',
+  ].filter(Boolean);
   return {
-    linha: `${t.tar} (${nome}): ${ia} e me peça para começar.`,
-    skills_e_mcp: secao.map((l) => l.trim()).filter((l) => l.startsWith('- ')).map((l) => l.slice(2)),
+    apresentar: partes.join('\n'),
+    modelo: ia.ok ? ia.modelo : null,
+    nivel: ia.ok ? ia.nivel : null,
+    comandos_para_trocar: ia.comandos,
+    skills_e_mcp: skills,
   };
 }

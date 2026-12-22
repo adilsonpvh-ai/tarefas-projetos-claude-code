@@ -24,15 +24,12 @@ Responda em português. **Cada repositório tem o seu projeto no cofre do Obsidi
 
 Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usuário manda começar; ao terminar sem pendência, vira "Concluída".
 
-1. **Ler sem iniciar.** Fila: `proxima_tarefa(projeto)`. Card pelo ID ("faça o APP-12"): `ler_tarefa(tar)`. Nenhuma das duas muda o status por padrão. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
-2. **Orientação antes de executar (sempre, mesmo que a sessão já esteja no modelo recomendado).** Mostre o `antes_de_executar` devolvido:
-   - a `linha`, terminada com `Esta sessão está em <modelo atual>.`. Ex.: `APP-15 (E15, portão de entrega local): IA recomendada Sonnet · High. Troque com /model sonnet e /effort high e me peça para começar. Esta sessão está em Opus.`;
-   - o ID das dependências;
-   - `skills_e_mcp` do card, marcando cada um como disponível ou não nesta sessão; o que faltar, diga como instalar ou conectar. Lista vazia: "Nenhuma skill ou MCP específico".
-   Card sem "IA recomendada": aplique a tabela da seção 2 (passo `ia_recomendada`) e diga que o card não tinha o campo.
+1. **Ler sem iniciar.** Fila: `proxima_tarefa(projeto)`. Card pelo ID ("faça o APP-12"): `ler_tarefa(tar)`. Nenhuma das duas muda o status, e de card "A fazer" nenhuma devolve o prompt. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
+2. **Orientação antes de executar (sempre, mesmo que a sessão já esteja no modelo recomendado).** Mostre o `antes_de_executar.apresentar` exatamente nesse formato (ficha com ID, severidade, dependências, IA recomendada com `/model` e `/effort`, problema, o que o card pede, escopo, o que preservar, quando parar, critérios e a pergunta final), trocando só `<MODELO ATUAL>` pelo modelo desta sessão e `<DISPONIBILIDADE>` por quais skills e MCP do card estão disponíveis; o que faltar, diga como instalar ou conectar.
+   Card sem "IA recomendada" válida (`<Modelo> · <Nível>`): aplique a tabela da seção 2 (passo `ia_recomendada`), diga na ficha que o card não tinha o campo e, com o ok, passe o valor em `iniciar_tarefa`.
    Vários cards pedidos: uma orientação por card, na ordem de execução.
    **Pare aqui e espere o ok.** Não inicie, não marque "Em andamento" e não edite nada antes disso.
-3. Depois do ok: `iniciar_tarefa(tar)` se o card estiver "A fazer". `retomada: true` vem de `proxima_tarefa` quando o card já estava "Em andamento" (interrompido ou PARCIAL); `ler_tarefa` de um card "Em andamento" é o mesmo caso. Nos dois, rode `conferir_tarefa` para ver o que já foi feito e execute só o que falta.
+3. Depois do ok: `iniciar_tarefa(tar, aprovado: true)` se o card estiver "A fazer"; ela põe "Em andamento" e devolve o prompt (sem isso não há prompt para executar). `retomada: true` vem de `proxima_tarefa` quando o card já estava "Em andamento" (interrompido ou PARCIAL); `ler_tarefa` de um card "Em andamento" é o mesmo caso. Nos dois, rode `conferir_tarefa` para ver o que já foi feito e execute só o que falta.
    Execute o prompt do card exatamente como está (ele já traz escopo, parada, critérios e validação).
 4. Ao terminar, faça a seção 3 (conferir e fechar) na mesma resposta, sem esperar pedido: todos os critérios com evidência e testes passando → `CONCLUIDA`; qualquer pendência → `PARCIAL`.
 5. Ao encerrar um card, chame `proxima_tarefa(projeto)` (não inicia) e termine a resposta com `Pela fila, o próximo é:` seguido da orientação do passo 2 para esse card.

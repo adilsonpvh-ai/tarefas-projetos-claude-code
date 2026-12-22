@@ -20,7 +20,7 @@ Fonte: código do MCP e skill na versão 4.0.0. Este doc é normativo: mudar uma
 
 ## Execução e fechamento
 
-11. Antes de executar qualquer card, o Claude mostra a IA recomendada e as skills e MCP do card, e espera o ok do usuário. Com o ok, um card "A fazer" vai para "Em andamento", sem nova pergunta.
+11. Antes de executar qualquer card, o Claude mostra a ficha (modelo e nível recomendados, para o usuário trocar com `/model` e `/effort`, skills e MCP, escopo e critérios) e espera o ok. O prompt de card "A fazer" só é liberado por `iniciar_tarefa` com `aprovado: true`, que põe o card em "Em andamento". Todo card precisa de IA recomendada válida (`<Modelo> · <Nível>`): `criar_tarefa` exige, `iniciar_tarefa` recusa sem ela. **Garantido só pela skill:** o servidor não prova que o usuário deu o ok.
 12. Commits citam o card: `SIGLA-N descrição` ao começar e `fecha SIGLA-N` ao terminar; `conferir_tarefa` lê isso.
 13. Ao terminar, a conferência e o fechamento acontecem na mesma resposta. Concluída só com evidência de todos os critérios; na dúvida, PARCIAL. PARCIAL exige ao menos um critério atendido (nenhum atendido é NAO_CONCLUIDA); número de critério inexistente é recusado antes de gravar.
 14. Card "Concluída" ou "Arquivada" não é alterado sem pedido explícito do usuário.

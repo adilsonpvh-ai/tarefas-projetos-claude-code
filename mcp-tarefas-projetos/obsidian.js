@@ -380,7 +380,7 @@ export function parseDeps(text, siglas) {
 
 const gravaCard = (task, fm, corpo) => writeFile(task.item.arquivo, `${fmEscreve(fm)}\n${corpo.replace(/^\n+/, '')}`);
 
-async function reescreve(task, status, corpo) {
+async function reescreve(task, status, corpo, extra = {}) {
   const { fm, corpo: atual } = fmLe(task.item.md);
   const novo = corpo ?? atual;
   const destino = join(pastaDoCard(task.item.projeto, status), basename(task.item.arquivo));
@@ -388,7 +388,7 @@ async function reescreve(task, status, corpo) {
   if (destino !== task.item.arquivo && (await stat(destino).catch(() => null))) {
     throw new Error(`Não movi ${basename(task.item.arquivo)} para "${relative(task.item.projeto.pasta, pastaDoCard(task.item.projeto, status))}": já existe um arquivo com esse nome lá (cópia ou card duplicado). O card ficou como estava; resolva o duplicado e tente de novo.`);
   }
-  await gravaCard(task, { ...fm, status }, novo);
+  await gravaCard(task, { ...fm, ...extra, status }, novo);
   // Move o arquivo para a pasta do status (cria a pasta se for nova).
   if (destino !== task.item.arquivo) {
     await mkdir(pastaDoCard(task.item.projeto, status), { recursive: true });
@@ -397,13 +397,14 @@ async function reescreve(task, status, corpo) {
     task.arquivo = `${task.item.projeto.id}/${relative(task.item.projeto.pasta, destino).split('\\').join('/')}`;
     task.url = uri(destino);
   }
-  task.item.md = `${fmEscreve({ ...fm, status })}\n${novo.replace(/^\n+/, '')}`;
+  task.item.md = `${fmEscreve({ ...fm, ...extra, status })}\n${novo.replace(/^\n+/, '')}`;
   task.status = status;
 }
 
-export async function setStatus(task, status) {
+export async function setStatus(task, status, extra = {}) {
   if (!STATUSES.includes(status)) throw new Error(`Status inválido: "${status}". Use um de: ${STATUSES.join(' | ')}.`);
-  await reescreve(task, status);
+  await reescreve(task, status, undefined, extra);
+  Object.assign(task, extra);
   return status;
 }
 

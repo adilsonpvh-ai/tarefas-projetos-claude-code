@@ -62,9 +62,8 @@ Card sem lista de critérios legível: `fechar_tarefa` recusa CONCLUIDA.
 | Ferramenta | Grava no cofre? |
 |---|---|
 | `listar_projetos`, `listar_tarefas`, `projeto_do_repositorio`, `opcoes_projeto`, `conferir_tarefa` | não |
-| `proxima_tarefa` | só com `iniciar: true` (padrão `false`) |
-| `ler_tarefa` | só com `iniciar: true` |
-| `iniciar_tarefa` | sim, status no frontmatter do card |
+| `proxima_tarefa`, `ler_tarefa` | não (card "A fazer" sai sem o prompt) |
+| `iniciar_tarefa` | sim, status no frontmatter do card (e `ia_recomendada`, se o card não tinha); exige `aprovado: true` e devolve o prompt |
 | `criar_projeto` | sim, pasta nova e `_projeto.md` |
 | `criar_tarefa` | sim, `SIGLA-NN - Título.md` novo |
 | `fechar_tarefa` | sim, critérios marcados, nota "O que falta" e status, numa escrita só |

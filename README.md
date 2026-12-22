@@ -16,10 +16,10 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `mudar_status_projeto` | Muda o status do sistema no `_projeto.md` (Em análise, Prompts entregues, Em correção, Concluído). |
 | `gravar_diagnostico` | Grava o diagnóstico (resumo, cobertura, tabela) na nota `SIGLA-00 - Diagnóstico.md` do projeto; reanálise acrescenta uma seção datada. |
 | `opcoes_projeto` | Mostra o que o projeto aceita num card novo (Área, Especialista e Tipo de prompt, os do padrão mais os que os cards dele já usam) e a descrição do projeto (Origem, Stack, Ferramenta de destino). |
-| `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status (`iniciar: true` só depois do ok). Sempre com o prompt completo e `antes_de_executar` (IA recomendada, skills e MCP), que o Claude mostra antes de executar. |
-| `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento"; com `iniciar: true`, um card "A fazer" vira "Em andamento". |
-| `iniciar_tarefa` | Muda o card para "Em andamento". |
-| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; preenche `IA recomendada` (modelo por card). |
+| `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status. De card "A fazer" traz só `antes_de_executar.apresentar` (ficha com modelo, nível, problema, escopo e critérios); o prompt só sai de `iniciar_tarefa`. |
+| `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento". Card "A fazer" vem sem o prompt (`prompt_bloqueado`). Não muda o status. |
+| `iniciar_tarefa` | Portão de aprovação: com `aprovado: true` (o usuário viu a ficha e deu o ok), põe o card "Em andamento" e devolve o prompt. Exige IA recomendada válida (`<Modelo> · <Nível>`); card antigo sem ela recebe uma em `ia_recomendada`. |
+| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>`, ex.: `Sonnet 5.5 · High`; o usuário troca com `/model` e `/effort`). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o ID do card e os arquivos tocados. |
 | `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. Em CONCLUIDA, `repo` exige commit que cite o card; `sem_commit: true` dispensa (card sem código). |
 

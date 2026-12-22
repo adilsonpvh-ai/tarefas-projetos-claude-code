@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
-import { pickNext, orientacao } from './queue.js';
+import { pickNext, orientacao, parseIA } from './queue.js';
 import * as cofre from './obsidian.js';
 import { ferramentas } from './tools.js';
 import { VERSAO } from './versao.js';
@@ -12,7 +12,7 @@ import { VERSAO } from './versao.js';
 // Cofre temporário: cada teste aponta OBSIDIAN_VAULT para uma pasta nova e vazia.
 const novoCofre = () => { const d = mkdtempSync(join(tmpdir(), 'cofre-')); process.env.OBSIDIAN_VAULT = d; process.env.CLAUDE_PROJECT_DIR = mkdtempSync(join(tmpdir(), 'sessao-vazia-')); return d; };
 const PROMPT = `${cofre.SECOES_PROMPT.join('\n')}\n${'x'.repeat(200)}`;
-const dadosCard = (o = {}) => ({ nome: 'E1 · primeiro', severidade: 'Baixo', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a.js', problema: 'p', prompt: PROMPT, criterios: ['c1', 'c2'], validacao: 'v', ...o });
+const dadosCard = (o = {}) => ({ nome: 'E1 · primeiro', severidade: 'Baixo', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a.js', ia_recomendada: 'Sonnet 5.5 · High', problema: 'p', prompt: PROMPT, criterios: ['c1', 'c2'], validacao: 'v', ...o });
 const criaProjeto = (nome = 'Sistema A', sigla = 'AAA') => cofre.createProject({ nome, sigla, origem: 'D:\\x\\sistema-a' });
 // Caminho do arquivo do card "SIGLA-NN - título.md", achado pelo ID.
 // Acha o arquivo do card na raiz do projeto ou numa subpasta de status.
@@ -71,14 +71,52 @@ test('pickNext retoma card "Em andamento" antes de abrir um novo', () => {
   assert.equal(livre.retomada, false);
 });
 
-test('orientacao monta a linha da IA recomendada e lista skills e MCP do prompt', () => {
-  const prompt = '# OBJETIVO\nx\n\n# SKILLS E MCP (use se estiverem disponíveis)\n- Skill `frontend-design`: layout, na tarefa 1.\n- MCP Playwright: validação.\nSe algum não estiver disponível, siga sem ele.\n\n# TAREFAS (na ordem)\n- não é skill';
-  const o = orientacao({ tar: 'APP-9', nome: 'E2 · tela de login', ia_recomendada: 'Sonnet 5.5 · High' }, prompt);
-  assert.equal(o.linha, 'APP-9 (E2, tela de login): IA recomendada Sonnet 5.5 · High. Troque com /model sonnet e /effort high e me peça para começar.');
-  assert.deepEqual(o.skills_e_mcp, ['Skill `frontend-design`: layout, na tarefa 1.', 'MCP Playwright: validação.']);
-  const sem = orientacao({ tar: 'APP-1', nome: 'Sem código', ia_recomendada: null }, '');
-  assert.match(sem.linha, /^APP-1 \(Sem código\): card sem "IA recomendada"/);
+test('orientacao monta a ficha de aprovação com modelo, nível, resumo e pergunta final', () => {
+  const prompt = '# OBJETIVO\nx\n\n# SKILLS E MCP (use se estiverem disponíveis)\n- Skill `ecc:security-review`: revisão.\n- MCP Playwright: validação.\nSe algum não estiver disponível, siga sem ele.\n\n# TAREFAS (na ordem)\n1. `a.js:10` — Problema: x. Correção: y.\n# ESCOPO E PARADA\nPode alterar: só a.js e testes.\nNão toque: a regra por CPF.\nMenor mudança possível.\nPare e pergunte se: faltar a coluna do IP.\n# CRITÉRIOS DE ACEITE\n- [ ] bloqueia por IP\n- [ ] teste passa\n# VALIDAÇÃO\nnpm test';
+  const o = orientacao({ tar: 'APP-9', nome: 'E2 · tela de login', severidade: 'Médio', status: 'A fazer', ia_recomendada: 'Sonnet 5.5 · High' }, prompt, { texto: '# E2\n\n## Problema e impacto\n\nA checagem só conta por CPF.\n\nDepende de: nenhuma.\n\n## Prompt', deps: [] });
+  assert.equal(o.apresentar, [
+    'APP-9 (E2 · tela de login), severidade Médio, sem dependências.',
+    'IA recomendada: Sonnet 5.5 · High · skill ecc:security-review · MCP Playwright. Esta sessão está em <MODELO ATUAL>. Você pode trocar com /model sonnet e /effort high, ou seguir em <MODELO ATUAL>. <DISPONIBILIDADE>',
+    'Problema: A checagem só conta por CPF.',
+    'O que o card pede:\n1. `a.js:10` — Problema: x. Correção: y.',
+    'Escopo: só a.js e testes.',
+    'Preservar: a regra por CPF.',
+    'Para e pergunta se: faltar a coluna do IP.',
+    'Critérios: bloqueia por IP; teste passa',
+    'Posso marcar o card como Em andamento e começar?',
+  ].join('\n'));
+  assert.deepEqual([o.modelo, o.nivel, o.comandos_para_trocar], ['Sonnet 5.5', 'High', ['/model sonnet', '/effort high']]);
+  assert.deepEqual(o.skills_e_mcp, ['Skill `ecc:security-review`: revisão.', 'MCP Playwright: validação.']);
+  const sem = orientacao({ tar: 'APP-1', nome: 'Sem código', ia_recomendada: null }, '', { deps: ['APP-0'] });
+  assert.match(sem.apresentar, /depende de APP-0\.\nIA recomendada: o card não tem modelo e nível válidos/);
+  assert.equal(sem.modelo, null);
+  assert.deepEqual(sem.comandos_para_trocar, []);
   assert.deepEqual(sem.skills_e_mcp, []);
+});
+
+test('parseIA exige modelo conhecido e nível válido', () => {
+  assert.equal(parseIA('Opus 5.6 · XHigh').ok, true);
+  for (const v of ['Opus', 'Sonnet 5.5 · alto', 'GPT · High', '', null]) assert.equal(parseIA(v).ok, false, String(v));
+});
+
+test('criar_tarefa recusa IA recomendada ausente ou sem modelo e nível', async () => {
+  novoCofre();
+  await criaProjeto();
+  await assert.rejects(criaCard('AAA', { ia_recomendada: undefined }), /IA recomendada inválida/);
+  await assert.rejects(criaCard('AAA', { ia_recomendada: 'Sonnet 5.5' }), /IA recomendada inválida/);
+});
+
+test('iniciar_tarefa de card sem IA recomendada válida pede uma e a grava no card', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  const c = await criaCard('AAA');
+  const arq = arqDe(dir, 'Sistema A', c.tar);
+  writeFileSync(arq, readFileSync(arq, 'utf8').replace(/^ia_recomendada: .*\n/m, '')); // card legado
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: c.tar, aprovado: true }), /não tem IA recomendada válida/);
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: c.tar, aprovado: true, ia_recomendada: 'rápido' }), /IA recomendada inválida/);
+  const r = await ferramentas.iniciar_tarefa.fn({ tar: c.tar, aprovado: true, ia_recomendada: 'Haiku 5.5 · Low' });
+  assert.equal(r.ia_recomendada, 'Haiku 5.5 · Low');
+  assert.match(readFileSync(arqDe(dir, 'Sistema A', c.tar), 'utf8'), /ia_recomendada: "Haiku 5\.5 · Low"/);
 });
 
 test('casarProjeto liga o repositório ao projeto dele e recusa o que não é dele', () => {
@@ -211,10 +249,11 @@ test('criar_tarefa grava SIGLA-N.md na pasta do projeto, troca TAR-N pelo ID e n
   assert.match(md, /Commit: AAA-01 descrição e fecha AAA-01/);
   assert.doesNotMatch(md, /TAR-N/);
   const lido = await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' });
-  assert.equal(lido.prompt, prompt.replace(/TAR-N/g, 'AAA-01'));
+  assert.equal(lido.prompt, null); // portão: card "A fazer" não entrega o prompt
+  assert.match(lido.prompt_bloqueado, /iniciar_tarefa/);
   assert.deepEqual(lido.criterios, [{ texto: 'c1', feito: false }, { texto: 'c2', feito: false }]);
   assert.equal(lido.status, 'A fazer');
-  assert.equal(lido.ia_recomendada, null);
+  assert.equal(lido.ia_recomendada, 'Sonnet 5.5 · High');
 });
 
 test('criar_tarefa recusa prompt sem o esqueleto, nome repetido e deixa recriar o de um card Arquivada', async () => {
@@ -238,8 +277,15 @@ test('iniciar, listar e fechar: o status vai para o arquivo e a fila acompanha',
   assert.deepEqual(prox.bloqueadas, [{ tar: 'AAA-02', nome: 'E2 · segundo', espera: ['AAA-01'] }]);
   assert.ok(prox.antes_de_executar);
   assert.equal((await cofre.findTask('AAA-01')).status, 'A fazer'); // ler não inicia
-  assert.equal(await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01' }), 'AAA-01 → Em andamento');
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01' }), /só inicio card "A fazer"/);
+  assert.equal(prox.proxima.prompt, null);
+  assert.equal(prox.proxima.corpo, undefined);
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01' }), /Sem aprovado: true/);
+  assert.equal((await cofre.findTask('AAA-01')).status, 'A fazer');
+  const ini = await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true });
+  assert.equal(ini.status, 'Em andamento');
+  assert.match(ini.prompt, /# PAPEL/); // o prompt só sai daqui
+  assert.match((await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' })).prompt, /# PAPEL/); // Em andamento: retomada tem o prompt
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true }), /só inicio card "A fazer"/);
   assert.equal((await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' })).retomada, true);
   assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'o c2' }), 'AAA-01 → Em andamento');
   const parcial = await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' });
@@ -376,7 +422,7 @@ test('com escopo do repositório, nenhuma ferramenta lê nem grava card de outro
     await assert.rejects(ferramentas.listar_tarefas.fn({ projeto: 'BBB' }), /Esta sessão é do projeto Sistema A \(AAA\).*Sistema B/);
     await assert.rejects(ferramentas.proxima_tarefa.fn({ projeto: 'Sistema B' }), /não leio nem gravo card/);
     await assert.rejects(ferramentas.ler_tarefa.fn({ tar: 'BBB-01' }), /não leio nem gravo card/);
-    await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'BBB-01' }), /não leio nem gravo card/);
+    await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'BBB-01', aprovado: true }), /não leio nem gravo card/);
     await assert.rejects(criaCard('BBB', { nome: 'novo' }), /não leio nem gravo card/);
     assert.equal((await cofre.findTask('BBB-01')).status, 'A fazer');
     assert.equal((await ferramentas.listar_tarefas.fn({ projeto: 'AAA' })).sigla, 'AAA');
@@ -431,7 +477,7 @@ test('o card muda de pasta com o status (Em andamento, Concluída, Arquivada); A
   await criaCard('MMM', { nome: 'E2 · b' });
   const p = join(dir, 'Sistema M');
   assert.ok(existsSync(join(p, 'Em andamento')), 'pastas de status já nascem com o projeto');
-  await ferramentas.iniciar_tarefa.fn({ tar: 'MMM-01' });
+  await ferramentas.iniciar_tarefa.fn({ tar: 'MMM-01', aprovado: true });
   assert.ok(readdirSync(join(p, 'Em andamento')).some((f) => f.startsWith('MMM-01 - ')));
   assert.ok(!readdirSync(join(p, 'A fazer')).some((f) => f.startsWith('MMM-01 - ')));
   await ferramentas.fechar_tarefa.fn({ tar: 'MMM-01', veredito: 'CONCLUIDA' });
@@ -537,7 +583,7 @@ test('escopo: sessão do projeto A recusa o projeto B em TODAS as ferramentas de
     await assert.rejects(f.listar_tarefas.fn({ projeto: 'BBB' }), REC);
     await assert.rejects(f.proxima_tarefa.fn({ projeto: 'BBB' }), REC);
     await assert.rejects(f.ler_tarefa.fn({ tar: 'BBB-01' }), REC);
-    await assert.rejects(f.iniciar_tarefa.fn({ tar: 'BBB-01' }), REC);
+    await assert.rejects(f.iniciar_tarefa.fn({ tar: 'BBB-01', aprovado: true }), REC);
     await assert.rejects(f.fechar_tarefa.fn({ tar: 'BBB-01', veredito: 'CONCLUIDA' }), REC);
     await assert.rejects(f.conferir_tarefa.fn({ tar: 'BBB-01', repo: sessao }), REC);
     await assert.rejects(f.opcoes_projeto.fn({ projeto: 'BBB' }), REC);
@@ -620,7 +666,7 @@ test('mover o card de pasta não sobrescreve um arquivo de mesmo nome', async ()
   const destino = join(dir, 'Sistema A', 'Em andamento', basename(arq));
   mkdirSync(join(dir, 'Sistema A', 'Em andamento'), { recursive: true });
   writeFileSync(destino, 'cópia que não pode sumir');
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01' }), /Não movi .* já existe um arquivo com esse nome/);
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true }), /Não movi .* já existe um arquivo com esse nome/);
   assert.equal(readFileSync(destino, 'utf8'), 'cópia que não pode sumir');
   assert.match(readFileSync(arq, 'utf8'), /status: "A fazer"/); // o card ficou como estava
 });
@@ -647,7 +693,7 @@ test('fechar_tarefa atualiza o _projeto.md e o bloco Andamento do SIGLA-00, sem 
   await criaCard('AAA', { nome: 'E2 · b' });
   const proj = () => readFileSync(join(dir, 'Sistema A', '_projeto.md'), 'utf8');
   const diag = () => readFileSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'), 'utf8');
-  await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01' });
+  await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true });
   await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
   assert.match(proj(), /status: "Em correção"/);
   assert.match(proj(), /progresso: "1 de 2"/);
