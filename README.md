@@ -21,7 +21,7 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `iniciar_tarefa` | Muda o card para "Em andamento". |
 | `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; preenche `IA recomendada` (modelo por card). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o ID do card e os arquivos tocados. |
-| `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. |
+| `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. Em CONCLUIDA, `repo` exige commit que cite o card; `sem_commit: true` dispensa (card sem código). |
 
 O plugin também leva a skill `prompt-master` ([nidhinjs/prompt-master](https://github.com/nidhinjs/prompt-master), MIT, em `skills/prompt-master/`): ela redige o conteúdo dos prompts dos cards em todo projeto, sem instalar nada à parte.
 

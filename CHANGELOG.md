@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.10.1 · 2026-12-22
+- A skill, as instruções do servidor e o README passam a mandar usar `repo` em `fechar_tarefa` CONCLUIDA e explicam `sem_commit`. Só texto. Fecha TPM-08.
+
 ## 4.10.0 · 2026-12-22
 - **`fechar_tarefa` CONCLUIDA confere o git.** Novo parâmetro `repo`: com ele, recuso fechar como Concluída se nenhum commit citar o ID do card (sem gravar nada). `sem_commit: true` dispensa a checagem quando o card não gera código. Sem `repo`, fecha como antes e devolve um aviso. PARCIAL e NAO_CONCLUIDA não mudam.
 - **Mover o card de pasta não sobrescreve.** Se já existe um arquivo com o mesmo nome na pasta de destino, `reescreve` recusa antes de gravar e o card fica como estava.
