@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.5.1 · 2026-12-22
+- `nomeDePasta` não devolve mais nome reservado do Windows (CON, PRN, AUX, NUL, COM1-9, LPT1-9, com ou sem extensão): ganha o sufixo " (projeto)". Fecha TPM-01.
+
 ## 4.5.0 · 2026-12-22
 - Pastas por status, automáticas em todos os projetos: o card muda de pasta quando o status muda (`Em andamento/`, `Concluída/`, `Arquivada/`); "A fazer" fica na raiz do projeto. A pasta é criada na primeira vez que um card chega nela.
 - Busca por ID, listagem, fila e numeração varrem a raiz e as 3 subpastas. O status do frontmatter continua sendo a fonte da verdade: card movido à mão para outra pasta mantém o status do arquivo.

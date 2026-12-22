@@ -132,7 +132,12 @@ export async function siglasDoCofre() {
 }
 
 // Pasta nova com o nome do projeto. Nome do sistema com caractere que o sistema de arquivos não aceita vira "-".
-export const nomeDePasta = (nome) => String(nome).replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().replace(/^[. ]+|[. ]+$/g, ''); // ponto no início escondia a pasta (.obsidian, .git)
+const RESERVADO_WIN = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+// ponto no início escondia a pasta (.obsidian, .git); nome reservado do Windows (CON, NUL, COM1...) ganha sufixo, com ou sem extensão
+export const nomeDePasta = (nome) => {
+  const n = String(nome).replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().replace(/^[. ]+|[. ]+$/g, '');
+  return RESERVADO_WIN.test(n.split('.')[0].trim()) ? `${n} (projeto)` : n;
+};
 
 export async function createProject({ nome, sigla, origem, stack, ferramenta_destino, hoje = new Date().toISOString().slice(0, 10) }) {
   const id = String(sigla || '').trim().toUpperCase();

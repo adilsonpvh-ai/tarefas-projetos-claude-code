@@ -438,3 +438,13 @@ test('o card muda de pasta com o status (Em andamento, Concluída, Arquivada); A
   await cofre.setStatus(await cofre.findTask('MMM-02'), 'Arquivada');
   assert.ok(readdirSync(join(p, 'Arquivada')).some((f) => f.startsWith('MMM-02 - ')));
 });
+
+test('nomeDePasta evita nomes reservados do Windows e createProject usa o nome tratado', async () => {
+  for (const r of ['Con', 'nul', 'COM1', 'lpt9.txt']) assert.match(cofre.nomeDePasta(r), /\(projeto\)$/);
+  assert.equal(cofre.nomeDePasta('Pagamentos IAAMO'), 'Pagamentos IAAMO');
+  assert.equal(cofre.nomeDePasta('Console'), 'Console');
+  const dir = novoCofre();
+  const r = await cofre.createProject({ nome: 'Con', sigla: 'CON', origem: 'x' });
+  assert.equal(r.id, 'Con (projeto)');
+  assert.ok(existsSync(join(dir, 'Con (projeto)', '_projeto.md')));
+});
