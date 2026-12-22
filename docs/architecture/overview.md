@@ -4,8 +4,9 @@
 
 | Bloco | Papel |
 |---|---|
-| `mcp-tarefas-projetos/server.js` | Registra as 8 ferramentas MCP (schemas `zod`), aplica as regras de status e chama `plane.js` e `git`. |
-| `mcp-tarefas-projetos/plane.js` | Cliente da API REST do Plane: resolve project e state, consulta e cria work items, lê e grava `description_html`. |
+| `mcp-tarefas-projetos/server.js` | Só registra as ferramentas de `tools.js` no SDK MCP (com o tratamento de erro) e conecta no stdio. |
+| `mcp-tarefas-projetos/tools.js` | As 11 ferramentas MCP (schemas `zod` e handlers): aplicam as regras de status e chamam `plane.js` e `git`. Sem efeito ao importar, por isso os testes as chamam direto. |
+| `mcp-tarefas-projetos/plane.js` | Cliente da API REST do Plane: resolve project e state (cria os 5 states que faltam: A fazer, Em andamento, Concluída, Arquivada, Cancelada), consulta e cria work items, lê e grava `description_html`. |
 | `mcp-tarefas-projetos/queue.js` | `pickNext`: função pura que escolhe a próxima tarefa liberada. |
 | `skill/tarefas-projetos/SKILL.md` | Regras de uso para o Claude (próxima, criar, conferir, ver a tela). Instalada como skill pessoal, fora do plugin (ADR 0001). |
 | `.claude-plugin/` | `plugin.json` (MCP, `userConfig`, hosts de rede) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`). |
@@ -28,7 +29,7 @@
 
 ## Conceitos transversais
 
-- **Erros:** `server.js` captura toda exceção e devolve `isError` com `Erro: <mensagem>`; as mensagens dizem o que fazer (ex.: integração não conectada à página).
+- **Erros:** `server.js` captura toda exceção das ferramentas e devolve `isError` com `Erro: <mensagem>`; as mensagens dizem o que fazer (ex.: integração não conectada à página).
 - **Datas:** a nota "O que falta" é datada com `toISOString().slice(0, 10)`, ou seja, data em UTC.
 - **Idioma:** mensagens e textos gravados em português do Brasil.
 - **Auth:** chave de API pessoal do Plane no cabeçalho `X-API-Key` (ver `operations/security.md`).

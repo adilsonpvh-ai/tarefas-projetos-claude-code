@@ -7,7 +7,7 @@
 | Vazamento da chave de API do Plane | Chave só em variável de ambiente, vinda do `userConfig` sensível do plugin (keychain); nunca em arquivo, log ou mensagem de erro | `plugin.json`, `plane.js` (`call`) |
 | Chave vazando por redirecionamento ou em claro | `X-API-Key` é cabeçalho próprio e o `fetch` não o remove ao redirecionar: `PLANE_BASE_URL` tem de ser https (http só em localhost) e a chamada recusa redirecionamento (`redirect: 'error'`) | `plane.js` (`baseUrl`, `call`) |
 | Card pela metade quando a descrição não grava | O card é movido para um state do grupo `cancelled` em vez de ficar vazio na fila | `plane.js` (`createTask`) |
-| Anexo malicioso vindo de print | `prints` não é suportado: o MCP recusa em vez de ler arquivo do disco | `server.js` (`criar_tarefa`) |
+| Anexo malicioso vindo de print | `criar_tarefa` não tem parâmetro de anexo: o MCP nunca lê arquivo do disco para o card | `server.js` (`criar_tarefa`) |
 | Instrução maliciosa dentro do prompt de um card | Não mitigado no código: o prompt é executado pelo Claude como está. Só quem tem acesso ao workspace escreve no card | — |
 | Comando arbitrário via git | `execFile` com argumentos em lista, sem shell | `server.js` (`conferir_tarefa`) |
 

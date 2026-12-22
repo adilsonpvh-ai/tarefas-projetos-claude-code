@@ -9,14 +9,15 @@ Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `projeto_do_rep
 
 O identificador do card é o do Plane: `SIGLA-N` (ex.: `APP-12`), único por projeto. Cite sempre o ID completo; não existe numeração global.
 
-Responda em português. **Cada repositório tem o seu projeto no Plane.** Antes de listar, pegar a fila ou criar card, chame `projeto_do_repositorio(repo)` com o caminho absoluto da pasta de trabalho e use o projeto devolvido em todas as ferramentas (`projeto`). Ele procura `Plane: SIGLA` no CLAUDE.md/AGENTS.md, depois a linha Origem do projeto, depois nome ou sigla igual ao da pasta. Se o usuário nomear o projeto no pedido ("grave no Sistema de Prompts"), use esse (`listar_projetos` confirma a sigla). Se recusar por **mais de um**, mostre `listar_projetos` e pergunte qual é. Se recusar por **nenhum projeto**, o sistema é novo: proponha o projeto (nome do sistema, sigla de 2 a 5 letras, Origem = caminho absoluto da pasta, Stack e Ferramenta de destino que você souber), espere o ok do usuário e chame `criar_projeto`; depois siga com o projeto criado. Um projeto por sistema; nunca crie card em projeto de outro repositório. Achado o projeto, se o CLAUDE.md ainda não tiver `Plane: SIGLA`, ofereça acrescentar essa linha (só com o ok do usuário).
+Responda em português. **Cada repositório tem o seu projeto no Plane.** Antes de listar, pegar a fila ou criar card, chame `projeto_do_repositorio(repo)` com o caminho absoluto da pasta de trabalho e use o projeto devolvido em todas as ferramentas (`projeto`). Ele procura `Plane: SIGLA` no CLAUDE.md/AGENTS.md, depois a linha Origem do projeto, depois nome ou sigla igual ao da pasta. O `Plane: SIGLA` fica sozinho numa linha do arquivo. Se o usuário nomear o projeto no pedido ("grave no Sistema de Prompts"), use esse (`listar_projetos` confirma a sigla). Se recusar por **mais de um**, mostre `listar_projetos` e pergunte qual é. Se recusar por **nenhum projeto**, o sistema é novo: proponha o projeto (nome do sistema, sigla de 2 a 5 letras, Origem = caminho absoluto da pasta, Stack e Ferramenta de destino que você souber), espere o ok do usuário e chame `criar_projeto`; depois siga com o projeto criado. Um projeto por sistema; nunca crie card em projeto de outro repositório. Achado o projeto, se o CLAUDE.md ainda não tiver `Plane: SIGLA`, ofereça acrescentar essa linha (só com o ok do usuário).
 
 ## Regras que valem sempre
 
 - Um card = uma etapa. O título leva o código da etapa: `<código> · <tarefa>`.
+- Crie os cards sempre de cima para baixo, na sequência de execução (a etapa 1 primeiro, a última por último), para a lista do Plane ficar na ordem certa. Card de teste vai por último.
 - Nunca altere card "Concluída" ou "Arquivada" sem pedido explícito do usuário.
 - Só cite arquivo, linha, skill ou comando que você confirmou neste repositório.
-- Commit: `APP-12 descrição` ao começar e `fecha APP-12` ao terminar (o ID real do card).
+- Commit só com pedido do usuário; quando pedir, cite o card (`APP-12 descrição`, e `fecha APP-12` no commit final).
 - Não escreva OK se os testes não rodaram.
 
 ## 1. Próxima tarefa
@@ -25,13 +26,13 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
 
 1. **Ler sem iniciar.** Fila: `proxima_tarefa(projeto)`. Card pelo ID ("faça o APP-12"): `ler_tarefa(tar)`. Nenhuma das duas muda o status por padrão. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
 2. **Orientação antes de executar (sempre, mesmo que a sessão já esteja no modelo recomendado).** Mostre o `antes_de_executar` devolvido:
-   - a `linha`, terminada com `Esta sessão está em <modelo atual>.`. Ex.: `APP-15 (E15, portão de entrega local): IA recomendada Sonnet 5.5 · High. Troque com /model sonnet e /effort high e me peça para começar. Esta sessão está em Opus 5.5.`;
+   - a `linha`, terminada com `Esta sessão está em <modelo atual>.`. Ex.: `APP-15 (E15, portão de entrega local): IA recomendada Sonnet · High. Troque com /model sonnet e /effort high e me peça para começar. Esta sessão está em Opus.`;
    - o ID das dependências;
    - `skills_e_mcp` do card, marcando cada um como disponível ou não nesta sessão; o que faltar, diga como instalar ou conectar. Lista vazia: "Nenhuma skill ou MCP específico".
-   Card sem "IA recomendada": aplique a tabela da skill `ia-recomendada-tarefas` e diga que o card não tinha o campo.
+   Card sem "IA recomendada": aplique a tabela da seção 2 (passo `ia_recomendada`) e diga que o card não tinha o campo.
    Vários cards pedidos: uma orientação por card, na ordem de execução.
    **Pare aqui e espere o ok.** Não inicie, não marque "Em andamento" e não edite nada antes disso.
-3. Depois do ok: `iniciar_tarefa(tar)` se o card estiver "A fazer". Se for `retomada: true` (já estava "Em andamento", interrompido ou PARCIAL), rode `conferir_tarefa` para ver o que já foi feito e execute só o que falta.
+3. Depois do ok: `iniciar_tarefa(tar)` se o card estiver "A fazer". `retomada: true` vem de `proxima_tarefa` quando o card já estava "Em andamento" (interrompido ou PARCIAL); `ler_tarefa` de um card "Em andamento" é o mesmo caso. Nos dois, rode `conferir_tarefa` para ver o que já foi feito e execute só o que falta.
    Execute o prompt do card exatamente como está (ele já traz escopo, parada, critérios e validação).
 4. Ao terminar, faça a seção 3 (conferir e fechar) na mesma resposta, sem esperar pedido: todos os critérios com evidência e testes passando → `CONCLUIDA`; qualquer pendência → `PARCIAL`.
 5. Ao encerrar um card, chame `proxima_tarefa(projeto)` (não inicia) e termine a resposta com `Pela fila, o próximo é:` seguido da orientação do passo 2 para esse card.
@@ -57,9 +58,9 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
    Antes de criar, chame `listar_tarefas(projeto)`: se já existir card com o mesmo nome, não duplique; avise e mostre o ID existente.
    Escreva o prompt de cada etapa confirmada no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o marcador `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo ID real do Plane. Em "Depende de", use o ID real dos cards anteriores.
    O card herda as labels `Área:`, `Esp:` e `Prompt:`, que são do project. `criar_tarefa` recusa valor que o projeto não tem e lista as opções; valor novo vem de uma label criada no Plane (`Esp: <valor>`); o padrão sempre vale e as labels que faltarem são criadas ao gravar o card.
-   Achado visual: `prints` não é suportado no Plane. Guarde as capturas fora do repositório, cite os caminhos em "Onde" e descreva a diferença no prompt.
-   **Redação do prompt (`prompt-master`).** Se a skill `prompt-master` estiver instalada, use-a para redigir e enxugar o texto de cada seção do esqueleto antes do `criar_tarefa`. A ferramenta de destino é a "Ferramenta de destino" da pasta do sistema; não pergunte de novo. O esqueleto e as 9 seções valem sempre: não use o formato de saída dela ("🎯 Target", aviso de ferramenta agêntica) nem troque as seções por um bloco único. Sem a skill, escreva direto no esqueleto.
-   Envie também `ia_recomendada` em todo card (se a skill `ia-recomendada-tarefas` estiver instalada, siga a tabela dela). Sem ela: Haiku 5.5 · Low para ajuste mecânico em um arquivo; Sonnet 5.5 · Medium para correção comum em poucos arquivos; Sonnet 5.5 · High para vários arquivos ou lógica de negócio; Opus 5.5 · High para segurança, banco, migração ou severidade Crítico; Opus 5.5 · Max para refatoração ampla ou bug sem causa conhecida. Na dúvida entre dois níveis, suba se a severidade for Alto ou Crítico. Se a base não tiver a coluna, a ferramenta ignora o campo. Ao mostrar `ler_tarefa` ou `proxima_tarefa`, diga a IA recomendada antes do prompt.
+   Achado visual: `criar_tarefa` não tem parâmetro de imagem. Guarde as capturas fora do repositório, cite os caminhos em "Onde" e descreva a diferença no prompt.
+   **Redação do prompt (`prompt-engineer:prompt-engineer`).** Se a skill estiver instalada, use-a para redigir e enxugar o texto de cada seção do esqueleto antes do `criar_tarefa`; sem ela, escreva direto no esqueleto. A ferramenta de destino é a "Ferramenta de destino" do projeto; não pergunte de novo. O esqueleto e as 9 seções obrigatórias valem sempre: não troque as seções por um bloco único.
+   Envie também `ia_recomendada` em todo card, pela tabela: Haiku · Low para ajuste mecânico em um arquivo; Sonnet · Medium para correção comum em poucos arquivos; Sonnet · High para vários arquivos ou lógica de negócio; Opus · High para segurança, banco, migração ou severidade Crítico; Opus · Max para refatoração ampla ou bug sem causa conhecida. Na dúvida entre dois níveis, suba se a severidade for Alto ou Crítico. Ao mostrar `ler_tarefa` ou `proxima_tarefa`, diga a IA recomendada antes do prompt.
    **Skills e MCP no prompt.** Indique só o que resolve uma tarefa concreta da etapa, sempre como opcional, dizendo para quê e em qual tarefa. Primeiro as skills do próprio projeto (`.claude/skills/`, citadas no AGENTS.md ou CLAUDE.md). Depois, pelo achado:
 
    | Achado | Skill | MCP |
@@ -80,56 +81,46 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
 
 ### Esqueleto do prompt
 
+`TAR-N` é só o ID do próprio card (COMMITS e AVISO NO CHAT): a ferramenta troca todo `TAR-N` do texto pelo ID real. Em "Depende de" use o ID real da etapa anterior (ex.: `APP-11`), nunca `TAR-N`. Sem linhas em branco dentro do prompt: o editor do Plane corta o bloco de código na primeira.
+
 ```
 # ETAPA [código] · [tarefa]
-Depende de: [TAR-N | nenhuma]
-
+Depende de: [SIGLA-N da etapa anterior | nenhuma]
 # PAPEL
 Especialista sênior em [stack/área].
-
 # CONTEXTO
 Sistema: [nome] — [o que faz]. Stack: [...].
 Versão: commit [hash]. Se algo mudou, localize pelo conteúdo.
 Preservar: [o que já funciona].
-
 # OBJETIVO
 [Resultado esperado em 1–2 frases.]
-
 # ANTES DE EDITAR (ordem fixa)
 1. Leia [instruções de agentes] e siga; se contradisserem este prompt, pare e avise.
 2. Abra só o citado em TAREFAS e chamadas diretas.
 3. Escreva o plano em até 5 linhas e siga direto para a edição.
-
 # SKILLS E MCP (use se estiverem disponíveis)
 - Skill `[nome]` ([caminho, se for do projeto]): [para quê], na tarefa [N].
 - MCP [nome]: [para quê], na tarefa [N] ou na validação.
 Se algum não estiver disponível, siga sem ele e avise no final.
 (Se nenhum: "Nenhuma skill ou MCP específico para esta etapa.")
-
 # TAREFAS (na ordem)
 1. `[arquivo:linha ou tela/elemento]` — Problema: [...]. Correção: [...].
-
 # ESCOPO E PARADA
 Pode alterar: [lista fechada].
 Não toque: [lista].
 Menor mudança que cumpre os critérios. Não refatore nem adicione dependência fora da tarefa.
 Pare e pergunte se: referência não existir; precisar editar fora da lista; exigir mudança de banco ou nova dependência; quebrar teste existente; mesma falha persistir após 2 tentativas.
-
 # CRITÉRIOS DE ACEITE
 - [ ] [condição verificável por comando ou na tela]
-
 # VALIDAÇÃO
 [Comandos.] Não desative testes nem silencie erros para passar.
-
 # COMMITS
-Cite o card na mensagem do commit: `TAR-N descrição` ao começar e `fecha TAR-N` ao terminar.
-
+Só commite se o usuário pedir. Então cite o card: `TAR-N descrição` e `fecha TAR-N` no commit final. Sem pedido, não commite.
 # AVISO NO CHAT
 Sua última mensagem neste chat deve começar com uma destas linhas:
 - `TAR-N OK`: todos os critérios de aceite cumpridos e os testes rodaram e passaram.
 - `TAR-N COM PENDÊNCIA`: algo ficou sem fazer, um teste falhou ou não pôde ser rodado.
 Em seguida, em até 6 linhas: o que foi feito, quais testes rodaram e o resultado, e o que falta.
-
 # ENTREGA
 Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendências.
 ```
@@ -137,14 +128,15 @@ Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendên
 ## 3. Conferir
 
 1. `conferir_tarefa(tar, repo)` com o caminho absoluto do repositório.
-2. Sem commits: veredito NAO_CONCLUIDA, sem olhar mais nada.
-3. Com commits: verifique cada critério no código ou rodando o comando de validação do card. Critério visual só conta com a tela vista (seção 4).
+2. Sem commits: olhe `nao_commitado` e verifique os critérios no código mesmo assim (o trabalho pode estar feito e sem commit; avise que está sem commit). Só dê NAO_CONCLUIDA se nada foi feito.
+3. Verifique cada critério no código ou rodando o comando de validação do card. Critério visual só conta com a tela vista (seção 4).
 4. Mostre a tabela `Critério | Atende? | Evidência` e chame `fechar_tarefa` em seguida, sem pedir confirmação:
    - todos com evidência → `CONCLUIDA`;
    - parte → `PARCIAL`, com `criterios_atendidos` (obrigatório, ao menos um) e `o_que_falta`;
    - nada → `NAO_CONCLUIDA`, com `o_que_falta`.
    Na dúvida, PARCIAL.
-5. Se ficou PARCIAL e o que falta é claro, ofereça criar o card complementar (seção 2) só com o que falta.
+   Se `criterios` vier vazio, o card perdeu a lista de critérios (o Plane reescreve a lista quando alguém salva o card na interface): `CONCLUIDA` é recusada. Peça ao usuário para refazer a lista de marcar em "Critérios de aceite" ou feche como `PARCIAL`.
+5. PARCIAL mantém o card "Em andamento": a próxima sessão o retoma pela fila (`proxima_tarefa` devolve `retomada: true`). Só crie card complementar (seção 2) se o usuário pedir.
 
 ## 4. Ver a tela rodando
 

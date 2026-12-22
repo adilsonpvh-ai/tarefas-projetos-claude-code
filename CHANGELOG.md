@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.3.0 · 2026-12-22
+- **Card que aparecia vazio:** o prompt não é mais gravado com linha em branco (o editor do Plane cortava o bloco nela) e a leitura reconstrói o prompt e os critérios de cards já salvos no editor. A lista de critérios usa a forma nativa de marcar do Plane.
+- `criar_projeto` cria os states A fazer, Em andamento, Concluída, Arquivada e Cancelada que faltarem (`states_criados`); `stateFor` tenta criá-los antes de falhar; o status Arquivada usa o state Arquivada.
+- `fechar_tarefa` recusa CONCLUIDA em card sem critérios legíveis e recusa card já Concluída sem `reabrir`. `criar_tarefa` recusa nome repetido; o parâmetro `prints` saiu.
+- `conferir_tarefa` casa o ID do card sem confundir com outro sistema; dependências de outro projeto aparecem em `dependencias_ignoradas`.
+- Casamento de projeto pelo repositório mais exato, recarga do cache de projetos, resposta não JSON do Plane vira erro claro.
+- Versão única (`package.json`) mostrada nas instruções do servidor; link do card sem barra dupla.
+- Ferramentas movidas para `tools.js` (ADR 0002); skill ajustada (TAR-N, conferir sem commit, fluxo de PARCIAL).
+
 ## 3.2.0 · 2026-12-21
 - Novo `criar_projeto`: sistema novo ganha o seu próprio projeto no Plane (nome, sigla, descrição com Status, Origem, Stack e Ferramenta de destino). A skill propõe, espera o ok do usuário e cria; recusa nome ou sigla repetidos.
 - A skill grava o card no projeto do repositório ou no que o usuário nomear no pedido; sistema sem projeto vira projeto novo, nunca cai em outro.

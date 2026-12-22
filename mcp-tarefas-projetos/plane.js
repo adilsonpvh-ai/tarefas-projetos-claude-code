@@ -15,16 +15,17 @@ export function baseUrl() {
   const raw = process.env.PLANE_BASE_URL;
   if (!raw) throw new Error('PLANE_BASE_URL não definido: informe a URL da sua instância do Plane (ex.: https://plane.exemplo.org) na configuração do plugin.');
   let url;
-  try { url = new URL(raw); } catch { throw new Error(`PLANE_BASE_URL não é uma URL válida: ${raw}`); }
+  try { url = new URL(raw.trim()); } catch { throw new Error(`PLANE_BASE_URL não é uma URL válida: ${raw}`); }
   const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
     throw new Error(`PLANE_BASE_URL precisa usar https (a chave da API viaja no cabeçalho da requisição): ${raw}`);
   }
-  return raw.replace(/\/+$/, '');
+  return raw.trim().replace(/\/+$/, '');
 }
 
 export function workspace() {
-  const slug = process.env.PLANE_WORKSPACE;
+  // Barra ou espaço no slug gerava links com "//" (https://host//slug/...).
+  const slug = String(process.env.PLANE_WORKSPACE ?? '').trim().replace(/^\/+|\/+$/g, '');
   if (!slug) throw new Error('PLANE_WORKSPACE não definido: informe o slug do workspace do Plane na configuração do plugin.');
   return slug;
 }
@@ -73,7 +74,8 @@ async function call(method, path, body) {
   }
   const text = await res.text();
   let json;
-  try { json = JSON.parse(text); } catch { json = { error: text.slice(0, 300) }; }
+  try { json = text ? JSON.parse(text) : {}; } catch { json = res.ok ? null : { error: text.slice(0, 300) }; } // 204 vazio é sucesso
+  if (json === null) throw new Error(`O Plane respondeu ${res.status} com algo que não é JSON (proxy, tela de login ou URL errada?): "${text.slice(0, 100)}"`);
   if (!res.ok) {
     const hint = res.status === 401 || res.status === 403
       ? ' (a chave da API do Plane é válida e tem acesso a este workspace?)'
@@ -114,7 +116,8 @@ const qs = (o) => Object.entries(o).filter(([, v]) => v != null && v !== '').map
 
 // ---------- projetos ----------
 
-export async function listProjects() {
+export async function listProjects(recarregar = false) {
+  if (recarregar) projectCache = null;
   if (!projectCache) {
     const all = await listAll((cursor) => call('GET', `/projects/?${qs({ per_page: 100, cursor })}`));
     projectCache = all.map((p) => ({
@@ -132,16 +135,29 @@ export function statusDaDescricao(desc) {
 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
+// O processo vive a sessão inteira: um projeto criado na interface depois da primeira listagem não estaria no cache.
+// Por isso um "não achei" relê a lista uma vez (só se ela já estava em cache; lista recém-lida não precisa de releitura).
+async function buscarProjeto(achar) {
+  const emCache = !!projectCache;
+  let r = achar(await listProjects());
+  if (!r.found && emCache) r = achar(await listProjects(true));
+  return r;
+}
+
 export async function resolveProject(nameOrId) {
   const raw = String(nameOrId || '').trim();
-  const all = await listProjects();
-  const exato = all.find((p) => p.id === raw || norm(p.sigla) === norm(raw));
-  if (exato) return exato;
-  const hits = all.filter((p) => norm(p.nome).includes(norm(raw)));
-  if (hits.length === 1) return hits[0];
-  const names = all.map((p) => `${p.nome} (${p.sigla})`).join('; ');
-  throw new Error(hits.length ? `Mais de um projeto combina com "${raw}": ${hits.map((p) => p.nome).join('; ')}` : `Projeto "${raw}" não encontrado. Existentes: ${names}`);
+  const r = await buscarProjeto((all) => {
+    const exato = all.find((p) => p.id === raw || norm(p.sigla) === norm(raw)) ?? all.find((p) => norm(p.nome) === norm(raw));
+    const hits = exato ? [] : all.filter((p) => norm(p.nome).includes(norm(raw)));
+    return { all, exato, hits, found: !!exato || hits.length > 0 };
+  });
+  if (r.exato) return r.exato;
+  if (r.hits.length === 1) return r.hits[0];
+  const names = r.all.map((p) => `${p.nome} (${p.sigla})`).join('; ');
+  throw new Error(r.hits.length ? `Mais de um projeto combina com "${raw}": ${r.hits.map((p) => p.nome).join('; ')}` : `Projeto "${raw}" não encontrado. Existentes: ${names}`);
 }
+
+const projetoQue = async (pred) => (await buscarProjeto((all) => { const p = all.find(pred); return { p, found: !!p }; })).p;
 
 // Projeto do Plane de um repositório. Cada repositório abre card só no projeto dele, nunca em outro.
 // Ordem: sigla marcada no CLAUDE.md/AGENTS.md ("Plane: APP"); linha "Origem:" da descrição do projeto com a pasta
@@ -159,7 +175,13 @@ export function casarProjeto(projetos, { sigla, pasta, remote }) {
     return hit;
   }
   const origem = (p) => norm(String(p.descricao || '').match(/^\s*Origem:\s*(.+)$/im)?.[1]);
-  const porOrigem = projetos.filter((p) => origem(p) && ((norm(pasta).length >= 3 && origem(p).includes(norm(pasta))) || (slug && origem(p).includes(norm(slug)))));
+  // Igualdade de segmento, não substring: "pay" não casa com ...\payments. Cada parte da Origem (fora e dentro dos parênteses)
+  // é um caminho ou URL; vale o último segmento igual à pasta, ou os dois últimos (owner/repo) iguais ao do remoto.
+  const origemCasa = (o) => o.split(/[()]/).some((parte) => {
+    const segs = parte.trim().replace(/(\.git)?\/*$/, '').split(/[\\/:]/).map((s) => s.trim()).filter(Boolean);
+    return (norm(pasta) && segs.at(-1) === norm(pasta)) || (slug && segs.slice(-2).join('/') === norm(slug));
+  });
+  const porOrigem = projetos.filter((p) => origem(p) && origemCasa(origem(p)));
   const achado = unico(porOrigem, 'campo Origem do projeto')
     ?? unico(projetos.filter((p) => norm(pasta) && (norm(p.nome) === norm(pasta) || norm(p.sigla) === norm(pasta))), 'nome ou sigla igual ao da pasta');
   if (!achado) throw new Error(`Nenhum projeto do Plane é deste repositório (pasta "${pasta}"). Não crie o card em outro projeto: escolha entre ${lista()}, ou crie o projeto deste sistema.`);
@@ -167,7 +189,7 @@ export function casarProjeto(projetos, { sigla, pasta, remote }) {
 }
 
 export async function projectById(id) {
-  const p = (await listProjects()).find((x) => x.id === id);
+  const p = await projetoQue((x) => x.id === id);
   if (!p) throw new Error(`Projeto ${id} não encontrado no workspace "${workspace()}".`);
   return p;
 }
@@ -182,16 +204,69 @@ export async function statesOf(projectId) {
   return stateCache.get(projectId);
 }
 
+// Os 5 states que o plugin espera num projeto. Arquivada e Cancelada dividem o grupo cancelled (o Plane não tem grupo de arquivado).
+const STATES_PADRAO = [
+  { name: 'A fazer', group: 'unstarted', color: '#60646C' },
+  { name: 'Em andamento', group: 'started', color: '#F59E0B' },
+  { name: 'Concluída', group: 'completed', color: '#46A758' },
+  { name: 'Arquivada', group: 'cancelled', color: '#9AA4BC' },
+  { name: 'Cancelada', group: 'cancelled', color: '#DC3E42' },
+];
+
+// Cria só o que falta: um state existe quando o grupo já tem um com o mesmo nome (sem acento nem maiúscula). Nunca renomeia nem apaga.
+// shortcut: "Todo" não conta como "A fazer" (o nome é outro), então os dois convivem; renomear fica com o usuário.
+export async function ensureStates(projectId) {
+  stateCache.delete(projectId);
+  const existentes = await statesOf(projectId);
+  const criados = [];
+  try {
+    for (const p of STATES_PADRAO) {
+      if (existentes.some((s) => s.group === p.group && norm(s.name) === norm(p.name))) continue;
+      await call('POST', `/projects/${projectId}/states/`, p);
+      criados.push(p.name);
+    }
+  } finally { stateCache.delete(projectId); } // falha no meio não deixa a lista velha no cache
+  return criados;
+}
+
+function escolheState(states, status, grupo) {
+  const ativos = states.filter((s) => !s.is_triage);
+  const doGrupo = ativos.filter((s) => s.group === grupo);
+  // "A fazer" aceita backlog quando o projeto não tem state "unstarted".
+  const alt = grupo === 'unstarted' ? ativos.filter((s) => s.group === 'backlog') : [];
+  // No grupo cancelled convivem Arquivada e Cancelada: o status pedido escolhe pelo nome; nos demais grupos vale o state default.
+  const porNome = grupo === 'cancelled' ? doGrupo.find((s) => norm(s.name) === norm(status)) : null;
+  return porNome ?? doGrupo.find((s) => s.is_default) ?? doGrupo[0] ?? alt.find((s) => s.is_default) ?? alt[0];
+}
+
 export async function stateFor(projectId, status) {
   const grupo = STATUS_GROUP[status];
   if (!grupo) throw new Error(`Status inválido: "${status}". Use um de: ${STATUSES.join(' | ')}.`);
-  const states = (await statesOf(projectId)).filter((s) => !s.is_triage);
-  const doGrupo = states.filter((s) => s.group === grupo);
-  // "A fazer" aceita backlog quando o projeto não tem state "unstarted".
-  const alt = grupo === 'unstarted' ? states.filter((s) => s.group === 'backlog') : [];
-  const escolhido = doGrupo.find((s) => s.is_default) ?? doGrupo[0] ?? alt.find((s) => s.is_default) ?? alt[0];
-  if (!escolhido) throw new Error(`O projeto não tem nenhum state do grupo "${grupo}" para "${status}". Crie um no Plane.`);
+  let escolhido = escolheState(await statesOf(projectId), status, grupo);
+  if (!escolhido) {
+    const semState = `O projeto não tem nenhum state do grupo "${grupo}" para "${status}".`;
+    try { await ensureStates(projectId); } catch (err) { throw new Error(`${semState} Tentei criar os states e falhou: ${err.message}`); }
+    escolhido = escolheState(await statesOf(projectId), status, grupo);
+    if (!escolhido) throw new Error(`${semState} Crie um no Plane.`);
+  }
   return escolhido;
+}
+
+// PATCH do work item com o state do status pedido. Se o Plane recusar (400/404) e, relendo os states, o escolhido for outro
+// (renomeado ou trocado depois do cache), repete uma única vez. Qualquer outro erro, ou o mesmo state, sobe como veio.
+async function patchComState(task, status, extra = {}) {
+  const projectId = task.projeto.id;
+  const state = await stateFor(projectId, status);
+  const patch = (s) => items(projectId, 'PATCH', `${task.item.id}/`, { ...extra, state: s.id });
+  try {
+    await patch(state);
+  } catch (err) {
+    if (!/Plane (400|404)\b/.test(err.message)) throw err;
+    stateCache.delete(projectId);
+    const novo = await stateFor(projectId, status);
+    if (novo.id === state.id) throw err;
+    await patch(novo);
+  }
 }
 
 const labelCache = new Map();
@@ -266,30 +341,51 @@ export const unesc = (s) => String(s ?? '')
   .replace(/&amp;/g, '&');
 const semTags = (h) => unesc(String(h).replace(/<[^>]+>/g, ''));
 
-// O Plane reescreve a lista ao salvar: class="todo-list" vira classes de layout; data-type="taskList" fica.
-const TODO_LIST = /<ul[^>]*(?:class="[^"]*todo-list[^"]*"|data-type="taskList")[^>]*>([\s\S]*?)<\/ul>/i;
+// Formas da lista de critérios que o Plane devolve (vistas no TPM-1/TPM-11 reais): `ul.todo-list` (a que criar_tarefa gravava até a v3.2),
+// `ul[data-type=taskList]` (a lista de marcar nativa do editor) e `ul` comum (o editor descarta o checkbox do todo-list ao salvar; o estado
+// "feito" se perde, o texto fica). Procura primeiro na seção h2 "Critérios de aceite": o editor também vira taskList o "- [ ]" do prompt.
+const LISTA = /<ul\b[^>]*>[\s\S]*?<\/ul>/i;
+const LISTA_MARCAVEL = /<ul\b[^>]*(?:todo-list|data-type\s*=\s*"taskList")[^>]*>[\s\S]*?<\/ul>/i;
 
-// shortcut: o Plane normaliza o HTML do editor, então a leitura aceita as formas conhecidas de checkbox
-// (atributo checked no <li> ou no <input>, e data-checked="true"); confirmar numa ida e volta real e simplificar.
+function listaDeCriterios(html) {
+  const h = String(html || '');
+  const t = h.match(/<h2\b[^>]*>\s*Crit[ée]rios de aceite\s*<\/h2>/i);
+  if (t) {
+    const ini = t.index + t[0].length;
+    const prox = h.slice(ini).search(/<h2\b/i);
+    const m = LISTA.exec(h.slice(ini, prox < 0 ? h.length : ini + prox));
+    // Seção sem lista (ex.: virou <ol> ou parágrafos): não cai no taskList do prompt, que não é critério.
+    // shortcut: lista aninhada nos critérios não é tratada (o <ul> interno fecha a lista), nenhum card usa; tratar se aparecer.
+    return m && { ini: ini + m.index, fim: ini + m.index + m[0].length };
+  }
+  const m = LISTA_MARCAVEL.exec(h);
+  return m && { ini: m.index, fim: m.index + m[0].length };
+}
+
 // O "checked" de verdade não pode estar colado em outro nome: data-checked="false" tem "checked" dentro.
 const temChecked = (s) => /data-checked\s*=\s*"true"/i.test(s) || /(?<![-\w])checked\b/i.test(s);
 
 export function parseCriterios(html) {
-  const bloco = String(html || '').match(TODO_LIST)?.[1];
-  if (!bloco) return [];
-  return [...bloco.matchAll(/<li\b([^>]*)>([\s\S]*?)<\/li>/gi)].map(([, attrs, corpo]) => {
+  const l = listaDeCriterios(html);
+  if (!l) return [];
+  return [...String(html).slice(l.ini, l.fim).matchAll(/<li\b([^>]*)>([\s\S]*?)<\/li>/gi)].map(([, attrs, corpo]) => {
     const inputs = corpo.match(/<input[^>]*>/gi)?.join(' ') ?? '';
     return { texto: semTags(corpo.replace(/<input[^>]*>/gi, '')).trim(), feito: temChecked(attrs) || temChecked(inputs) };
   });
 }
 
+// Forma nativa do editor do Plane (taskList/taskItem): é a que ele mantém como checkbox ao salvar.
 export function criteriosHtml(criterios) {
   const li = criterios.map(({ texto, feito }) =>
-    `<li class="todo-list-item" data-checked="${feito ? 'true' : 'false'}"><input type="checkbox"${feito ? ' checked' : ''}><span>${esc(texto)}</span></li>`);
-  return `<ul class="todo-list">${li.join('')}</ul>`;
+    `<li data-checked="${feito ? 'true' : 'false'}" data-type="taskItem"><label><input type="checkbox"${feito ? ' checked="checked"' : ''}><span></span></label><div><p>${esc(texto)}</p></div></li>`);
+  return `<ul data-type="taskList">${li.join('')}</ul>`;
 }
 
 const paras = (texto) => String(texto ?? '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+
+// O editor do Plane corta o <pre> na primeira linha em branco e o card fica sem o resto do prompt: não grave nenhuma.
+// shortcut: linhas em branco dentro de exemplos do prompt também somem; se isso atrapalhar, use uma linha só com "·".
+const semLinhasEmBranco = (t) => String(t ?? '').split(/\r?\n/).filter((l) => l.trim()).join('\n');
 
 export function buildDescription({ ia_recomendada, onde, problema, depende_de, prompt, criterios, validacao }) {
   const linha = (rotulo, valor) => (valor ? `<p>${rotulo}: ${esc(valor)}</p>` : '');
@@ -298,7 +394,7 @@ export function buildDescription({ ia_recomendada, onde, problema, depende_de, p
     linha('Onde', onde),
     '<h2>Problema e impacto</h2>', paras(problema),
     `<p>Depende de: ${esc(depende_de || 'nenhuma')}.</p>`,
-    '<h2>Prompt</h2>', `<pre><code>${esc(prompt)}</code></pre>`,
+    '<h2>Prompt</h2>', `<pre><code>${esc(semLinhasEmBranco(prompt))}</code></pre>`,
     '<h2>Critérios de aceite</h2>', criteriosHtml(criterios.map((texto) => ({ texto, feito: false }))),
     '<h2>Validação</h2>', paras(validacao),
   ].join('');
@@ -306,7 +402,9 @@ export function buildDescription({ ia_recomendada, onde, problema, depende_de, p
 
 // Troca a lista de critérios dentro de uma descrição já gravada, sem mexer no resto.
 export function trocaCriterios(html, criterios) {
-  return String(html || '').replace(TODO_LIST, () => criteriosHtml(criterios));
+  const h = String(html || '');
+  const l = listaDeCriterios(h);
+  return l ? h.slice(0, l.ini) + criteriosHtml(criterios) + h.slice(l.fim) : h;
 }
 
 export function appendNoteHtml(html, title, text) {
@@ -317,6 +415,7 @@ export function appendNoteHtml(html, title, text) {
 // Descrição em HTML → texto corrido, para parseDeps e para o corpo que o agente lê.
 export function htmlParaTexto(html) {
   return String(html || '')
+    .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(h[1-6]|p|li|div|pre)>/gi, '\n')
     .replace(/<li\b[^>]*>/gi, '- ')
     .replace(/<h[1-6][^>]*>/gi, '## ')
@@ -356,7 +455,7 @@ export function campoDaDescricao(html, rotulo) {
 
 // "APP-12" → { sigla: 'APP', numero: 12 }
 export function parseTar(value) {
-  const m = String(value ?? '').trim().match(/^([A-Za-z][A-Za-z0-9]*)[-\s]?(\d+)$/);
+  const m = String(value ?? '').trim().match(/^([A-Za-z][A-Za-z0-9]*?)[-\s]?(\d+)$/); // não guloso: "A12" é A-12; "A1-2" segue sendo A1-2
   if (!m) throw new Error(`Informe a etapa como SIGLA-N, ex.: "APP-12" (recebido: "${value}")`);
   return { sigla: m[1].toUpperCase(), numero: Number(m[2]) };
 }
@@ -370,7 +469,7 @@ export async function tasksOfProject(projectId) {
 // O Plane não busca work item por sequence_id: resolve o projeto pela sigla e varre a lista dele.
 export async function findTask(tar) {
   const { sigla, numero } = parseTar(tar);
-  const projeto = (await listProjects()).find((p) => norm(p.sigla) === norm(sigla));
+  const projeto = await projetoQue((p) => norm(p.sigla) === norm(sigla));
   if (!projeto) throw new Error(`Nenhum projeto com a sigla "${sigla}" no workspace "${workspace()}".`);
   const all = await listAll((cursor) => items(projeto.id, 'GET', `?${qs({ per_page: 100, cursor, expand: 'state,labels' })}`));
   const item = all.find((i) => i.sequence_id === numero);
@@ -378,37 +477,75 @@ export async function findTask(tar) {
   return shapeTask(item, projeto);
 }
 
+// Seções que o esqueleto do prompt exige; criar_tarefa recusa o que não tiver, e ler_tarefa desconfia do que voltar sem elas.
+export const SECOES_PROMPT = ['# PAPEL', '# CONTEXTO', '# OBJETIVO', '# TAREFAS', '# ESCOPO E PARADA', '# CRITÉRIOS DE ACEITE', '# VALIDAÇÃO', '# COMMITS', '# AVISO NO CHAT'];
+
 export function readBody(task) {
   const html = task.item.description_html || '';
-  return { texto: htmlParaTexto(html), prompt: lePrompt(html), criterios: parseCriterios(html), html };
+  const prompt = lePrompt(html);
+  return { texto: htmlParaTexto(html), prompt, promptCompleto: prompt != null && SECOES_PROMPT.every((s) => prompt.includes(s)), criterios: parseCriterios(html), html };
+}
+
+const textoDoBloco = (h) => unesc(String(h).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim();
+
+// O editor do Plane reescreve a descrição quando o card é editado e salvo na interface (só abrir não reescreve; confirmado com o TPM-11): o bloco <pre> do prompt é cortado na primeira linha em branco
+// e o resto vira títulos, parágrafos e listas soltos (com <code> inline). Reconstrói o texto de tudo entre o título "Prompt" e "Critérios de aceite".
+function blocosParaTexto(html) {
+  const linhas = [];
+  for (const [, tag, attrs, corpo] of html.matchAll(/<(pre|h[1-6]|p|ol|ul)\b([^>]*)>([\s\S]*?)<\/\1>/gi)) {
+    const t = tag.toLowerCase();
+    if (t === 'pre') linhas.push(unesc(corpo.replace(/<[^>]+>/g, '')).replace(/\n+$/, ''));
+    else if (t[0] === 'h') linhas.push(`${'#'.repeat(Number(t[1]))} ${textoDoBloco(corpo)}`);
+    else if (t === 'p') linhas.push(textoDoBloco(corpo));
+    else {
+      const tarefas = /data-type\s*=\s*"taskList"/i.test(attrs);
+      [...corpo.matchAll(/<li\b([^>]*)>([\s\S]*?)<\/li>/gi)].forEach(([, liAttrs, li], i) => {
+        const marca = tarefas ? `- [${temChecked(liAttrs) ? 'x' : ' '}] ` : t === 'ol' ? `${i + 1}. ` : '- ';
+        linhas.push(marca + textoDoBloco(li.replace(/<label\b[\s\S]*?<\/label>/gi, '')));
+      });
+    }
+  }
+  return linhas.filter((l) => l !== '').join('\n');
 }
 
 export function lePrompt(html) {
-  const m = String(html || '').match(/<pre[^>]*>\s*<code[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/i);
+  const h = String(html || '');
+  const ini = h.search(/<h2\b[^>]*>\s*Prompt\s*<\/h2>/i);
+  if (ini >= 0) {
+    const resto = h.slice(ini).replace(/^<h2\b[^>]*>\s*Prompt\s*<\/h2>/i, '');
+    const fim = resto.search(/<h2\b[^>]*>\s*Crit[ée]rios de aceite\s*<\/h2>/i);
+    const texto = blocosParaTexto(fim >= 0 ? resto.slice(0, fim) : resto);
+    if (texto) return texto;
+  }
+  const m = h.match(/<pre[^>]*>\s*<code[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/i);
   return m ? unesc(m[1]) : null;
 }
 
 // "Depende de: APP-1 e APP-2" → ['APP-1', 'APP-2']. Lê o cabeçalho do corpo e o do prompt.
-export function parseDeps(text) {
+// `siglas` (Set em maiúsculas, de siglasDoWorkspace) descarta o que parece ID mas não é de projeto nosso, como "UTF-8" ou "SHA-256".
+export function parseDeps(text, siglas) {
   const deps = new Set();
   for (const m of String(text || '').matchAll(/Depende de:?\**:?\s*([^\n]*)/gi)) {
-    for (const n of m[1].matchAll(/\b([A-Z][A-Z0-9]*-\d+)\b/g)) deps.add(n[1].toUpperCase());
+    for (const n of m[1].matchAll(/\b([A-Z][A-Z0-9]*)-(\d+)\b/g)) if (!siglas || siglas.has(n[1])) deps.add(`${n[1]}-${n[2]}`);
   }
   return [...deps];
 }
 
+export async function siglasDoWorkspace() {
+  return new Set((await listProjects()).map((p) => String(p.sigla).toUpperCase()));
+}
+
 export async function setStatus(task, status) {
-  const state = await stateFor(task.projeto.id, status);
-  await items(task.projeto.id, 'PATCH', `${task.item.id}/`, { state: state.id });
+  await patchComState(task, status);
   task.status = status;
   return status;
 }
 
 export async function createTask({ projectId, nome, severidade, area, especialista, prompt_tipo, onde, ia_recomendada, corpo }) {
-  if (corpo.prints?.length) {
-    throw new Error('Anexar prints ainda não está disponível no Plane: crie o card sem "prints" e anexe a imagem à mão no work item.');
-  }
   const projeto = await projectById(projectId);
+  // Card Arquivada (Cancelled) não conta: o nome pode ser reaproveitado. Uma varredura do projeto por criação (sem cache).
+  const repetido = (await tasksOfProject(projectId)).find((t) => t.status !== 'Arquivada' && norm(t.nome) === norm(nome));
+  if (repetido) throw new Error(`Já existe o card ${repetido.tar} (${repetido.status}) com este nome ("${repetido.nome}") no projeto ${projeto.nome}: use-o em vez de criar outro.`);
   const opcoes = await opcoesDoProjeto(projectId);
   for (const [campo, valor] of Object.entries({ area, especialista, prompt_tipo })) {
     const { prefixo, valores } = opcoes[campo];
@@ -454,13 +591,13 @@ export async function closeTask(task, criterios, { veredito, atendidos = [], oQu
   if (!status) throw new Error(`Veredito inválido: "${veredito}".`);
   if (veredito !== 'CONCLUIDA' && !oQueFalta?.trim()) throw new Error('Informe o_que_falta.');
   if (veredito === 'PARCIAL' && !atendidos.length) throw new Error('Em PARCIAL, informe criterios_atendidos (nenhum atendido é NAO_CONCLUIDA).');
+  if (veredito === 'CONCLUIDA' && !criterios.length) throw new Error('O card não tem critérios legíveis, então não dá para conferir nem fechar como CONCLUIDA: no Plane, refaça os critérios como lista de marcar na seção "Critérios de aceite" e tente de novo.');
   const fora = atendidos.filter((n) => n > criterios.length);
   if (fora.length) throw new Error(`Critério ${fora.join(', ')} não existe: o card tem ${criterios.length}.`);
   const done = veredito === 'CONCLUIDA' ? criterios.map((_, i) => i + 1) : atendidos;
-  const state = await stateFor(task.projeto.id, status);
   let html = trocaCriterios(task.item.description_html || '', criterios.map((c, i) => ({ texto: c.texto, feito: done.includes(i + 1) })));
   if (oQueFalta?.trim()) html = appendNoteHtml(html, `O que falta (${new Date().toISOString().slice(0, 10)})`, oQueFalta);
-  await items(task.projeto.id, 'PATCH', `${task.item.id}/`, { description_html: html, state: state.id });
+  await patchComState(task, status, { description_html: html });
   return status;
 }
 
@@ -478,7 +615,11 @@ export async function createProject({ nome, sigla, origem, stack, ferramenta_des
   ].filter(Boolean).join('\n');
   const p = await call('POST', '/projects/', { name, identifier: id, description });
   projectCache = null;
-  return { projeto: p.name ?? name, sigla: p.identifier ?? id, id: p.id, url: `${baseUrl()}/${workspace()}/projects/${p.id}/issues/` };
+  // O projeto já existe: se os states falharem, devolve o erro junto em vez de perder o projeto criado.
+  let states_criados = [];
+  let states_erro;
+  try { states_criados = await ensureStates(p.id); } catch (err) { states_erro = err.message; }
+  return { projeto: p.name ?? name, sigla: p.identifier ?? id, id: p.id, url: `${baseUrl()}/${workspace()}/projects/${p.id}/issues/`, states_criados, ...(states_erro ? { states_erro } : {}) };
 }
 
 // Status do sistema na primeira linha da descrição do projeto.

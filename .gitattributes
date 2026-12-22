@@ -1,0 +1,2 @@
+# Fixtures são HTML real do Plane: os testes comparam bytes exatos, sem conversão de fim de linha.
+mcp-tarefas-projetos/fixtures/* -text

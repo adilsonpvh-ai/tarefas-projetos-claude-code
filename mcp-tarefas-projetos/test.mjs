@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { pickNext, orientacao } from './queue.js';
 import * as plane from './plane.js';
+import { ferramentas } from './tools.js';
+import { VERSAO } from './versao.js';
 
 // Ambiente mínimo para o módulo montar a URL; nenhuma chamada real sai daqui.
 function env() {
@@ -191,6 +197,44 @@ test('critérios sobrevivem à ida e volta do HTML, inclusive na forma do editor
   assert.deepEqual(plane.parseCriterios('<p>sem lista</p>'), []);
 });
 
+test('parseCriterios lê o taskList do editor (marcado e desmarcado) e só a seção "Critérios de aceite"', () => {
+  const nativa = (marcado) => `<h2>Critérios de aceite</h2><ul data-type="taskList"><li data-checked="${marcado}" data-type="taskItem"><label><input type="checkbox"${marcado ? ' checked="checked"' : ''}><span></span></label><div><p> a </p></div></li>`
+    + '<li data-checked="false" data-type="taskItem"><label><input type="checkbox"><span></span></label><div><p>b</p></div></li></ul>';
+  assert.deepEqual(plane.parseCriterios(nativa(true)), [{ texto: 'a', feito: true }, { texto: 'b', feito: false }]);
+  assert.deepEqual(plane.parseCriterios(nativa(false)).map((c) => c.feito), [false, false]);
+  // card salvo no editor (TPM-11 real): vale a lista comum da seção; o taskList do prompt (marcado, antes dela) não entra
+  assert.deepEqual(plane.parseCriterios(fixture('plane-tpm11-salvo-no-editor.html')),
+    [{ texto: 'A descrição mostra todas as seções até a linha final FIM DO TESTE', feito: false }]);
+});
+
+test('criteriosHtml grava a forma nativa e trocaCriterios troca só a lista da seção, em qualquer das três formas', () => {
+  const novos = [{ texto: 'x < y', feito: true }, { texto: 'z', feito: false }];
+  assert.deepEqual(plane.parseCriterios(plane.criteriosHtml(novos)), novos);
+  assert.match(plane.criteriosHtml(novos), /^<ul data-type="taskList"><li data-checked="true" data-type="taskItem">/);
+  const real = fixture('plane-tpm11-salvo-no-editor.html'); // lista comum
+  const trocado = plane.trocaCriterios(real, novos);
+  assert.deepEqual(plane.parseCriterios(trocado), novos);
+  assert.equal(plane.lePrompt(trocado), plane.lePrompt(real), 'o taskList do prompt não é tocado');
+  const antigo = '<h2>Critérios de aceite</h2><ul class="todo-list"><li class="todo-list-item" data-checked="false"><input type="checkbox"><span>velho</span></li></ul><h2>Validação</h2><p>v</p>';
+  const t2 = plane.trocaCriterios(antigo, novos);
+  assert.deepEqual(plane.parseCriterios(t2), novos);
+  assert.match(t2, /<h2>Validação<\/h2><p>v<\/p>$/);
+  assert.equal(plane.trocaCriterios('<p>sem lista</p>', novos), '<p>sem lista</p>');
+  // seção sem lista, com um taskList do prompt antes: nada a ler e nada a trocar (não pode corromper o prompt)
+  const semLista = '<ul data-type="taskList"><li data-checked="true" data-type="taskItem"><div><p>do prompt</p></div></li></ul><h2>Critérios de aceite</h2><ol><li>um</li></ol><h2>Validação</h2>';
+  assert.deepEqual(plane.parseCriterios(semLista), []);
+  assert.equal(plane.trocaCriterios(semLista, novos), semLista);
+});
+
+test('closeTask recusa CONCLUIDA quando o card não tem critérios legíveis, sem gravar nada', async () => {
+  env();
+  const metodos = [];
+  plane.setFetch(async (url, opt) => { metodos.push(opt.method); return resp(200, { results: [] }); });
+  const task = plane.shapeTask({ id: 'i1', sequence_id: 3, name: 'X', state: { group: 'started' }, description_html: '<p>sem lista</p>' }, { id: 'p1', nome: 'S', sigla: 'APP' });
+  await assert.rejects(plane.closeTask(task, [], { veredito: 'CONCLUIDA' }), /não tem critérios legíveis/);
+  assert.deepEqual(metodos, []);
+});
+
 test('buildDescription grava o prompt em bloco de código', () => {
   const base = { problema: 'p', prompt: 'rode `x < y`', criterios: ['c'], validacao: 'v', onde: 'a.js', ia_recomendada: 'Sonnet 5.5 · Medium' };
   const html = plane.buildDescription(base);
@@ -250,13 +294,25 @@ test('createTask troca TAR-N pelo ID do Plane e cancela o card cujo corpo não f
   assert.equal(chamadas.filter((c) => c.method === 'PATCH').at(-1).body.state, 'cancel');
 });
 
-test('createTask recusa prints em vez de criar card sem a evidência', async () => {
+test('createTask recusa nome repetido no projeto e informa o ID existente, sem criar nada', async () => {
   env();
-  plane.setFetch(async () => resp(200, { results: [] }));
+  const metodos = [];
+  plane.setFetch(async (url, opt) => {
+    metodos.push(opt.method);
+    if (/\/projects\/\?/.test(url)) return resp(200, { results: [{ id: 'p1', name: 'Sistema', identifier: 'APP' }] });
+    return resp(200, { results: [{ id: 'i1', sequence_id: 3, name: 'X · Y', state: { group: 'unstarted' } }] });
+  });
   await assert.rejects(
-    plane.createTask({ projectId: 'p1', nome: 'X · y', onde: 'a', corpo: { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v', prints: ['C:\\tela.png'] } }),
-    /Anexar prints ainda não está disponível/,
+    plane.createTask({ projectId: 'p1', nome: 'x · y', onde: 'a', corpo: { problema: 'p', prompt: 'x', criterios: ['c'], validacao: 'v' } }),
+    /Já existe o card APP-3/,
   );
+  assert.ok(!metodos.includes('POST'), 'nada foi criado');
+});
+
+test('parseDeps ignora o que parece ID mas não é sigla de projeto do workspace', () => {
+  const texto = 'Depende de: TPM-2, UTF-8 e SHA-256. Mais texto.';
+  assert.deepEqual(plane.parseDeps(texto), ['TPM-2', 'UTF-8', 'SHA-256']);
+  assert.deepEqual(plane.parseDeps(texto, new Set(['TPM', 'APP'])), ['TPM-2']);
 });
 
 test('closeTask valida antes de gravar e fecha numa escrita só', async () => {
@@ -375,6 +431,117 @@ test('casarProjeto liga o repositório ao projeto dele e recusa o que não é de
   assert.throws(() => plane.casarProjeto([...P, { nome: 'iaamo 2', sigla: 'IA2', descricao: 'Origem: iaamo' }], { pasta: 'iaamo' }), /Mais de um projeto/);
 });
 
+test('casarProjeto casa por segmento inteiro, não por pedaço do nome', () => {
+  const nenhum = /Não crie o card em outro projeto/;
+  const pag = [{ nome: 'Pagamentos', sigla: 'PAG', descricao: 'Origem: D:\\sistemas\\payments (github.com/org/payments)' }];
+  assert.throws(() => plane.casarProjeto(pag, { pasta: 'pay' }), nenhum);
+  assert.throws(() => plane.casarProjeto([{ nome: 'Site', sigla: 'SIT', descricao: 'Origem: D:\\sites\\mapa-web' }], { pasta: 'map' }), nenhum);
+  assert.throws(() => plane.casarProjeto(pag, { pasta: 'x', remote: 'git@github.com:org/pay.git' }), nenhum);
+  assert.equal(plane.casarProjeto(pag, { pasta: 'payments' }).projeto.sigla, 'PAG');
+
+  const tpm = [{ nome: 'Tarefas Projetos MCP', sigla: 'TPM', descricao: 'Status: Em análise\nOrigem: D:\\Projetos - IA\\tarefas-projetos-claude-code (github.com/adilsonpvh-ai/tarefas-projetos-claude-code)' }];
+  const casa = (args) => plane.casarProjeto(tpm, args);
+  assert.equal(casa({ pasta: 'tarefas-projetos-claude-code' }).como, 'campo Origem do projeto'); // caminho do Windows com espaços
+  assert.equal(casa({ pasta: 'outra', remote: 'https://github.com/adilsonpvh-ai/tarefas-projetos-claude-code.git' }).projeto.sigla, 'TPM');
+  assert.equal(casa({ pasta: 'outra', remote: 'git@github.com:AdilsonPVH-ai/tarefas-projetos-claude-code' }).projeto.sigla, 'TPM');
+  assert.throws(() => casa({ pasta: 'tarefas-projetos' }), nenhum);
+});
+
+// Projetos "OLD" (já no cache) e "NEW" (criado na interface depois): a 1ª listagem só traz o velho.
+function fetchComProjetoTardio() {
+  env();
+  const c = { listagens: 0 };
+  const velho = { id: 'p1', name: 'Velho', identifier: 'OLD' };
+  const novo = { id: 'p2', name: 'Novo', identifier: 'NEW' };
+  plane.setFetch(async (url) => {
+    if (/\/projects\/\?/.test(url)) { c.listagens++; return resp(200, { results: c.listagens === 1 ? [velho] : [velho, novo] }); }
+    return resp(200, { results: [{ id: 'i1', sequence_id: 1, name: 'X', state: { group: 'unstarted' } }] });
+  });
+  return c;
+}
+
+test('projeto criado depois da primeira listagem é achado; um que não existe custa no máximo 2 listagens', async () => {
+  for (const achar of [() => plane.resolveProject('NEW'), () => plane.projectById('p2'), () => plane.findTask('NEW-1')]) {
+    const c = fetchComProjetoTardio();
+    await plane.listProjects(); // cache só com o projeto velho
+    assert.ok(await achar());
+    assert.equal(c.listagens, 2);
+  }
+  const c = fetchComProjetoTardio();
+  await plane.listProjects();
+  await assert.rejects(plane.resolveProject('nada'), /Projeto "nada" não encontrado/);
+  assert.equal(c.listagens, 2, 'cache velho: relê uma vez e falha com o mesmo erro de sempre');
+  const f = fetchComProjetoTardio();
+  await assert.rejects(plane.findTask('ZZZ-1'), /Nenhum projeto com a sigla "ZZZ"/);
+  assert.equal(f.listagens, 1, 'lista recém-lida não é relida');
+});
+
+// states[i] é o que a i-ésima leitura de states devolve (a última se repete); recusa decide qual PATCH o Plane recusa.
+function fetchComStates(states, recusa) {
+  env();
+  const c = { leituras: 0, patches: [] };
+  plane.setFetch(async (url, opt) => {
+    if (url.includes('/states/')) return resp(200, { results: states[Math.min(c.leituras++, states.length - 1)] });
+    if (opt.method === 'PATCH') { const body = JSON.parse(opt.body); c.patches.push(body); return recusa(body); }
+    return resp(200, { results: [] });
+  });
+  return c;
+}
+const tarefaAndando = () => plane.shapeTask({ id: 'i1', sequence_id: 5, name: 'X', state: { group: 'unstarted' },
+  description_html: plane.buildDescription({ problema: 'p', prompt: 'x', criterios: ['c1'], validacao: 'v' }) }, { id: 'p1', nome: 'S', sigla: 'APP' });
+const emAndamento = (id) => [{ id, group: 'started' }];
+
+test('setStatus e closeTask se recuperam de state trocado, com uma repetição só', async () => {
+  const stateTrocado = (body) => (body.state === 'velho' ? resp(400, { error: 'State not found' }) : resp(200, {}));
+
+  let c = fetchComStates([emAndamento('velho'), emAndamento('novo')], stateTrocado);
+  await plane.setStatus(tarefaAndando(), 'Em andamento');
+  assert.deepEqual(c.patches.map((p) => p.state), ['velho', 'novo']);
+  assert.equal(c.leituras, 2);
+
+  c = fetchComStates([emAndamento('velho'), emAndamento('novo')], stateTrocado);
+  const t = tarefaAndando();
+  await plane.closeTask(t, plane.parseCriterios(t.item.description_html), { veredito: 'PARCIAL', atendidos: [1], oQueFalta: 'x' });
+  assert.deepEqual(c.patches.map((p) => p.state), ['velho', 'novo']);
+  assert.ok(c.patches.every((p) => p.description_html), 'a repetição leva a mesma descrição');
+
+  c = fetchComStates([emAndamento('velho')], () => resp(400, { error: 'outro motivo' }));
+  await assert.rejects(plane.setStatus(tarefaAndando(), 'Em andamento'), /Plane 400: outro motivo/);
+  assert.equal(c.patches.length, 1, 'mesmo state depois de reler: não repete');
+
+  c = fetchComStates([emAndamento('velho')], () => resp(500, { error: 'caiu' }));
+  await assert.rejects(plane.setStatus(tarefaAndando(), 'Em andamento'), /Plane 500/);
+  assert.deepEqual([c.patches.length, c.leituras], [1, 1], 'outros erros não relêem nem repetem');
+});
+
+test('resolveProject prefere o nome exato a nomes que o contêm', async () => {
+  env();
+  plane.setFetch(async () => resp(200, { results: [
+    { id: 'p1', name: 'Pagamentos', identifier: 'PAG' }, { id: 'p2', name: 'Pagamentos Legado', identifier: 'PGL' },
+  ] }));
+  assert.equal((await plane.resolveProject('pagamentos')).id, 'p1');
+  assert.equal((await plane.resolveProject('Legado')).id, 'p2');
+});
+
+test('parseTar não é guloso com a sigla', () => {
+  assert.deepEqual(plane.parseTar('A12'), { sigla: 'A', numero: 12 });
+  assert.deepEqual(plane.parseTar('APP-12'), { sigla: 'APP', numero: 12 });
+  assert.deepEqual(plane.parseTar('app 12'), { sigla: 'APP', numero: 12 });
+  assert.deepEqual(plane.parseTar('A1-2'), { sigla: 'A1', numero: 2 });
+});
+
+test('call recusa 200 sem JSON e aceita 204 vazio', async () => {
+  env();
+  plane.setFetch(async () => ({ ok: true, status: 200, headers: new Headers(), text: async () => '<html>login</html>' }));
+  await assert.rejects(plane.listProjects(), /não é JSON.*<html>login/);
+  plane.setFetch(async () => ({ ok: true, status: 204, headers: new Headers(), text: async () => '' }));
+  assert.deepEqual(await plane.listProjects(), []);
+});
+
+test('htmlParaTexto mantém a quebra de linha do br', () => {
+  assert.equal(plane.htmlParaTexto('<p>a<br>b<br/>c</p><p>d</p>'), 'a\nb\nc\nd');
+});
+
 test('createProject grava a descrição no padrão e não duplica nome nem sigla', async () => {
   env();
   const posts = [];
@@ -391,5 +558,251 @@ test('createProject grava a descrição no padrão e não duplica nome nem sigla
   await assert.rejects(plane.createProject({ nome: 'Outro', sigla: 'iaamo', origem: 'x' }), /Já existe o projeto iaamo/);
   await assert.rejects(plane.createProject({ nome: 'IAAMO', sigla: 'NOVO', origem: 'x' }), /Já existe o projeto iaamo/);
   await assert.rejects(plane.createProject({ nome: 'X', sigla: '1X', origem: 'x' }), /Sigla inválida/);
-  assert.equal(posts.length, 1, 'só o primeiro chegou ao Plane');
+  assert.equal(posts.filter((p) => p.identifier).length, 1, 'só o primeiro projeto chegou ao Plane');
+  assert.equal(posts.filter((p) => p.group).length, 5, 'e os 5 states do projeto novo');
+});
+
+// ---------- prompt lido do HTML que o editor do Plane reescreve (TPM-1) ----------
+const fixture = (nome) => readFileSync(new URL(`./fixtures/${nome}`, import.meta.url), 'utf8');
+
+test('lePrompt reconstrói o prompt que o editor do Plane cortou na linha em branco (fixture real do Plane, card de teste)', () => {
+  const prompt = plane.lePrompt(fixture('plane-prompt-cortado.html'));
+  const linhas = prompt.split('\n');
+  assert.equal(linhas[0], '# ETAPA TESTE · Card de teste da gravação no Plane');
+  assert.equal(linhas[1], 'Depende de: nenhuma');
+  for (const sec of plane.SECOES_PROMPT) assert.ok(prompt.includes(sec), `falta ${sec}`);
+  assert.ok(linhas.includes('# SKILLS E MCP (use se estiverem disponíveis)'), 'título h1 volta como "# TÍTULO"');
+  assert.ok(linhas.includes('Sistema: exemplo. Card criado para validar o MCP tarefas-projetos no Plane.'), '<br> separa linhas');
+  assert.ok(linhas.includes('Preservar: tudo; nenhum arquivo deve ser alterado.'));
+  assert.ok(linhas.includes('1. Não há edição nesta etapa.'), 'lista numerada');
+  assert.ok(linhas.includes('- [ ] A descrição mostra todas as seções, até a linha final "FIM DO PROMPT DE TESTE"'), 'lista de marcar do prompt');
+  assert.ok(linhas.includes('- APP-8 OK: todos os critérios de aceite cumpridos e os testes rodaram e passaram.'), 'lista com marcadores');
+  assert.equal(linhas.at(-1), 'FIM DO PROMPT DE TESTE');
+  assert.ok(!prompt.includes('<code') && !prompt.includes('Os critérios aparecem'), 'nada de marcas nem do bloco de critérios do card');
+});
+
+test('readBody marca prompt incompleto, e orientacao acha a seção SKILLS E MCP no prompt reconstruído', () => {
+  const completo = plane.readBody({ item: { description_html: fixture('plane-prompt-cortado.html') } });
+  assert.equal(completo.promptCompleto, true);
+  assert.equal(orientacao({ tar: 'X-1', nome: 'a · b', ia_recomendada: 'Sonnet 5.6 · Low' }, completo.prompt).skills_e_mcp.length, 0);
+  const cortado = '<h2>Prompt</h2><pre><code># ETAPA X\nDepende de: nenhuma\n</code></pre><h2>Critérios de aceite</h2><ul><li>a</li></ul>';
+  const parcial = plane.readBody({ item: { description_html: cortado } });
+  assert.equal(parcial.prompt, '# ETAPA X\nDepende de: nenhuma');
+  assert.equal(parcial.promptCompleto, false);
+});
+
+test('lePrompt devolve o prompt gravado sem linhas em branco (o editor do Plane corta o <pre> nelas), com < e > escapados e lidos de volta', () => {
+  const prompt = ['# PAPEL', 'a', '', '# CONTEXTO', 'b < c', '', '# OBJETIVO', 'd'].join('\n');
+  const html = plane.buildDescription({ problema: 'p', prompt, criterios: ['c'], validacao: 'v' });
+  assert.ok(html.includes('b &lt; c'));
+  assert.equal(plane.lePrompt(html), '# PAPEL\na\n# CONTEXTO\nb < c\n# OBJETIVO\nd');
+  assert.equal(plane.lePrompt('<p>sem prompt</p>'), null);
+});
+
+test('lePrompt sobre o card com linhas em branco salvo no editor (TPM-11 real) devolve o prompt todo, sem as linhas em branco', () => {
+  const html = fixture('plane-tpm11-salvo-no-editor.html');
+  assert.deepEqual(plane.lePrompt(html).split('\n'), [
+    '# ETAPA TESTE · Linhas em branco no prompt', 'Depende de: nenhuma',
+    '# PAPEL', 'Especialista sênior em QA. Este card é só um teste; não altere nada.',
+    '# CONTEXTO', 'Sistema: tarefas-projetos. Card criado para o TPM-1.', 'Preservar: tudo.',
+    '# OBJETIVO', 'Ver se o editor do Plane corta o bloco do prompt na linha em branco.',
+    '# TAREFAS (na ordem)', '1. Nenhuma. Apenas responda que leu o card.', '2. Segunda linha de lista para testar numeração.',
+    '# ESCOPO E PARADA', 'Pode alterar: nada.', 'Não toque: nenhum arquivo.',
+    '# CRITÉRIOS DE ACEITE', '- [x] A descrição mostra todas as seções até a linha final FIM DO TESTE', // o checkbox foi marcado na interface
+    '# VALIDAÇÃO', 'Abrir o card e comparar com o enviado.',
+    '# COMMITS', 'Neste teste não há commit. Se houvesse: TPM-11 descrição e fecha TPM-11.',
+    '# AVISO NO CHAT', 'Sua última mensagem deve começar com TPM-11 OK ou TPM-11 COM PENDÊNCIA.', 'FIM DO TESTE',
+  ]);
+});
+
+// ---------- ferramentas (tools.js), com o fetch do plane.js simulado ----------
+
+const descricaoCard = () => plane.buildDescription({ problema: 'p', prompt: 'x', criterios: ['c1'], validacao: 'v' });
+
+// Um projeto APP com os cards dados; devolve o que foi gravado (PATCH/POST).
+function mundoApp(cards) {
+  env();
+  const gravados = [];
+  plane.setFetch(async (url, opt) => {
+    if (opt.method === 'PATCH' || opt.method === 'POST') { gravados.push({ method: opt.method, body: JSON.parse(opt.body) }); return resp(200, { id: 'novo', sequence_id: 99 }); }
+    if (url.includes('/states/')) return resp(200, { results: [{ id: 'todo', group: 'unstarted' }, { id: 'doing', group: 'started' }, { id: 'done', group: 'completed' }, { id: 'cancel', group: 'cancelled' }] });
+    if (/\/projects\/\?/.test(url)) return resp(200, { results: [{ id: 'p1', name: 'Sistema', identifier: 'APP', description: '' }] });
+    return resp(200, { results: cards });
+  });
+  return gravados;
+}
+const card = (n, grupo, extra = {}) => ({ id: `i${n}`, sequence_id: n, name: `E${n} · x`, state: { group: grupo }, description_html: descricaoCard(), ...extra });
+
+test('ferramentas: as 11 existem e criar_tarefa não tem mais o parâmetro prints', () => {
+  assert.deepEqual(Object.keys(ferramentas).sort(), ['conferir_tarefa', 'criar_projeto', 'criar_tarefa', 'fechar_tarefa', 'iniciar_tarefa', 'ler_tarefa', 'listar_projetos', 'listar_tarefas', 'opcoes_projeto', 'projeto_do_repositorio', 'proxima_tarefa']);
+  assert.ok(!('prints' in ferramentas.criar_tarefa.shape));
+  assert.ok('reabrir' in ferramentas.fechar_tarefa.shape);
+});
+
+test('fechar_tarefa recusa card Concluída sem reabrir: true e não grava nada', async () => {
+  const gravados = mundoApp([card(1, 'completed')]);
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'APP-1', veredito: 'NAO_CONCLUIDA', o_que_falta: 'x' }), /já está Concluída.*reabrir: true/);
+  assert.equal(gravados.length, 0);
+  assert.match(await ferramentas.fechar_tarefa.fn({ tar: 'APP-1', veredito: 'NAO_CONCLUIDA', o_que_falta: 'x', reabrir: true }), /APP-1 → A fazer/);
+  assert.equal(gravados.length, 1);
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'APP-2', veredito: 'CONCLUIDA' }), /APP-2 não encontrado/);
+});
+
+test('criar_tarefa recusa nome repetido e informa o ID existente', async () => {
+  const gravados = mundoApp([card(3, 'unstarted', { name: 'E3 · repetido' })]);
+  const prompt = `${plane.SECOES_PROMPT.join('\n')}\n${'x'.repeat(200)}`;
+  await assert.rejects(ferramentas.criar_tarefa.fn({
+    projeto: 'APP', nome: 'e3 · REPETIDO', severidade: 'Baixo', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a',
+    problema: 'p', prompt, criterios: ['c'], validacao: 'v',
+  }), /Já existe o card APP-3/);
+  assert.equal(gravados.length, 0);
+});
+
+test('criar_tarefa deixa recriar o nome de um card Arquivada', async () => {
+  const gravados = mundoApp([card(3, 'cancelled', { name: 'E3 · repetido' })]);
+  const prompt = `${plane.SECOES_PROMPT.join('\n')}\n${'x'.repeat(200)}`;
+  const r = await ferramentas.criar_tarefa.fn({ projeto: 'APP', nome: 'E3 · repetido', severidade: 'Baixo', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a', problema: 'p', prompt, criterios: ['c'], validacao: 'v' });
+  assert.equal(r.status, 'A fazer');
+  assert.ok(gravados.some((g) => g.method === 'POST'));
+});
+
+test('ler_tarefa e proxima_tarefa ignoram dependência de sigla que não é de projeto do workspace', async () => {
+  const html = plane.buildDescription({ problema: 'p', prompt: 'x', criterios: ['c1'], validacao: 'v', depende_de: 'UTF-8, SHA-256 e APP-1' });
+  mundoApp([card(1, 'completed'), card(2, 'unstarted', { description_html: html })]);
+  assert.deepEqual((await ferramentas.ler_tarefa.fn({ tar: 'APP-2' })).depende_de, ['APP-1']);
+  const prox = await ferramentas.proxima_tarefa.fn({ projeto: 'APP' });
+  assert.equal(prox.proxima.tar, 'APP-2');
+  assert.deepEqual(prox.proxima.depende_de, ['APP-1']);
+  assert.deepEqual(prox.proxima.dependencias_ignoradas, ['UTF-8', 'SHA-256']);
+  assert.deepEqual((await ferramentas.ler_tarefa.fn({ tar: 'APP-2' })).dependencias_ignoradas, ['UTF-8', 'SHA-256']);
+});
+
+test('conferir_tarefa casa o ID inteiro (não WEBAPP-1 nem APP-12) e mantém o espaço inicial do git status', async () => {
+  mundoApp([card(1, 'started')]);
+  const repo = mkdtempSync(join(tmpdir(), 'tpm-git-'));
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  writeFileSync(join(repo, 'a.txt'), 'um');
+  git('add', '.');
+  for (const m of ['APP-1 certo', 'WEBAPP-1 outro sistema', 'APP-12 outro card', 'fecha APP-1']) git('commit', '-q', '--allow-empty', '-m', m);
+  writeFileSync(join(repo, 'a.txt'), 'dois'); // modificado e não commitado: " M a.txt"
+  const r = await ferramentas.conferir_tarefa.fn({ tar: 'APP-1', repo });
+  assert.deepEqual(r.commits.map((c) => c.mensagem).sort(), ['APP-1 certo', 'fecha APP-1']);
+  assert.equal(r.tem_commit_de_fechamento, true);
+  assert.deepEqual(r.nao_commitado, [' M a.txt']);
+});
+
+test('projeto_do_repositorio lê "Plane: SIGLA" do CLAUDE.md (com ou sem marcador de lista)', async () => {
+  mundoApp([]);
+  for (const linha of ['Plane: APP', '- Plane: APP', '* Plane: app']) {
+    const repo = mkdtempSync(join(tmpdir(), 'tpm-md-'));
+    writeFileSync(join(repo, 'CLAUDE.md'), `# x\n${linha}\n`);
+    assert.equal((await ferramentas.projeto_do_repositorio.fn({ repo })).sigla, 'APP');
+  }
+});
+
+test('a versão é uma só: package.json = plugin.json, e o servidor não a repete no código', () => {
+  const ler = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8')).version;
+  assert.equal(ler('../.claude-plugin/plugin.json'), ler('../package.json'));
+  assert.equal(VERSAO, ler('../package.json'));
+  assert.doesNotMatch(readFileSync(new URL('./server.js', import.meta.url), 'utf8'), /version: '\d/, 'versão fixa no server.js');
+});
+
+test('workspace e baseUrl aparados: o link do card não sai com barra dupla', async () => {
+  env();
+  process.env.PLANE_BASE_URL = ' https://plane.exemplo.org// ';
+  process.env.PLANE_WORKSPACE = ' /ws/ ';
+  assert.equal(plane.workspace(), 'ws');
+  assert.equal(plane.baseUrl(), 'https://plane.exemplo.org');
+  plane.setFetch(async (url, opt) => {
+    if (opt.method === 'POST') return resp(200, { id: 'p9', name: 'Novo', identifier: 'NOV' });
+    return resp(200, { results: [] });
+  });
+  const r = await plane.createProject({ nome: 'Novo', sigla: 'NOV', origem: 'x' });
+  assert.equal(r.url, 'https://plane.exemplo.org/ws/projects/p9/issues/');
+  env();
+});
+
+test('buildDescription não grava linha em branco no prompt (o editor do Plane cortaria o bloco ali)', () => {
+  const html = plane.buildDescription({ prompt: '# PAPEL\nx\n\n# CONTEXTO\r\n  \ny', criterios: ['c'], problema: 'p', validacao: 'v' });
+  const pre = html.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)[1];
+  assert.equal(pre, '# PAPEL\nx\n# CONTEXTO\ny');
+  assert.doesNotMatch(pre, /\n\s*\n/);
+});
+
+// Fake do Plane só para states: GET lista, POST acrescenta (e confere o corpo).
+function statesFake(inicial, posts = []) {
+  const lista = [...inicial];
+  return async (url, opt) => {
+    if (url.includes('/states/')) {
+      if (opt.method === 'POST') {
+        const b = JSON.parse(opt.body);
+        assert.ok(b.name && b.group && /^#[0-9A-F]{6}$/i.test(b.color), 'corpo do state: name, group e color');
+        posts.push(b);
+        lista.push({ id: 's' + lista.length, ...b });
+        return resp(200, lista.at(-1));
+      }
+      return resp(200, { results: lista });
+    }
+    if (opt.method === 'POST') return resp(200, { id: 'p9', name: 'Novo', identifier: 'NOV' });
+    return resp(200, { results: [] });
+  };
+}
+const PADRAO_DO_PLANE = [
+  { id: 'a', name: 'Backlog', group: 'backlog' }, { id: 'b', name: 'Todo', group: 'unstarted', is_default: true },
+  { id: 'c', name: 'In Progress', group: 'started' }, { id: 'd', name: 'Done', group: 'completed' }, { id: 'e', name: 'Cancelled', group: 'cancelled' },
+];
+
+test('ensureStates: projeto sem nenhum state cria os 5; rodar de novo não cria nada', async () => {
+  env();
+  const posts = [];
+  plane.setFetch(statesFake([], posts));
+  assert.deepEqual(await plane.ensureStates('p1'), ['A fazer', 'Em andamento', 'Concluída', 'Arquivada', 'Cancelada']);
+  assert.deepEqual(posts.map((p) => p.group), ['unstarted', 'started', 'completed', 'cancelled', 'cancelled']);
+  assert.deepEqual(await plane.ensureStates('p1'), []);
+  assert.equal(posts.length, 5);
+});
+
+test('ensureStates: com os states padrão do Plane cria só os de nome que falta, sem renomear nem apagar', async () => {
+  env();
+  const posts = [];
+  const metodos = [];
+  const base = statesFake([...PADRAO_DO_PLANE, { id: 'f', name: 'em andamento', group: 'started' }], posts);
+  plane.setFetch(async (url, opt) => { metodos.push(opt.method); return base(url, opt); });
+  assert.deepEqual(await plane.ensureStates('p1'), ['A fazer', 'Concluída', 'Arquivada', 'Cancelada'], 'Em andamento já existe (outra caixa)');
+  assert.deepEqual([...new Set(metodos)].sort(), ['GET', 'POST'], 'nenhum PATCH nem DELETE');
+});
+
+test('stateFor: status Arquivada usa o state Arquivada; a leitura do status continua por grupo', async () => {
+  env();
+  plane.setFetch(statesFake([...PADRAO_DO_PLANE, { id: 'x', name: 'Arquivada', group: 'cancelled' }]));
+  assert.equal((await plane.stateFor('p1', 'Arquivada')).id, 'x');
+  assert.equal((await plane.stateFor('p1', 'A fazer')).id, 'b', 'demais grupos seguem o state default');
+});
+
+test('stateFor: grupo ausente tenta criar os states antes de falhar', async () => {
+  env();
+  const posts = [];
+  plane.setFetch(statesFake([{ id: 'b', name: 'Todo', group: 'unstarted', is_default: true }], posts));
+  const s = await plane.stateFor('p1', 'Concluída');
+  assert.equal(s.name, 'Concluída');
+  assert.ok(posts.length > 0);
+  // Plane recusa criar: o erro diz as duas coisas.
+  plane.setFetch(async (url, opt) => (opt.method === 'POST' ? resp(403, { error: 'sem permissão' }) : resp(200, { results: [] })));
+  await assert.rejects(plane.stateFor('p2', 'Concluída'), /nenhum state do grupo "completed".*falhou/);
+});
+
+test('createProject cria os states que faltam e informa os criados; falha nos states não perde o projeto', async () => {
+  env();
+  plane.setFetch(statesFake(PADRAO_DO_PLANE));
+  const r = await plane.createProject({ nome: 'Novo', sigla: 'NOV', origem: 'x' });
+  assert.equal(r.id, 'p9');
+  assert.deepEqual(r.states_criados, ['A fazer', 'Em andamento', 'Concluída', 'Arquivada', 'Cancelada']);
+  plane.setFetch(async (url, opt) => {
+    if (url.includes('/states/')) return opt.method === 'POST' ? resp(403, { error: 'x' }) : resp(200, { results: [] });
+    return opt.method === 'POST' ? resp(200, { id: 'p9', name: 'Novo', identifier: 'NOV' }) : resp(200, { results: [] });
+  });
+  const r2 = await plane.createProject({ nome: 'Novo', sigla: 'NOV', origem: 'x' });
+  assert.equal(r2.id, 'p9');
+  assert.match(r2.states_erro, /403/);
 });
