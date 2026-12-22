@@ -11,7 +11,14 @@ import { pickNext, orientacao } from './queue.js';
 const run = promisify(execFile);
 
 export const ferramentas = {};
-const tool = (name, description, shape, fn) => { ferramentas[name] = { description, shape, fn }; };
+const tool0 = (name, description, shape, fn) => { ferramentas[name] = { description, shape, fn }; };
+// Ferramentas de card que devolvem objeto ganham `aviso_escopo` quando a sessão não tem projeto próprio (ver escopo()).
+const COM_AVISO = new Set(['listar_tarefas', 'proxima_tarefa', 'ler_tarefa', 'opcoes_projeto', 'criar_tarefa', 'gravar_diagnostico']);
+const AVISO_SEM_PROJETO = 'Esta sessão não tem projeto próprio no cofre: o card pode ser de qualquer projeto. Confirme com o usuário que é o sistema certo antes de executar ou gravar.';
+const tool = (name, description, shape, fn) => tool0(name, description, shape, !COM_AVISO.has(name) ? fn : async (a) => {
+  const r = await fn(a);
+  return r && typeof r === 'object' && !Array.isArray(r) && !(await escopo()).projeto ? { ...r, aviso_escopo: AVISO_SEM_PROJETO } : r;
+});
 
 // Dependência com sigla que não é de projeto do cofre é ignorada, mas não em silêncio: pode ser sigla digitada errada ou projeto novo.
 const avisoIgnoradas = (ids) => (ids.length ? { dependencias_ignoradas: ids } : {});
@@ -37,20 +44,32 @@ async function projetoDoRepo(repo) {
 }
 
 // Escopo da sessão: o projeto do repositório onde o Claude Code está aberto (raiz do git, ou a pasta de trabalho).
-// Com escopo, nenhuma ferramenta lê nem grava card de outro projeto. Sem escopo (pasta sem projeto, ou fora de repositório),
-// não bloqueia: projeto_do_repositorio e criar_projeto tratam o sistema novo.
+// Com escopo, nenhuma ferramenta lê nem grava card de outro projeto.
+// Sessão SEM projeto próprio (pasta de análise, sistema novo) é permitida de propósito, porque é o fluxo de analisar vários sistemas a partir de
+// uma pasta comum; nesse caso as ferramentas de card devolvem `aviso_escopo`, para não ficar em silêncio.
+// Falha FECHADA: se o projeto da sessão não puder ser determinado (mais de um projeto combina, sigla do CLAUDE.md que não existe no cofre,
+// erro de leitura), a ferramenta recusa em vez de liberar tudo.
 // shortcut: lê a pasta da sessão do ambiente do servidor (CLAUDE_PROJECT_DIR ou cwd); troque se o Claude Code deixar de passá-la.
+const raizGit = async (dir) => (await run('git', ['-C', dir, 'rev-parse', '--show-toplevel']).catch(() => ({ stdout: '' }))).stdout.trim() || resolve(dir);
+const pastaDaSessao = () => (process.env.CLAUDE_PROJECT_DIR ? { dir: process.env.CLAUDE_PROJECT_DIR, de: 'CLAUDE_PROJECT_DIR' } : { dir: process.cwd(), de: 'cwd do servidor' });
+
 async function escopo() {
-  const dir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  const raiz = (await run('git', ['-C', dir, 'rev-parse', '--show-toplevel']).catch(() => ({ stdout: '' }))).stdout.trim() || dir;
-  return (await projetoDoRepo(raiz).catch(() => null))?.projeto ?? null;
+  const { dir, de } = pastaDaSessao();
+  const raiz = await raizGit(dir);
+  try {
+    return { projeto: (await projetoDoRepo(raiz)).projeto, raiz, de };
+  } catch (e) {
+    if (e.code === 'SEM_PROJETO') return { projeto: null, raiz, de };
+    throw new Error(`Não consegui determinar o projeto desta sessão (${raiz}, via ${de}): ${e.message}`);
+  }
 }
 
 async function recusaSeForaDoEscopo(sigla, nome) {
   const esc = await escopo();
-  if (esc && esc.sigla.toUpperCase() !== String(sigla).toUpperCase()) {
-    throw new Error(`Esta sessão é do projeto ${esc.nome} (${esc.sigla}); não leio nem gravo card de ${nome ?? sigla}. Abra o Claude Code na pasta do outro sistema.`);
+  if (esc.projeto && esc.projeto.sigla.toUpperCase() !== String(sigla).toUpperCase()) {
+    throw new Error(`Esta sessão é do projeto ${esc.projeto.nome} (${esc.projeto.sigla}); não leio nem gravo card de ${nome ?? sigla}. Abra o Claude Code na pasta do outro sistema.`);
   }
+  return esc;
 }
 const projetoDoEscopo = async (nome) => { const p = await cofre.resolveProject(nome); await recusaSeForaDoEscopo(p.sigla, p.nome); return p; };
 const cardDoEscopo = async (tar) => { await recusaSeForaDoEscopo(cofre.parseTar(tar).sigla); return cofre.findTask(tar); };
@@ -59,7 +78,8 @@ tool('projeto_do_repositorio', 'Descobre o projeto do cofre do Obsidian do repos
   repo: z.string().describe('Caminho absoluto da pasta do repositório (a pasta de trabalho da sessão)'),
 }, async ({ repo }) => {
   const { projeto, como } = await projetoDoRepo(repo);
-  return { projeto: projeto.nome, sigla: projeto.sigla, achado_por: como, use_em: 'listar_tarefas, proxima_tarefa, opcoes_projeto e criar_tarefa deste repositório' };
+  const { raiz, de } = await escopo().catch(() => ({}));
+  return { projeto: projeto.nome, sigla: projeto.sigla, achado_por: como, pasta_da_sessao: raiz ?? null, pasta_da_sessao_vem_de: de ?? null, use_em: 'listar_tarefas, proxima_tarefa, opcoes_projeto e criar_tarefa deste repositório' };
 });
 
 tool('sugerir_projeto', 'Deriva do repositório o nome, a sigla, a origem e a stack de um projeto novo, sem gravar nada. Use quando projeto_do_repositorio não achou projeto: mostre ao usuário UMA linha ("Nome: X · Sigla: Y · Origem: Z") e só chame criar_projeto depois do ok dele (ele pode trocar nome ou sigla).', {
@@ -197,6 +217,8 @@ tool('conferir_tarefa', 'Confere um card contra o repositório (somente leitura)
   repo: z.string().describe('Caminho absoluto da pasta do repositório git'),
 }, async ({ tar, repo }) => {
   const t = await cardDoEscopo(tar);
+  const esc = await escopo();
+  if (esc.projeto && (await raizGit(repo)).toLowerCase() !== esc.raiz.toLowerCase()) throw new Error(`O repo informado (${repo}) não é o da sessão (${esc.raiz}); só confiro o card contra o repositório do projeto ${esc.projeto.nome}.`);
   const body = cofre.readBody(t);
   const gitRaw = async (...args) => (await run('git', ['-C', repo, ...args], { maxBuffer: 4e6 })).stdout;
   const git = async (...args) => (await gitRaw(...args)).trim();

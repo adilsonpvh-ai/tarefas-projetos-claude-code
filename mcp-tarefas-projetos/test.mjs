@@ -10,7 +10,7 @@ import { ferramentas } from './tools.js';
 import { VERSAO } from './versao.js';
 
 // Cofre temporário: cada teste aponta OBSIDIAN_VAULT para uma pasta nova e vazia.
-const novoCofre = () => { const d = mkdtempSync(join(tmpdir(), 'cofre-')); process.env.OBSIDIAN_VAULT = d; delete process.env.CLAUDE_PROJECT_DIR; return d; };
+const novoCofre = () => { const d = mkdtempSync(join(tmpdir(), 'cofre-')); process.env.OBSIDIAN_VAULT = d; process.env.CLAUDE_PROJECT_DIR = mkdtempSync(join(tmpdir(), 'sessao-vazia-')); return d; };
 const PROMPT = `${cofre.SECOES_PROMPT.join('\n')}\n${'x'.repeat(200)}`;
 const dadosCard = (o = {}) => ({ nome: 'E1 · primeiro', severidade: 'Baixo', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a.js', problema: 'p', prompt: PROMPT, criterios: ['c1', 'c2'], validacao: 'v', ...o });
 const criaProjeto = (nome = 'Sistema A', sigla = 'AAA') => cofre.createProject({ nome, sigla, origem: 'D:\\x\\sistema-a' });
@@ -512,4 +512,83 @@ test('instalar-skill: instala, atualiza cópia velha e reconhece cópia igual (s
   assert.equal(readFileSync(join(destino, 'SKILL.md'), 'utf8'), '---\nname: x\n---\nv2\n');
   writeFileSync(join(destino, 'SKILL.md'), '---\r\nname: x\r\n---\r\nv2\r\n'); // só terminação de linha diferente
   assert.equal((await instalarSkill(origem, destino)).resultado, 'já atualizada');
+});
+
+// Roda fn com a sessão do Claude Code "aberta" em `pasta` (CLAUDE_PROJECT_DIR) e restaura depois.
+const comSessao = async (pasta, fn) => {
+  const antes = process.env.CLAUDE_PROJECT_DIR;
+  process.env.CLAUDE_PROJECT_DIR = pasta;
+  try { return await fn(); } finally { if (antes === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = antes; }
+};
+const REC = /não leio nem gravo card/;
+
+test('escopo: sessão do projeto A recusa o projeto B em TODAS as ferramentas de card', async () => {
+  novoCofre();
+  await criaProjeto('Sistema A', 'AAA');
+  await criaProjeto('Sistema B', 'BBB');
+  await criaCard('AAA');
+  await criaCard('BBB');
+  const sessao = mkdtempSync(join(tmpdir(), 'sessao-a-'));
+  writeFileSync(join(sessao, 'CLAUDE.md'), '- Obsidian: AAA\n');
+  const git = (...a) => execFileSync('git', ['-C', sessao, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  await comSessao(sessao, async () => {
+    const f = ferramentas;
+    await assert.rejects(f.listar_tarefas.fn({ projeto: 'BBB' }), REC);
+    await assert.rejects(f.proxima_tarefa.fn({ projeto: 'BBB' }), REC);
+    await assert.rejects(f.ler_tarefa.fn({ tar: 'BBB-01' }), REC);
+    await assert.rejects(f.iniciar_tarefa.fn({ tar: 'BBB-01' }), REC);
+    await assert.rejects(f.fechar_tarefa.fn({ tar: 'BBB-01', veredito: 'CONCLUIDA' }), REC);
+    await assert.rejects(f.conferir_tarefa.fn({ tar: 'BBB-01', repo: sessao }), REC);
+    await assert.rejects(f.opcoes_projeto.fn({ projeto: 'BBB' }), REC);
+    await assert.rejects(f.mudar_status_projeto.fn({ projeto: 'BBB', status: 'Concluído' }), REC);
+    await assert.rejects(f.gravar_diagnostico.fn({ projeto: 'BBB', texto: 'x' }), REC);
+    await assert.rejects(criaCard('BBB', { nome: 'invasor' }), REC);
+    assert.equal((await cofre.findTask('BBB-01')).status, 'A fazer'); // nada mudou no B
+    // o projeto da própria sessão funciona e não leva aviso
+    const ok = await f.listar_tarefas.fn({ projeto: 'AAA' });
+    assert.equal(ok.sigla, 'AAA');
+    assert.equal(ok.aviso_escopo, undefined);
+    // projeto_do_repositorio mostra de onde veio a sessão
+    const r = await f.projeto_do_repositorio.fn({ repo: sessao });
+    assert.equal(r.pasta_da_sessao_vem_de, 'CLAUDE_PROJECT_DIR');
+    assert.ok(r.pasta_da_sessao);
+    // conferir_tarefa só aceita o repositório da sessão
+    const fora = mkdtempSync(join(tmpdir(), 'fora-'));
+    execFileSync('git', ['-C', fora, 'init', '-q']);
+    await assert.rejects(f.conferir_tarefa.fn({ tar: 'AAA-01', repo: fora }), /não é o da sessão/);
+    assert.equal((await f.conferir_tarefa.fn({ tar: 'AAA-01', repo: sessao })).tar, 'AAA-01');
+  });
+});
+
+test('escopo falha FECHADO: sigla do CLAUDE.md que não existe no cofre, ou repo que casa com 2 projetos, recusa em vez de liberar tudo', async () => {
+  novoCofre();
+  await criaProjeto('Sistema A', 'AAA');
+  await criaProjeto('Sistema B', 'BBB');
+  const errada = mkdtempSync(join(tmpdir(), 'sessao-errada-'));
+  writeFileSync(join(errada, 'CLAUDE.md'), '- Obsidian: ZZZ\n');
+  await comSessao(errada, async () => {
+    await assert.rejects(ferramentas.listar_tarefas.fn({ projeto: 'AAA' }), /Não consegui determinar o projeto desta sessão.*ZZZ/s);
+    await assert.rejects(ferramentas.listar_tarefas.fn({ projeto: 'BBB' }), /Não consegui determinar/);
+  });
+  // dois projetos com a mesma Origem (pasta do repo): ambíguo
+  const pai = mkdtempSync(join(tmpdir(), 'pai-'));
+  const dup = join(pai, 'repo-duplicado');
+  mkdirSync(dup);
+  await cofre.createProject({ nome: 'Dup Um', sigla: 'DU1', origem: 'D:\\x\\repo-duplicado' });
+  await cofre.createProject({ nome: 'Dup Dois', sigla: 'DU2', origem: 'D:\\y\\repo-duplicado' });
+  await comSessao(dup, async () => {
+    await assert.rejects(ferramentas.listar_tarefas.fn({ projeto: 'DU1' }), /Não consegui determinar.*Mais de um projeto/s);
+  });
+});
+
+test('escopo: sessão sem projeto próprio é permitida, mas as ferramentas de card avisam (aviso_escopo)', async () => {
+  novoCofre(); // sessão vazia: sem CLAUDE.md, sem git
+  await criaProjeto('Sistema A', 'AAA');
+  await criaCard('AAA');
+  const l = await ferramentas.listar_tarefas.fn({ projeto: 'AAA' });
+  assert.equal(l.total, 1);
+  assert.match(l.aviso_escopo, /não tem projeto próprio/);
+  assert.match((await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' })).aviso_escopo, /não tem projeto próprio/);
+  assert.match((await ferramentas.opcoes_projeto.fn({ projeto: 'AAA' })).aviso_escopo, /não tem projeto próprio/);
 });

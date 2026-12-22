@@ -117,7 +117,7 @@ export function casarProjeto(projetos, { sigla, pasta, remote }) {
   const porOrigem = projetos.filter((p) => origem(p) && origemCasa(origem(p)));
   const achado = unico(porOrigem, 'campo Origem do projeto')
     ?? unico(projetos.filter((p) => norm(pasta) && (norm(p.nome) === norm(pasta) || norm(p.sigla) === norm(pasta))), 'nome ou sigla igual ao da pasta');
-  if (!achado) throw new Error(`Nenhum projeto do cofre é deste repositório (pasta "${pasta}"). Não crie o card em outro projeto: escolha entre ${lista()}, ou crie o projeto deste sistema.`);
+  if (!achado) throw Object.assign(new Error(`Nenhum projeto do cofre é deste repositório (pasta "${pasta}"). Não crie o card em outro projeto: escolha entre ${lista()}, ou crie o projeto deste sistema.`), { code: 'SEM_PROJETO' });
   return achado;
 }
 

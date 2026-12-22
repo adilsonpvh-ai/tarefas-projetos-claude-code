@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.9.0 · 2026-12-22
+- **Escopo por repositório falha fechado.** Se o projeto da sessão não puder ser determinado (repo que casa com mais de um projeto, sigla do `Obsidian:` do CLAUDE.md que não existe no cofre, erro de leitura), as ferramentas recusam com "Não consegui determinar o projeto desta sessão"; antes isso virava "sem escopo" e liberava qualquer projeto.
+- **Decisão:** sessão sem projeto próprio (pasta de análise de vários sistemas, sistema novo) continua permitida, porque é o fluxo de análise a partir de uma pasta comum; em troca, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `opcoes_projeto`, `criar_tarefa` e `gravar_diagnostico` devolvem `aviso_escopo`. `iniciar_tarefa` e `fechar_tarefa` (resposta em texto) não levam o aviso.
+- `conferir_tarefa` recusa um `repo` que não seja o da sessão, quando a sessão tem projeto.
+- `projeto_do_repositorio` informa `pasta_da_sessao` e de onde ela vem (`CLAUDE_PROJECT_DIR` ou cwd do servidor).
+- Testes: 2 projetos em todas as ferramentas de card, falha fechada e aviso; os testes não dependem mais do `CLAUDE.md` do repositório. Fecha TPM-05.
+
 ## 4.8.0 · 2026-12-22
 - Novo `scripts/instalar-skill.mjs` (`npm run instalar-skill`): instala ou atualiza a skill `tarefas-projetos` em `~/.claude/skills`, comparando o conteúdo (CRLF e LF contam como iguais) e dizendo se instalou, atualizou ou já estava igual. Destino trocável por argumento ou `SKILLS_DIR`. O README manda rodá-lo a cada atualização do plugin. Fecha TPM-04.
 
