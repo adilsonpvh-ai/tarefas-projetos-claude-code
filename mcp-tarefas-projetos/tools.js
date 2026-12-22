@@ -79,7 +79,7 @@ tool('projeto_do_repositorio', 'Descobre o projeto do cofre do Obsidian do repos
 }, async ({ repo }) => {
   const { projeto, como } = await projetoDoRepo(repo);
   const { raiz, de } = await escopo().catch(() => ({}));
-  return { projeto: projeto.nome, sigla: projeto.sigla, achado_por: como, pasta_da_sessao: raiz ?? null, pasta_da_sessao_vem_de: de ?? null, use_em: 'listar_tarefas, proxima_tarefa, opcoes_projeto e criar_tarefa deste repositório' };
+  return { projeto: projeto.nome, sigla: projeto.sigla, progresso: (await cofre.progressoDoProjeto(projeto.id)).texto, achado_por: como, pasta_da_sessao: raiz ?? null, pasta_da_sessao_vem_de: de ?? null, use_em: 'listar_tarefas, proxima_tarefa, opcoes_projeto e criar_tarefa deste repositório' };
 });
 
 tool('sugerir_projeto', 'Deriva do repositório o nome, a sigla, a origem e a stack de um projeto novo, sem gravar nada. Use quando projeto_do_repositorio não achou projeto: mostre ao usuário UMA linha ("Nome: X · Sigla: Y · Origem: Z") e só chame criar_projeto depois do ok dele (ele pode trocar nome ou sigla).', {
@@ -139,12 +139,13 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o sta
   const depsOf = (t) => cofre.parseDeps(bodies.get(t.tar).texto, siglas).filter((id) => id !== t.tar);
   const ignoradasDe = (t, deps) => cofre.parseDeps(bodies.get(t.tar).texto).filter((id) => id !== t.tar && !deps.includes(id));
   const { next, retomada, blocked } = pickNext(tasks, depsOf);
-  if (!next) return { projeto: p.nome, proxima: null, motivo: todo.length ? 'Todas as tarefas "A fazer" esperam dependências.' : 'Nenhuma tarefa "A fazer".', bloqueadas: blocked };
+  const progresso = `${tasks.filter((t) => t.status === 'Concluída' || t.status === 'Arquivada').length} de ${tasks.length}`;
+  if (!next) return { projeto: p.nome, progresso, proxima: null, motivo: todo.length ? 'Todas as tarefas "A fazer" esperam dependências.' : 'Nenhuma tarefa "A fazer".', bloqueadas: blocked };
   const body = bodies.get(next.tar);
   if (iniciar) await startIfTodo(next);
   const retomar = retomada ? 'Card já estava "Em andamento" (interrompido ou PARCIAL): rode conferir_tarefa para ver o que já foi feito e continue só o que falta. ' : '';
   const executar = 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.';
-  return { projeto: p.nome, retomada, proxima: { ...next, depende_de: depsOf(next), ...avisoIgnoradas(ignoradasDe(next, depsOf(next))), prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }), criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
+  return { projeto: p.nome, progresso, retomada, proxima: { ...next, depende_de: depsOf(next), ...avisoIgnoradas(ignoradasDe(next, depsOf(next))), prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }), criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
     ...(iniciar ? { como_seguir: retomar + executar } : { antes_de_executar: orientacao(next, body.prompt), como_seguir: comoSeguirSemIniciar(next, retomar + executar) }) };
 });
 
@@ -280,5 +281,6 @@ tool('fechar_tarefa', 'Registra o veredito da conferência no card. CONCLUIDA: m
     }
   }
   const status = await cofre.closeTask(t, body.criterios, { veredito, atendidos: criterios_atendidos, oQueFalta: o_que_falta });
+  try { await cofre.atualizaProjeto(t.projetoCompleto.id); } catch (e) { aviso += ` (aviso: o card fechou, mas não consegui atualizar o projeto: ${e.message})`; }
   return `${t.tar} → ${status}${aviso}`;
 });

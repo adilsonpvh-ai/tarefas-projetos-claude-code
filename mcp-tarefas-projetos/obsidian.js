@@ -447,6 +447,35 @@ export async function closeTask(task, criterios, { veredito, atendidos = [], oQu
   return status;
 }
 
+const MARCA_INI = '<!-- andamento:inicio -->';
+const MARCA_FIM = '<!-- andamento:fim -->';
+
+// Placar do projeto: Concluída e Arquivada contam como feitas.
+export async function progressoDoProjeto(projectId) {
+  const tasks = (await tasksOfProject(projectId)).sort((a, b) => a.numero - b.numero);
+  const feitos = tasks.filter((t) => t.status === 'Concluída' || t.status === 'Arquivada').length;
+  return { feitos, total: tasks.length, texto: `${feitos} de ${tasks.length}`, tasks };
+}
+
+// Depois de fechar um card: acerta status, progresso e data no _projeto.md e reescreve o bloco "Andamento" do SIGLA-00 (o resto da nota fica como está).
+export async function atualizaProjeto(projectId, hoje = new Date().toISOString().slice(0, 10)) {
+  const p = await projectById(projectId);
+  const { feitos, total, texto, tasks } = await progressoDoProjeto(projectId);
+  const arq = join(p.pasta, '_projeto.md');
+  const { fm, corpo } = fmLe(await readFile(arq, 'utf8'));
+  let status = fm.status;
+  if (total && feitos === total) status = 'Concluído';
+  else if (tasks.some((t) => t.status === 'Em andamento' || t.status === 'Concluída')) status = 'Em correção';
+  await writeFile(arq, `${fmEscreve({ ...fm, status, progresso: texto, atualizado_em: hoje })}\n${corpo.replace(/^\n+/, '')}`);
+  const linhas = tasks.map((t) => `| ${t.tar} | ${String(t.nome ?? '').replace(/\|/g, '\\|')} | ${t.status} |`);
+  const bloco = `${MARCA_INI}\n## Andamento\n\n${texto} etapas feitas · atualizado em ${hoje}\n\n| ID | Etapa | Status |\n| --- | --- | --- |\n${linhas.join('\n')}\n${MARCA_FIM}`;
+  const diag = arqDiagnostico(p);
+  const atual = (await lerSeExiste(diag)) ?? `# Diagnóstico — ${p.nome}\n`;
+  const i = atual.indexOf(MARCA_INI), f = atual.indexOf(MARCA_FIM);
+  await writeFile(diag, i >= 0 && f > i ? `${atual.slice(0, i)}${bloco}${atual.slice(f + MARCA_FIM.length)}` : `${atual.replace(/\s+$/, '')}\n\n${bloco}\n`);
+  return { status, progresso: texto };
+}
+
 // Sigla sugerida: iniciais das palavras do nome (2+ palavras) ou 3 primeiras letras; sufixo numérico se já existe.
 export function siglaSugerida(nome, usadas = new Set()) {
   const pal = norm(nome).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);

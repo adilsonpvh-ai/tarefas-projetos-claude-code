@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
@@ -637,4 +637,41 @@ test('criar_tarefa exige as seções como título em início de linha e recusa d
   assert.equal(b.tar, 'AAA-02');
   assert.equal(a.aviso_dependencia, undefined);
   assert.equal(b.aviso_dependencia, undefined); // OUTRO não é sigla do cofre: ignorada como UTF-8
+});
+
+test('fechar_tarefa atualiza o _projeto.md e o bloco Andamento do SIGLA-00, sem apagar o diagnóstico', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await cofre.writeDiagnostico('Sistema A', 'Resumo que não pode sumir');
+  await criaCard('AAA');
+  await criaCard('AAA', { nome: 'E2 · b' });
+  const proj = () => readFileSync(join(dir, 'Sistema A', '_projeto.md'), 'utf8');
+  const diag = () => readFileSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'), 'utf8');
+  await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01' });
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  assert.match(proj(), /status: "Em correção"/);
+  assert.match(proj(), /progresso: "1 de 2"/);
+  assert.match(proj(), /atualizado_em: "\d{4}-\d{2}-\d{2}"/);
+  assert.equal((await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' })).progresso, '1 de 2');
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-02', veredito: 'CONCLUIDA' });
+  assert.match(proj(), /status: "Concluído"/);
+  assert.match(proj(), /progresso: "2 de 2"/);
+  assert.match(proj(), /origem: "D:.*sistema-a"/); // os outros campos ficam
+  const d = diag();
+  assert.match(d, /Resumo que não pode sumir/);
+  assert.equal(d.split('<!-- andamento:inicio -->').length, 2); // reescreve, não acumula
+  assert.match(d, /\| AAA-02 \| E2 · b \| Concluída \|/);
+  assert.match(d, /2 de 2 etapas feitas/);
+});
+
+test('falha ao atualizar o projeto não desfaz o fechamento do card', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  writeFileSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'), '');
+  rmSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'));
+  mkdirSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md')); // pasta no lugar do arquivo: gravar falha
+  const r = await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  assert.match(r, /^AAA-01 → Concluída.*não consegui atualizar o projeto/);
+  assert.equal((await cofre.findTask('AAA-01')).status, 'Concluída');
 });

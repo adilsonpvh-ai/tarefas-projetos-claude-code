@@ -1,6 +1,6 @@
 {
   "name": "mcp-tarefas-projetos",
-  "version": "4.10.1",
+  "version": "4.11.0",
   "description": "MCP da fila de tarefas de projetos no cofre do Obsidian para o Claude Code",
   "type": "module",
   "bin": {

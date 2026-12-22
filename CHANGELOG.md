@@ -1,5 +1,10 @@
 # Changelog
 
+## 4.11.0 · 2026-12-22
+- **`fechar_tarefa` mantém o projeto em dia.** A cada fechamento (qualquer veredito) o servidor atualiza o `_projeto.md` (status: "Em correção" com o primeiro card Em andamento ou Concluída, "Concluído" quando todos estão Concluída ou Arquivada; mais `progresso: "X de Y"` e `atualizado_em`) e reescreve o bloco `## Andamento` do `SIGLA-00 - Diagnóstico.md` (placar e tabela ID | Etapa | Status), sem tocar no resto da nota. Falha ao atualizar não desfaz o fechamento do card: a resposta traz um aviso.
+- `proxima_tarefa` e `projeto_do_repositorio` devolvem `progresso`.
+- Testes: 46. Fecha TPM-09.
+
 ## 4.10.1 · 2026-12-22
 - A skill, as instruções do servidor e o README passam a mandar usar `repo` em `fechar_tarefa` CONCLUIDA e explicam `sem_commit`. Só texto. Fecha TPM-08.
 
