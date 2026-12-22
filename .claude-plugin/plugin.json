@@ -1,6 +1,6 @@
 {
   "name": "tarefas-projetos",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Fila de tarefas de projetos no Plane para o Claude Code: próxima tarefa liberada, criar cards com prompt pronto, conferir no git e fechar. Revisão opcional dos cards pelo Codex.",
   "author": {
     "name": "adilsonpvh-ai",

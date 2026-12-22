@@ -152,13 +152,29 @@ test('"A fazer" cai para backlog quando o projeto não tem unstarted', async () 
   assert.equal((await plane.stateFor('p1', 'A fazer')).id, 'b1');
 });
 
-test('labelIds exige que a label já exista no projeto', async () => {
+test('labelIds reaproveita a label do projeto e cria só a que falta', async () => {
   env();
-  plane.setFetch(async (url) => resp(200, url.includes('/labels/')
-    ? { results: [{ id: 'l1', name: 'Área: Código' }, { id: 'l2', name: 'Esp: QA' }] }
-    : { results: [] }));
+  const criadas = [];
+  plane.setFetch(async (url, opt) => {
+    if (opt.method === 'POST') { criadas.push(url.match(/projects\/(\w+)\//)[1] + ' ' + JSON.parse(opt.body).name); return resp(201, { id: 'l3', name: JSON.parse(opt.body).name }); }
+    return resp(200, url.includes('/labels/') ? { results: [{ id: 'l1', name: 'Área: Código' }, { id: 'l2', name: 'Esp: QA' }] } : { results: [] });
+  });
   assert.deepEqual(await plane.labelIds('p1', { 'Área': 'Código', Esp: 'QA' }), ['l1', 'l2']);
-  await assert.rejects(plane.labelIds('p1', { Prompt: 'Prompt 2 - Código' }), /Label inexistente.*Prompt: Prompt 2 - Código/);
+  assert.deepEqual(criadas, []);
+  assert.deepEqual(await plane.labelIds('p1', { Prompt: 'Prompt 2 - Código' }), ['l3']);
+  assert.deepEqual(await plane.labelIds('p1', { Prompt: 'Prompt 2 - Código' }), ['l3']); // 2ª vez vem do cache
+  assert.deepEqual(criadas, ['p1 Prompt: Prompt 2 - Código']);
+});
+
+test('labelIds com cache velho relê o projeto quando a criação conflita', async () => {
+  env();
+  let listagens = 0;
+  plane.setFetch(async (url, opt) => {
+    if (opt.method === 'POST') return resp(409, { error: 'já existe' });
+    listagens++;
+    return resp(200, { results: listagens === 1 ? [] : [{ id: 'l9', name: 'Esp: Back-end' }] });
+  });
+  assert.deepEqual(await plane.labelIds('p2', { Esp: 'Back-end' }), ['l9']);
 });
 
 test('critérios sobrevivem à ida e volta do HTML, inclusive na forma do editor', () => {

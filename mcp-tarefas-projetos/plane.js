@@ -179,18 +179,30 @@ async function labelsOf(projectId) {
   return labelCache.get(projectId);
 }
 
-// Label "Área: Código", "Esp: QA" e "Prompt: Prompt 2 - Código". Só usa as que já existem no projeto.
+// Label "Área: Código", "Esp: QA" e "Prompt: Prompt 2 - Código". Label é por projeto: a que falta é criada no projeto do card.
 export async function labelIds(projectId, pares) {
   const todas = await labelsOf(projectId);
   const ids = [];
-  const faltando = [];
   for (const [prefixo, valor] of Object.entries(pares)) {
     if (!valor) continue;
     const alvo = `${prefixo}: ${valor}`;
-    const hit = todas.find((l) => norm(l.name) === norm(alvo));
-    if (hit) ids.push(hit.id); else faltando.push(alvo);
+    let hit = todas.find((l) => norm(l.name) === norm(alvo));
+    if (!hit) {
+      try {
+        hit = await call('POST', `/projects/${projectId}/labels/`, { name: alvo });
+      } catch (e) {
+        // Cache velho: a label foi criada à mão depois que o servidor a listou. Relê e usa a existente.
+        labelCache.delete(projectId);
+        hit = (await labelsOf(projectId)).find((l) => norm(l.name) === norm(alvo));
+        if (!hit) throw e;
+        todas.splice(0, todas.length, ...(await labelsOf(projectId)));
+        ids.push(hit.id);
+        continue;
+      }
+      todas.push(hit); // o cache vale para os próximos cards do mesmo projeto
+    }
+    ids.push(hit.id);
   }
-  if (faltando.length) throw new Error(`Label inexistente no projeto: ${faltando.join('; ')}. Crie no Plane antes de criar o card (ou avise para eu criar).`);
   return ids;
 }
 
