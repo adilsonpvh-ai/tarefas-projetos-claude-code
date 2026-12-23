@@ -25,7 +25,7 @@ export const ferramentas = {};
 const tool0 = (name, description, shape, fn) => { ferramentas[name] = { description, shape, fn }; };
 // Ferramentas de card que devolvem objeto ganham `aviso_escopo` quando a sessão não tem projeto próprio (ver escopo()).
 const COM_AVISO = new Set(['listar_tarefas', 'proxima_tarefa', 'ler_tarefa', 'opcoes_projeto', 'criar_tarefa', 'gravar_diagnostico']);
-const AVISO_SEM_PROJETO = 'Esta sessão não tem projeto próprio no cofre: o card pode ser de qualquer projeto. Confirme com o usuário que é o sistema certo antes de executar ou gravar.';
+const AVISO_SEM_PROJETO = 'Esta sessão não tem projeto próprio no cofre: o card pode ser de qualquer projeto. Confirme com o usuário que é o sistema certo antes de executar; para gravar num projeto existente é preciso selecionar_projeto, e iniciar_tarefa só funciona na sessão do repositório.';
 const tool = (name, description, shape, fn) => tool0(name, description, shape, !COM_AVISO.has(name) ? fn : async (a) => {
   const r = await fn(a);
   return r && typeof r === 'object' && !Array.isArray(r) && !(await escopo()).projeto ? { ...r, aviso_escopo: AVISO_SEM_PROJETO } : r;
@@ -48,12 +48,16 @@ tool('listar_projetos', 'Lista os projetos (sistemas) do cofre do Obsidian, com 
 
 // Projeto do cofre de uma pasta de repositório (marcador "Obsidian: SIGLA", Origem, nome da pasta). Recusa se não achar ou houver mais de um.
 async function projetoDoRepo(repo) {
-  let sigla, arquivoSigla;
+  const marcas = [];
   for (const arq of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']) {
     const txt = await readFile(join(repo, arq), 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return ''; });
-    sigla = txt.match(/^\s*(?:[-*]\s*)?Obsidian:\s*([A-Za-z][A-Za-z0-9]*)\s*$/m)?.[1];
-    if (sigla) { arquivoSigla = arq; break; }
+    for (const m of txt.matchAll(/^\s*(?:[-*]\s*)?Obsidian:\s*([A-Za-z][A-Za-z0-9]*)\s*$/gm)) marcas.push({ arq, sigla: m[1] });
   }
+  // Falha fechada: com siglas diferentes não há como saber de qual projeto é a pasta.
+  if (new Set(marcas.map((m) => m.sigla.toUpperCase())).size > 1) {
+    throw new Error(`Marcadores "Obsidian:" conflitantes em ${repo}: ${marcas.map((m) => `${m.arq} (${m.sigla})`).join(', ')}. Deixe uma única sigla e tente de novo.`);
+  }
+  const { sigla, arq: arquivoSigla } = marcas[0] ?? {};
   const remote = (await run('git', ['-C', repo, 'remote', 'get-url', 'origin']).catch(() => ({ stdout: '' }))).stdout.trim(); // sem remoto não é erro
   return cofre.casarProjeto(await cofre.listProjects(), { sigla, arquivoSigla, pasta: basename(resolve(repo)), remote });
 }
@@ -61,7 +65,7 @@ async function projetoDoRepo(repo) {
 // Escopo da sessão: o projeto do repositório onde o cliente está aberto (raiz do git, ou a pasta de trabalho).
 // Com escopo, nenhuma ferramenta lê nem grava card de outro projeto.
 // Sessão SEM projeto próprio (pasta de análise, sistema novo) é permitida de propósito, porque é o fluxo de analisar vários sistemas a partir de
-// uma pasta comum; nesse caso as ferramentas de card devolvem `aviso_escopo`, para não ficar em silêncio.
+// uma pasta comum; nesse caso as ferramentas de card devolvem `aviso_escopo` e gravar em projeto existente exige selecionar_projeto, e iniciar card exige sessão vinculada.
 // Falha FECHADA: se o projeto da sessão não puder ser determinado (mais de um projeto combina, sigla do CLAUDE.md que não existe no cofre,
 // erro de leitura), a ferramenta recusa em vez de liberar tudo.
 // O Claude Code pode passar CLAUDE_PROJECT_DIR; no Codex e no Antigravity vale o cwd do servidor.
@@ -88,6 +92,22 @@ async function recusaSeForaDoEscopo(sigla, nome) {
 }
 const projetoDoEscopo = async (nome) => { const p = await cofre.resolveProject(nome); await recusaSeForaDoEscopo(p.sigla, p.nome); return p; };
 const cardDoEscopo = async (tar) => { await recusaSeForaDoEscopo(cofre.parseTar(tar).sigla); return cofre.findTask(tar); };
+
+// Sessão sem projeto próprio só grava no projeto escolhido por selecionar_projeto. A escolha vive neste processo (um por sessão do cliente),
+// guardada pela pasta do projeto no cofre. Como o aprovado: true, o servidor não prova que foi o usuário quem confirmou.
+let pastaSelecionada = null;
+async function exigeSelecao(p) {
+  if ((await escopo()).projeto || pastaSelecionada === p.pasta) return; // sessão vinculada já é restrita ao próprio projeto
+  throw new Error(`Esta sessão não tem projeto próprio no cofre: antes de gravar em ${p.nome} (${p.sigla}), confirme o projeto com o usuário e chame selecionar_projeto("${p.sigla}", confirmado: true).`);
+}
+const projetoParaGravar = async (nome) => { const p = await projetoDoEscopo(nome); await exigeSelecao(p); return p; };
+
+// Iniciar libera o prompt para execução: só na sessão do próprio repositório, mesmo com projeto selecionado.
+async function exigeVinculo(p) {
+  const { projeto, raiz, de } = await escopo();
+  if (projeto) return;
+  throw new Error(`Só inicio card em sessão vinculada ao projeto ${p.nome} (${p.sigla}): esta (${raiz}, via ${de}) não tem projeto próprio. Abra o cliente na pasta do repositório do sistema, com "Obsidian: ${p.sigla}" no CLAUDE.md, AGENTS.md ou GEMINI.md; no Codex e no Antigravity, aponte o cwd do MCP para essa pasta.`);
+}
 
 tool('projeto_do_repositorio', 'Descobre o projeto do cofre do Obsidian do repositório aberto, para criar e listar cards só nele. Procura a sigla marcada no CLAUDE.md/AGENTS.md/GEMINI.md ("Obsidian: APP"), depois a linha Origem da descrição do projeto (pasta ou remoto git), depois nome ou sigla igual ao da pasta. Se não achar ou houver mais de um, recusa: pergunte ao usuário, não escolha.', {
   repo: z.string().describe('Caminho absoluto da pasta do repositório (a pasta de trabalho da sessão)'),
@@ -121,15 +141,25 @@ tool('criar_projeto', 'Cria o projeto de um sistema novo no cofre do Obsidian: u
   ferramenta_destino: z.string().optional().describe('Onde os prompts vão rodar, ex.: "Claude Code", "Codex", "Antigravity", "Lovable"'),
 }, (a) => cofre.createProject(a));
 
+tool('selecionar_projeto', 'Escolhe, em sessão sem projeto próprio (pasta de análise), o único projeto do cofre em que se pode gravar card, diagnóstico e status. Mostre nome e sigla ao usuário e espere o ok antes de chamar. Vale até outra seleção ou o fim da sessão. Sessão vinculada a um projeto não precisa dela.', {
+  projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
+  confirmado: z.boolean().describe('true só depois que o usuário confirmou este projeto; sem isso a ferramenta recusa.'),
+}, async ({ projeto, confirmado }) => {
+  if (confirmado !== true) throw new Error('Sem confirmado: true não seleciono. Mostre ao usuário o nome e a sigla do projeto e espere o ok.');
+  const p = await projetoDoEscopo(projeto);
+  pastaSelecionada = p.pasta;
+  return { projeto: p.nome, sigla: p.sigla, gravacoes: `Liberadas só para ${p.sigla} nesta sessão.` };
+});
+
 tool('mudar_status_projeto', 'Muda o status do sistema no _projeto.md do projeto: Em análise, Prompts entregues, Em correção ou Concluído. Não mexe nos cards.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
   status: z.enum(cofre.STATUS_PROJETO),
-}, async ({ projeto, status }) => cofre.setProjectStatus((await projetoDoEscopo(projeto)).id, status));
+}, async ({ projeto, status }) => cofre.setProjectStatus((await projetoParaGravar(projeto)).id, status));
 
 tool('gravar_diagnostico', 'Grava o diagnóstico do sistema na nota SIGLA-00 - Diagnóstico.md do projeto (criada junto com o projeto) (resumo, cobertura e tabela de diagnóstico, em markdown). A primeira vez cria a nota; reanálise acrescenta uma seção datada e não apaga o que já está.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
   texto: z.string().min(1).describe('Markdown: resumo do sistema, cobertura (o que foi e o que não foi analisado) e a tabela ID | Severidade | Achado | Evidência | Etapa'),
-}, async ({ projeto, texto }) => cofre.writeDiagnostico((await projetoDoEscopo(projeto)).id, texto));
+}, async ({ projeto, texto }) => cofre.writeDiagnostico((await projetoParaGravar(projeto)).id, texto));
 
 tool('listar_tarefas', 'Lista os cards de um projeto, com o ID (SIGLA-N), status e dependências. Use para ver a fila.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto, ex.: "Pagamentos IAAMO" ou "APP"'),
@@ -199,7 +229,7 @@ tool('ler_tarefa', 'Lê um card pelo ID (SIGLA-N): propriedades, critérios de a
     ...(aberto && { antes_de_executar: orientacao(t, body.prompt ?? body.texto, { texto: body.texto, deps, cliente: clienteDaSessao() }), como_seguir: comoSeguirSemIniciar(t, 'siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.') }) };
 });
 
-tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o prompt, que nenhuma outra ferramenta libera num card "A fazer". Só aceita card "A fazer", com aprovado: true (o usuário viu antes_de_executar e deu o ok), com as dependências "Concluída" ou "Arquivada" e com IA recomendada válida (modelo · nível).', {
+tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o prompt, que nenhuma outra ferramenta libera num card "A fazer". Só aceita card "A fazer", em sessão vinculada ao projeto do card, com aprovado: true (o usuário viu antes_de_executar e deu o ok), com as dependências "Concluída" ou "Arquivada" e com IA recomendada válida (modelo · nível).', {
   tar: z.string(),
   aprovado: z.boolean().describe('true só depois que o usuário deu o ok à orientação; sem isso a ferramenta recusa.'),
   ia_recomendada: iaShape.optional().describe('Só para card sem IA recomendada válida: modelo e nível pela tabela da skill, ex.: "Sonnet 5.5 · High". É gravado no card.'),
@@ -207,6 +237,7 @@ tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o
   if (aprovado !== true) throw new Error('Sem aprovado: true não inicio. Mostre antes_de_executar.apresentar ao usuário e espere o ok.');
   if (ia_recomendada) exigeIA(ia_recomendada);
   const t = await cardDoEscopo(tar);
+  await exigeVinculo(t.item.projeto);
   if (t.status !== 'A fazer') throw new Error(`${t.tar} está "${t.status}"; só inicio card "A fazer".`);
   if (!parseIA(t.ia_recomendada).ok && !ia_recomendada) throw new Error(`${t.tar} não tem IA recomendada válida (modelo · nível). Defina uma pela tabela da skill, mostre ao usuário e passe em ia_recomendada.`);
   await exigePronto(t);
@@ -244,7 +275,7 @@ tool('criar_tarefa', 'Cria o card "SIGLA-NN - título.md" (NN com dois dígitos,
   ...corpoShape,
 }, async (a) => {
   exigeIA(a.ia_recomendada);
-  const p = await projetoDoEscopo(a.projeto);
+  const p = await projetoParaGravar(a.projeto);
   // A seção tem de ser um título em início de linha; citar "# PAPEL" no meio de um texto ou comentário não conta.
   for (const sec of cofre.SECOES_PROMPT) {
     if (!new RegExp(`^${sec}\\s*$`, 'm').test(a.prompt.replace(/\r\n/g, '\n'))) throw new Error(`O prompt não tem a seção "${sec}" do esqueleto como título em início de linha.`);
@@ -311,6 +342,7 @@ tool('fechar_tarefa', 'Registra o veredito da conferência no card. CONCLUIDA: m
   sem_commit: z.boolean().optional().describe('true só quando o card não gera código e o usuário confirmou; dispensa repo e a checagem do git.'),
 }, async ({ tar, veredito, criterios_atendidos = [], o_que_falta, reabrir = false, repo, sem_commit = false }) => {
   const t = await cardDoEscopo(tar);
+  await exigeSelecao(t.item.projeto);
   if (t.status === 'Arquivada') throw new Error(`${t.tar} está Arquivada; não altero.`);
   if (t.status === 'Concluída' && !reabrir) throw new Error(`${t.tar} já está Concluída; só reabro com reabrir: true, a pedido explícito do usuário.`);
   const body = cofre.readBody(t);

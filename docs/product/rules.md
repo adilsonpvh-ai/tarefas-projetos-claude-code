@@ -14,7 +14,7 @@ Fonte: código do MCP e skill na versão 4.0.0. Este doc é normativo: mudar uma
 5. Um card = uma etapa, com título `<código> · <tarefa>`.
 6. O prompt segue o esqueleto da skill e precisa das seções PAPEL, CONTEXTO, OBJETIVO, TAREFAS, ESCOPO E PARADA, CRITÉRIOS DE ACEITE, VALIDAÇÃO, COMMITS e AVISO NO CHAT; pelo menos 200 caracteres e 1 critério.
 7. O marcador `TAR-N` no prompt, problema, critérios e validação é trocado pelo ID real (`SIGLA-N`) ao criar.
-8. Um projeto por sistema. Card só nasce, e só é lido ou alterado, no projeto do próprio repositório da sessão: com o projeto resolvido pela pasta (raiz do git, `Obsidian: SIGLA`, Origem), todas as ferramentas recusam projeto ou `SIGLA-N` de outro sistema; para trabalhar noutro sistema, abra o Claude Code na pasta dele. Sistema sem projeto: a skill propõe nome, sigla e Origem, espera o ok e cria com `criar_projeto`; nunca usa o projeto de outro sistema.
+8. Um projeto por sistema. Em sessão vinculada (raiz do git, `Obsidian: SIGLA`, Origem), card só nasce, é lido ou alterado no projeto do próprio repositório; para trabalhar noutro sistema, abra o cliente na pasta dele. Sessão sem projeto próprio (pasta de análise) consulta qualquer projeto, mas só grava card, diagnóstico e status no projeto escolhido por `selecionar_projeto`, com a confirmação do usuário; `iniciar_tarefa` exige sessão vinculada. Marcadores `Obsidian:` diferentes na mesma pasta recusam ler e gravar. Sistema sem projeto: a skill propõe nome, sigla e Origem, espera o ok e cria com `criar_projeto`; nunca usa o projeto de outro sistema.
 9. Área, Especialista e Tipo de prompt do card são o padrão (`OPCOES_PADRAO`) mais os valores que os cards do próprio projeto já usam (`opcoes_projeto`); valor novo é aceito (texto livre). `prints` não é suportado e é recusado.
 10. Só etapa confirmada pelo usuário vira card; nome repetido no projeto não é duplicado (skill).
 
@@ -27,7 +27,7 @@ Fonte: código do MCP e skill na versão 4.0.0. Este doc é normativo: mudar uma
 
 ## Permissões
 
-Não há papéis nem credencial. O alcance é o do usuário do sistema operacional sobre a pasta do cofre (`OBSIDIAN_VAULT`); o escopo por repositório (regra 8) limita cada sessão ao projeto do próprio repositório.
+Não há papéis nem credencial. O alcance é o do usuário do sistema operacional sobre a pasta do cofre (`OBSIDIAN_VAULT`); a regra 8 limita a sessão vinculada ao projeto do próprio repositório; sem vínculo, ela só grava no projeto selecionado.
 
 ## Glossário
 

@@ -7,7 +7,7 @@ Estados: `A fazer`, `Em andamento`, `Concluída`, `Arquivada` (`STATUSES` em `ob
 | De | Para | Quem faz |
 |---|---|---|
 | (novo) | A fazer | `criar_tarefa` |
-| A fazer | Em andamento | `iniciar_tarefa` com `aprovado: true` (só depois do ok do usuário) e dependências Concluída ou Arquivada; é a única ferramenta que devolve o prompt de card "A fazer" |
+| A fazer | Em andamento | `iniciar_tarefa` com `aprovado: true` (só depois do ok do usuário), em sessão vinculada ao projeto do card e com dependências Concluída ou Arquivada; é a única ferramenta que devolve o prompt de card "A fazer" |
 | qualquer, exceto Arquivada | Concluída | `fechar_tarefa` com `CONCLUIDA` (marca todos os critérios) |
 | qualquer, exceto Arquivada | Em andamento | `fechar_tarefa` com `PARCIAL` (marca os atendidos e grava "O que falta") |
 | qualquer, exceto Arquivada | A fazer | `fechar_tarefa` com `NAO_CONCLUIDA` (grava "O que falta") |
@@ -24,6 +24,7 @@ Nota fora da pasta do status (status mudado à mão no Obsidian, card antigo na 
 - O MCP alterar um card Arquivado (`fechar_tarefa` recusa).
 - `iniciar_tarefa` mudar um card que não está "A fazer" (recusa com erro). `proxima_tarefa` e `ler_tarefa` deixam o status como está.
 - `proxima_tarefa` devolver card "A fazer" com dependência que não está Concluída ou Arquivada, nem `iniciar_tarefa` iniciar um pelo ID (as duas usam `bloqueios` em `queue.js`; a recusa e a lista `bloqueadas` apontam pendentes, inexistentes e ciclos). Card "Em andamento" é retomado antes de qualquer "A fazer", sem reconferir dependências: já foi iniciado.
+- Sessão sem projeto próprio gravar em projeto existente sem `selecionar_projeto`, ou iniciar card (`exigeSelecao` e `exigeVinculo` em `tools.js`).
 - Card criado sem corpo ficar na fila: o card é um arquivo gravado de uma vez (`writeFile` com `wx`); ou existe inteiro, ou não existe. Nunca sobrescreve arquivo existente.
 - Dois cards receberem o mesmo número, mesmo com vários processos criando ao mesmo tempo: `createTask` reserva o número antes de gravar (`reservaNumero`, arquivo exclusivo em `.reservas/`). A reserva não é apagada; se o processo morrer antes de gravar o card, o número fica pulado e a próxima criação usa o seguinte.
 - Ler ou gravar pelo ID quando dois arquivos têm o mesmo número (cópia feita à mão, card de versão antiga): a ferramenta recusa citando os arquivos, sem alterar, mover nem renumerar.

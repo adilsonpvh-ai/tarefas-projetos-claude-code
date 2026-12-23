@@ -14,7 +14,7 @@
 
 ## Auth
 
-Nenhuma. O servidor não usa rede nem credencial: o acesso é o do usuário do sistema operacional sobre a pasta do cofre. O alcance do MCP é o cofre inteiro (`OBSIDIAN_VAULT`); dentro dele, cada sessão só lê e grava os cards do projeto do próprio repositório (`projeto_do_repositorio`, `Obsidian: SIGLA`).
+Nenhuma. O servidor não usa rede nem credencial: o acesso é o do usuário do sistema operacional sobre a pasta do cofre. O alcance do MCP é o cofre inteiro (`OBSIDIAN_VAULT`); dentro dele, uma sessão vinculada a um repositório só lê e grava os cards do projeto dele (`projeto_do_repositorio`, `Obsidian: SIGLA`). Sessão sem projeto próprio (pasta de análise) lê qualquer projeto, mas só grava no projeto escolhido por `selecionar_projeto` (`confirmado: true`) e não inicia card. Marcadores `Obsidian:` diferentes na mesma pasta recusam ler e gravar. **Limite:** o servidor não prova que foi o usuário quem confirmou a seleção; é a mesma garantia do `aprovado: true`.
 
 ## Segredos
 

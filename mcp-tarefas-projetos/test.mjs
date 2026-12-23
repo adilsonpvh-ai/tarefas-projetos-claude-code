@@ -11,6 +11,13 @@ import * as cofre from './obsidian.js';
 import { ferramentas, definirCliente } from './tools.js';
 import { VERSAO } from './versao.js';
 
+// Iniciar exige sessão vinculada: na sessão vazia padrão, vincula ao projeto do card só para esta chamada.
+const iniciar = async (args) => {
+  if (!basename(process.env.CLAUDE_PROJECT_DIR ?? '').startsWith('sessao-vazia-')) return ferramentas.iniciar_tarefa.fn(args);
+  const repo = mkdtempSync(join(tmpdir(), 'sessao-vinculada-'));
+  writeFileSync(join(repo, 'CLAUDE.md'), `Obsidian: ${args.tar.split('-')[0]}\n`);
+  return comSessao(repo, () => ferramentas.iniciar_tarefa.fn(args));
+};
 // Cofre temporário: cada teste aponta OBSIDIAN_VAULT para uma pasta nova e vazia e isola vars de cliente do ambiente host.
 const novoCofre = () => {
   const d = mkdtempSync(join(tmpdir(), 'cofre-'));
@@ -33,7 +40,9 @@ const arqDe = (dir, pasta, id) => {
   }
   throw new Error(`card ${id} não achado`);
 };
-const criaCard = (projeto, o) => ferramentas.criar_tarefa.fn({ projeto, ...dadosCard(o) });
+// As sessões de teste não têm projeto próprio: gravar exige selecionar o projeto antes.
+const seleciona = (projeto) => ferramentas.selecionar_projeto.fn({ projeto, confirmado: true });
+const criaCard = async (projeto, o) => { await seleciona(projeto); return ferramentas.criar_tarefa.fn({ projeto, ...dadosCard(o) }); };
 
 test('parseDeps e parseTar leem o ID do card', () => {
   assert.deepEqual(cofre.parseDeps('Depende de: APP-14 e APP-15. Não muda o banco.\n# x\nDepende de: APP-14 (barra)'), ['APP-14', 'APP-15']);
@@ -164,7 +173,7 @@ test('ia_recomendada multi-cliente e cards antigos exibem somente a recomendaç�
     assert.equal(lidoClaude.ia_recomendada, 'Sonnet 5.5 · High');
     assert.equal(lidoClaude.antes_de_executar.modelo, 'Sonnet 5.5');
     assert.doesNotMatch(lidoClaude.antes_de_executar.apresentar, /Gemini|GPT/);
-    const iniciado = await ferramentas.iniciar_tarefa.fn({ tar, aprovado: true });
+    const iniciado = await iniciar({ tar, aprovado: true });
     assert.equal(iniciado.ia_recomendada, 'Sonnet 5.5 · High');
   } finally {
     definirCliente(null);
@@ -184,8 +193,8 @@ test('card do Antigravity usa GEMINI.md no escopo, fica bloqueado até aprovaç�
   const { tar } = await criaCard('AAA', { ia_recomendada });
   await assert.rejects(criaCard('BBB', { ia_recomendada }), /Esta sessão é do projeto/);
   assert.equal((await ferramentas.ler_tarefa.fn({ tar })).prompt, null);
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar, aprovado: false }), /aprovado: true/);
-  const iniciado = await ferramentas.iniciar_tarefa.fn({ tar, aprovado: true });
+  await assert.rejects(iniciar({ tar, aprovado: false }), /aprovado: true/);
+  const iniciado = await iniciar({ tar, aprovado: true });
   assert.equal(iniciado.ia_recomendada, ia_recomendada);
   assert.equal(iniciado.status, 'Em andamento');
   assert.equal(iniciado.prompt, PROMPT);
@@ -206,8 +215,8 @@ test('card do Codex é criado, fica bloqueado até aprovação e é iniciado no 
   const { tar } = await criaCard('AAA', { ia_recomendada });
   await assert.rejects(criaCard('BBB', { ia_recomendada }), /Esta sessão é do projeto/);
   assert.equal((await ferramentas.ler_tarefa.fn({ tar })).prompt, null);
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar, aprovado: false }), /aprovado: true/);
-  const iniciado = await ferramentas.iniciar_tarefa.fn({ tar, aprovado: true });
+  await assert.rejects(iniciar({ tar, aprovado: false }), /aprovado: true/);
+  const iniciado = await iniciar({ tar, aprovado: true });
   assert.equal(iniciado.ia_recomendada, ia_recomendada);
   assert.equal(iniciado.status, 'Em andamento');
   assert.equal(iniciado.prompt, PROMPT);
@@ -226,9 +235,9 @@ test('iniciar_tarefa de card sem IA recomendada válida pede uma e a grava no ca
   const c = await criaCard('AAA');
   const arq = arqDe(dir, 'Sistema A', c.tar);
   writeFileSync(arq, readFileSync(arq, 'utf8').replace(/^ia_recomendada: .*\n/m, '')); // card legado
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: c.tar, aprovado: true }), /não tem IA recomendada válida/);
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: c.tar, aprovado: true, ia_recomendada: 'rápido' }), /IA recomendada inválida/);
-  const r = await ferramentas.iniciar_tarefa.fn({ tar: c.tar, aprovado: true, ia_recomendada: 'Haiku 5.5 · Low' });
+  await assert.rejects(iniciar({ tar: c.tar, aprovado: true }), /não tem IA recomendada válida/);
+  await assert.rejects(iniciar({ tar: c.tar, aprovado: true, ia_recomendada: 'rápido' }), /IA recomendada inválida/);
+  const r = await iniciar({ tar: c.tar, aprovado: true, ia_recomendada: 'Haiku 5.5 · Low' });
   assert.equal(r.ia_recomendada, 'Haiku 5.5 · Low');
   assert.match(readFileSync(arqDe(dir, 'Sistema A', c.tar), 'utf8'), /ia_recomendada: "Haiku 5\.5 · Low"/);
 });
@@ -393,13 +402,13 @@ test('iniciar, listar e fechar: o status vai para o arquivo e a fila acompanha',
   assert.equal((await cofre.findTask('AAA-01')).status, 'A fazer'); // ler não inicia
   assert.equal(prox.proxima.prompt, null);
   assert.equal(prox.proxima.corpo, undefined);
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01' }), /Sem aprovado: true/);
+  await assert.rejects(iniciar({ tar: 'AAA-01' }), /Sem aprovado: true/);
   assert.equal((await cofre.findTask('AAA-01')).status, 'A fazer');
-  const ini = await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true });
+  const ini = await iniciar({ tar: 'AAA-01', aprovado: true });
   assert.equal(ini.status, 'Em andamento');
   assert.match(ini.prompt, /# PAPEL/); // o prompt só sai daqui
   assert.match((await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' })).prompt, /# PAPEL/); // Em andamento: retomada tem o prompt
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true }), /só inicio card "A fazer"/);
+  await assert.rejects(iniciar({ tar: 'AAA-01', aprovado: true }), /só inicio card "A fazer"/);
   assert.equal((await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' })).retomada, true);
   assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'o c2' }), 'AAA-01 → Em andamento');
   const parcial = await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' });
@@ -478,7 +487,7 @@ test('opcoes_projeto soma os valores que os cards do projeto já usam ao padrão
 });
 
 test('ferramentas: as 14 existem', () => {
-  assert.deepEqual(Object.keys(ferramentas).sort(), ['conferir_tarefa', 'criar_projeto', 'criar_tarefa', 'fechar_tarefa', 'gravar_diagnostico', 'iniciar_tarefa', 'ler_tarefa', 'listar_projetos', 'listar_tarefas', 'mudar_status_projeto', 'opcoes_projeto', 'projeto_do_repositorio', 'proxima_tarefa', 'sugerir_projeto']);
+  assert.deepEqual(Object.keys(ferramentas).sort(), ['conferir_tarefa', 'criar_projeto', 'criar_tarefa', 'fechar_tarefa', 'gravar_diagnostico', 'iniciar_tarefa', 'ler_tarefa', 'listar_projetos', 'listar_tarefas', 'mudar_status_projeto', 'opcoes_projeto', 'projeto_do_repositorio', 'proxima_tarefa', 'selecionar_projeto', 'sugerir_projeto']);
   assert.ok('reabrir' in ferramentas.fechar_tarefa.shape);
 });
 
@@ -536,7 +545,7 @@ test('com escopo do repositório, nenhuma ferramenta lê nem grava card de outro
     await assert.rejects(ferramentas.listar_tarefas.fn({ projeto: 'BBB' }), /Esta sessão é do projeto Sistema A \(AAA\).*Sistema B/);
     await assert.rejects(ferramentas.proxima_tarefa.fn({ projeto: 'Sistema B' }), /não leio nem gravo card/);
     await assert.rejects(ferramentas.ler_tarefa.fn({ tar: 'BBB-01' }), /não leio nem gravo card/);
-    await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'BBB-01', aprovado: true }), /não leio nem gravo card/);
+    await assert.rejects(iniciar({ tar: 'BBB-01', aprovado: true }), /não leio nem gravo card/);
     await assert.rejects(criaCard('BBB', { nome: 'novo' }), /não leio nem gravo card/);
     assert.equal((await cofre.findTask('BBB-01')).status, 'A fazer');
     assert.equal((await ferramentas.listar_tarefas.fn({ projeto: 'AAA' })).sigla, 'AAA');
@@ -547,7 +556,7 @@ test('com escopo do repositório, nenhuma ferramenta lê nem grava card de outro
 
 test('mudar_status_projeto troca só o status do _projeto.md e recusa valor fora da lista', async () => {
   const dir = novoCofre();
-  await criaProjeto();
+  await criaProjeto(); await seleciona('AAA');
   const arq = join(dir, 'Sistema A', '_projeto.md');
   const antes = readFileSync(arq, 'utf8');
   const r = await ferramentas.mudar_status_projeto.fn({ projeto: 'AAA', status: 'Em correção' });
@@ -559,7 +568,7 @@ test('mudar_status_projeto troca só o status do _projeto.md e recusa valor fora
 
 test('gravar_diagnostico cria a nota e, na reanálise, acrescenta seção datada sem apagar', async () => {
   const dir = novoCofre();
-  await criaProjeto();
+  await criaProjeto(); await seleciona('AAA');
   const p = (await cofre.listProjects())[0];
   const a = await cofre.writeDiagnostico(p.id, '| ID | Achado |\n| --- | --- |\n| D1 | x |', '2026-12-22');
   assert.equal(a.nova, false); // o TR-00 já nasce com o projeto
@@ -591,7 +600,7 @@ test('o card muda de pasta com o status (Em andamento, Concluída, Arquivada); A
   await criaCard('MMM', { nome: 'E2 · b' });
   const p = join(dir, 'Sistema M');
   assert.ok(existsSync(join(p, 'Em andamento')), 'pastas de status já nascem com o projeto');
-  await ferramentas.iniciar_tarefa.fn({ tar: 'MMM-01', aprovado: true });
+  await iniciar({ tar: 'MMM-01', aprovado: true });
   assert.ok(readdirSync(join(p, 'Em andamento')).some((f) => f.startsWith('MMM-01 - ')));
   assert.ok(!readdirSync(join(p, 'A fazer')).some((f) => f.startsWith('MMM-01 - ')));
   await ferramentas.fechar_tarefa.fn({ tar: 'MMM-01', veredito: 'CONCLUIDA', sem_commit: true });
@@ -786,7 +795,7 @@ test('mover o card de pasta não sobrescreve um arquivo de mesmo nome', async ()
   const destino = join(dir, 'Sistema A', 'Em andamento', basename(arq));
   mkdirSync(join(dir, 'Sistema A', 'Em andamento'), { recursive: true });
   writeFileSync(destino, 'cópia que não pode sumir');
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true }), /AAA-01 está duplicado: "A fazer\/.*" e "Em andamento\//);
+  await assert.rejects(iniciar({ tar: 'AAA-01', aprovado: true }), /AAA-01 está duplicado: "A fazer\/.*" e "Em andamento\//);
   assert.equal(readFileSync(destino, 'utf8'), 'cópia que não pode sumir');
   assert.match(readFileSync(arq, 'utf8'), /status: "A fazer"/); // o card ficou como estava
 });
@@ -813,7 +822,7 @@ test('fechar_tarefa atualiza o _projeto.md e o bloco Andamento do SIGLA-00, sem 
   await criaCard('AAA', { nome: 'E2 · b' });
   const proj = () => readFileSync(join(dir, 'Sistema A', '_projeto.md'), 'utf8');
   const diag = () => readFileSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'), 'utf8');
-  await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true });
+  await iniciar({ tar: 'AAA-01', aprovado: true });
   await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
   assert.match(proj(), /status: "Em correção"/);
   assert.match(proj(), /progresso: "1 de 2"/);
@@ -906,7 +915,7 @@ test('ID duplicado é recusado citando os arquivos, sem alterar, mover nem renum
   const inicial = foto();
   const erro = (e) => { assert.match(e.message, /AAA-01 está duplicado/); assert.ok(e.message.includes('A fazer/AAA-01 - E1 · primeiro.md') && e.message.includes('Em andamento/AAA-1 - cópia.md'), e.message); return true; };
   await assert.rejects(ferramentas.ler_tarefa.fn({ tar: 'AAA-01' }), erro);
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true }), erro);
+  await assert.rejects(iniciar({ tar: 'AAA-01', aprovado: true }), erro);
   await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'CONCLUIDA', sem_commit: true }), erro);
   await assert.rejects(cofre.setStatus(antes, 'Em andamento'), erro);
   await assert.rejects(cofre.closeTask(antes, [{ texto: 'c1' }], { veredito: 'CONCLUIDA', sem_commit: true }), erro);
@@ -929,7 +938,7 @@ test('iniciar e fechar mudam só as linhas do MCP: tags em lista, campos própri
     await criaProjeto();
     await criaCard('AAA');
     const original = comExternas(arqDe(dir, 'Sistema A', 'AAA-01'), eol);
-    await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true });
+    await iniciar({ tar: 'AAA-01', aprovado: true });
     const iniciado = original.replace('status: "A fazer"', 'status: "Em andamento"');
     assert.equal(readFileSync(arqDe(dir, 'Sistema A', 'AAA-01'), 'utf8'), iniciado);
     await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'x' });
@@ -1017,7 +1026,7 @@ test('consultas não movem nem escrevem nada; só a transição de status move a
   await ferramentas.opcoes_projeto.fn({ projeto: 'AAA' });
   await cofre.progressoDoProjeto('Sistema A');
   assert.deepEqual(fotoDoCofre(dir), antes);
-  await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-02', aprovado: true });
+  await iniciar({ tar: 'AAA-02', aprovado: true });
   assert.ok(!existsSync(aFazer) && existsSync(join(p, 'Em andamento', basename(aFazer))));
   await ferramentas.fechar_tarefa.fn({ tar: 'AAA-03', veredito: 'CONCLUIDA', sem_commit: true });
   assert.ok(!existsSync(andando) && existsSync(join(p, 'Concluída', basename(andando))));
@@ -1029,7 +1038,7 @@ test('iniciar_tarefa recusa dependência pendente, inexistente, de outro projeto
   await criaProjeto();
   await criaProjeto('Sistema B', 'BBB');
   for (const [nome, depende_de] of [['E1 · a', ''], ['E2 · b', 'AAA-01'], ['E3 · c', ''], ['E4 · d', 'AAA-03'], ['E5 · e', ''], ['E6 · f', '']]) await criaCard('AAA', { nome, depende_de });
-  const inicia = (tar) => ferramentas.iniciar_tarefa.fn({ tar, aprovado: true });
+  const inicia = (tar) => iniciar({ tar, aprovado: true });
   // Edição à mão no Obsidian: criar_tarefa não deixa nascer dependência inexistente nem ciclo.
   const acrescenta = (tar, dep) => appendFileSync(arqDe(dir, 'Sistema A', tar), `\nDepende de: ${dep}\n`);
   const recusa = async (tar, motivo) => {
@@ -1099,6 +1108,61 @@ test('só "fecha ID" alcançável do HEAD fecha o card: outra branch e simples m
   git('merge', '-q', '--no-ff', '--no-edit', 'outra');
   assert.equal((await confere()).tem_commit_de_fechamento, true);
   assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', repo }), 'AAA-01 → Concluída');
+});
+
+test('marcadores "Obsidian:" conflitantes recusam ler e gravar, citando arquivos e siglas', async () => {
+  const dir = novoCofre();
+  await criaProjeto('Sistema A', 'AAA');
+  await criaProjeto('Sistema B', 'BBB');
+  await criaCard('AAA');
+  const repo = mkdtempSync(join(tmpdir(), 'sessao-conflito-'));
+  writeFileSync(join(repo, 'CLAUDE.md'), '- Obsidian: AAA\n');
+  writeFileSync(join(repo, 'AGENTS.md'), '- Obsidian: aaa\n'); // mesma sigla em caixa diferente não é conflito
+  await comSessao(repo, async () => {
+    assert.equal((await ferramentas.listar_tarefas.fn({ projeto: 'AAA' })).sigla, 'AAA');
+    writeFileSync(join(repo, 'GEMINI.md'), 'Obsidian: BBB\n');
+    const antes = fotoDoCofre(dir);
+    const conflito = /CLAUDE\.md \(AAA\).*GEMINI\.md \(BBB\)/s;
+    for (const [nome, args] of [
+      ['iniciar_tarefa', { tar: 'AAA-01', aprovado: true }],
+      ['fechar_tarefa', { tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true }],
+      ['criar_tarefa', { projeto: 'BBB', ...dadosCard() }],
+      ['gravar_diagnostico', { projeto: 'AAA', texto: 'x' }],
+      ['mudar_status_projeto', { projeto: 'AAA', status: 'Concluído' }],
+      ['projeto_do_repositorio', { repo }],
+    ]) await assert.rejects(ferramentas[nome].fn(args), conflito, nome);
+    assert.deepEqual(fotoDoCofre(dir), antes);
+  });
+});
+
+test('sessão sem projeto próprio só grava no projeto selecionado e confirmado', async () => {
+  const dir = novoCofre();
+  await criaProjeto('Sistema A', 'AAA');
+  await criaProjeto('Sistema B', 'BBB');
+  const criar = (projeto) => ferramentas.criar_tarefa.fn({ projeto, ...dadosCard() });
+  const antes = fotoDoCofre(dir);
+  await assert.rejects(criar('AAA'), /selecionar_projeto\("AAA", confirmado: true\)/);
+  await assert.rejects(ferramentas.gravar_diagnostico.fn({ projeto: 'AAA', texto: 'x' }), /selecionar_projeto/);
+  await assert.rejects(ferramentas.mudar_status_projeto.fn({ projeto: 'AAA', status: 'Concluído' }), /selecionar_projeto/);
+  await assert.rejects(ferramentas.selecionar_projeto.fn({ projeto: 'AAA' }), /confirmado: true/);
+  assert.deepEqual(fotoDoCofre(dir), antes);
+  await seleciona('AAA');
+  await criar('AAA');
+  await assert.rejects(criar('BBB'), /selecionar_projeto\("BBB"/);
+  await seleciona('BBB'); // a nova seleção substitui a anterior
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true }), /selecionar_projeto\("AAA"/);
+  assert.equal((await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' })).tar, 'AAA-01'); // consulta continua livre
+  await seleciona('AAA'); // a seleção não basta para iniciar: exige sessão vinculada
+  const semInicio = fotoDoCofre(dir);
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true }), /Só inicio card em sessão vinculada.*Obsidian: AAA.*cwd/s);
+  assert.deepEqual(fotoDoCofre(dir), semInicio);
+  const repo = mkdtempSync(join(tmpdir(), 'sessao-vinculada-'));
+  writeFileSync(join(repo, 'CLAUDE.md'), '- Obsidian: AAA\n');
+  await comSessao(repo, async () => { // sessão vinculada não precisa selecionar, e não seleciona outro projeto
+    await ferramentas.gravar_diagnostico.fn({ projeto: 'AAA', texto: 'x' });
+    await assert.rejects(seleciona('BBB'), /Esta sessão é do projeto/);
+    assert.ok((await iniciar({ tar: 'AAA-01', aprovado: true })).prompt);
+  });
 });
 
 test('o esqueleto da skill passa na exigência de títulos do criar_tarefa', () => {

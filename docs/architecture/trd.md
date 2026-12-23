@@ -68,9 +68,12 @@ Card sem lista de critérios legível: `fechar_tarefa` recusa CONCLUIDA.
 |---|---|
 | `listar_projetos`, `listar_tarefas`, `projeto_do_repositorio`, `opcoes_projeto`, `conferir_tarefa` | não |
 | `proxima_tarefa`, `ler_tarefa` | não (card "A fazer" sai sem o prompt) |
+| `selecionar_projeto` | não; guarda a escolha na memória do processo do servidor (uma por sessão do cliente); exige `confirmado: true` |
 | `iniciar_tarefa` | sim, status no frontmatter do card (e `ia_recomendada`, se o card não tinha); exige `aprovado: true` e devolve o prompt |
 | `criar_projeto` | sim, pasta nova e `_projeto.md` |
 | `criar_tarefa` | sim, `SIGLA-NN - Título.md` novo e a reserva do número em `.reservas/` |
 | `fechar_tarefa` | sim, critérios marcados, nota "O que falta" e status, numa escrita só |
+
+Em sessão sem projeto próprio, `criar_tarefa`, `gravar_diagnostico`, `mudar_status_projeto` e `fechar_tarefa` só gravam no projeto selecionado, e `iniciar_tarefa` é recusado (exige sessão vinculada). `criar_projeto` continua permitido e não seleciona o projeto criado.
 
 As transições de status estão em `fluxos.md`.
