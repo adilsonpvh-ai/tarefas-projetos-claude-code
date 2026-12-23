@@ -168,7 +168,7 @@ tool('ler_tarefa', 'Lê um card pelo ID (SIGLA-N): propriedades, critérios de a
     ...(aberto && { antes_de_executar: orientacao(t, body.prompt ?? body.texto, { texto: body.texto, deps }), como_seguir: comoSeguirSemIniciar(t, 'siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.') }) };
 });
 
-tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o prompt, que nenhuma outra ferramenta libera num card "A fazer". Só aceita card "A fazer", com aprovado: true (o usuário viu antes_de_executar, trocou modelo e nível se quis e deu o ok) e com IA recomendada válida (modelo · nível).', {
+tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o prompt, que nenhuma outra ferramenta libera num card "A fazer". Só aceita card "A fazer", com aprovado: true (o usuário viu antes_de_executar e deu o ok) e com IA recomendada válida (modelo · nível).', {
   tar: z.string(),
   aprovado: z.boolean().describe('true só depois que o usuário deu o ok à orientação; sem isso a ferramenta recusa.'),
   ia_recomendada: iaShape.optional().describe('Só para card sem IA recomendada válida: modelo e nível pela tabela da skill, ex.: "Sonnet 5.5 · High". É gravado no card.'),

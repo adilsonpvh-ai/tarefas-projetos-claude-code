@@ -8,6 +8,7 @@
 | `mcp-tarefas-projetos/tools.js` | As 14 ferramentas MCP (schemas `zod` e handlers): aplicam as regras de status e chamam `obsidian.js` e `git`. Sem efeito ao importar, por isso os testes as chamam direto. |
 | `mcp-tarefas-projetos/obsidian.js` | Acesso ao cofre (arquivos `.md`, sem rede): lista e cria projetos (`_projeto.md`), lê e grava cards (`SIGLA-NN - Título.md`, frontmatter e corpo markdown), numera o card novo, troca status e critérios. |
 | `mcp-tarefas-projetos/queue.js` | `pickNext`: função pura que escolhe a próxima tarefa liberada. |
+| `hooks/register.ts` | Mod do Claude Code: troca modelo e esforço da sessão pela IA recomendada do card (ADR 0004). |
 | `skill/tarefas-projetos/SKILL.md` | Fluxo compartilhado entre Claude Code e Codex. Instalada como skill pessoal (ADR 0001 para o Claude Code). |
 | `.claude-plugin/` | `plugin.json` (MCP e `userConfig`) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`). |
 

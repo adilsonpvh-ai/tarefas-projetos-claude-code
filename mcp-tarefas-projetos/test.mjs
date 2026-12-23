@@ -76,7 +76,7 @@ test('orientacao monta a ficha de aprovação com modelo, nível, resumo e pergu
   const o = orientacao({ tar: 'APP-9', nome: 'E2 · tela de login', severidade: 'Médio', status: 'A fazer', ia_recomendada: 'Sonnet 5.5 · High' }, prompt, { texto: '# E2\n\n## Problema e impacto\n\nA checagem só conta por CPF.\n\nDepende de: nenhuma.\n\n## Prompt', deps: [] });
   assert.equal(o.apresentar, [
     'APP-9 (E2 · tela de login), severidade Médio, sem dependências.',
-    'IA recomendada: Sonnet 5.5 · High · skill ecc:security-review · MCP Playwright. Esta sessão está em <MODELO ATUAL>. Você pode trocar com /model sonnet e /effort high, ou seguir em <MODELO ATUAL>. <DISPONIBILIDADE>',
+    'IA recomendada: Sonnet 5.5 · High · skill ecc:security-review · MCP Playwright. Esta sessão está em <MODELO ATUAL>. No Claude Code, ao responder ok a sessão passa para esse modelo e nível até o card fechar (se não passar: /model sonnet e /effort high). <DISPONIBILIDADE>',
     'Problema: A checagem só conta por CPF.',
     'O que o card pede:\n1. `a.js:10` — Problema: x. Correção: y.',
     'Escopo: só a.js e testes.',

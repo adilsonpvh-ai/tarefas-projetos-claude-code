@@ -54,9 +54,9 @@ export function orientacao(t, prompt = '', { texto = '', deps = [] } = {}) {
   const escopo = secaoDoPrompt(prompt, 'ESCOPO E PARADA');
   const campo = (rotulo) => escopo.find((l) => l.toLowerCase().startsWith(rotulo))?.replace(/^[^:]*:\s*/, '');
   const criterios = secaoDoPrompt(prompt, 'CRIT[ÉE]RIOS DE ACEITE').filter((l) => l.startsWith('- ')).map((l) => l.replace(/^- \[.\]\s*/, '').replace(/^- /, ''));
-  const ajuste = ia.comandos.length === 1 ? 'selecionar o modelo e o nível no seletor do Codex (`/model` no CLI)' : `trocar com ${ia.comandos.join(' e ')}`;
+  const troca = ia.comandos.length === 1 ? 'Você pode selecionar o modelo e o nível no seletor do Codex (`/model` no CLI), ou seguir em <MODELO ATUAL>.' : `No Claude Code, ao responder ok a sessão passa para esse modelo e nível até o card fechar (se não passar: ${ia.comandos.join(' e ')}).`;
   const linhaIA = ia.ok
-    ? `IA recomendada: ${t.ia_recomendada}${nomes.length ? ` · ${nomes.join(' · ')}` : ''}. Esta sessão está em <MODELO ATUAL>. Você pode ${ajuste}, ou seguir em <MODELO ATUAL>.${nomes.length ? ' <DISPONIBILIDADE>' : ''}`
+    ? `IA recomendada: ${t.ia_recomendada}${nomes.length ? ` · ${nomes.join(' · ')}` : ''}. Esta sessão está em <MODELO ATUAL>. ${troca}${nomes.length ? ' <DISPONIBILIDADE>' : ''}`
     : 'IA recomendada: o card não tem modelo e nível válidos. Defina um pela tabela da skill tarefas-projetos, mostre aqui e informe em iniciar_tarefa.';
   const partes = [
     `${t.tar} (${t.nome}), severidade ${t.severidade ?? 'não informada'}, ${deps.length ? `depende de ${deps.join(', ')}` : 'sem dependências'}.`,

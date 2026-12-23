@@ -19,7 +19,7 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status. De card "A fazer" traz só `antes_de_executar.apresentar` (ficha com modelo, nível, problema, escopo e critérios); o prompt só sai de `iniciar_tarefa`. |
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento". Card "A fazer" vem sem o prompt (`prompt_bloqueado`). Não muda o status. |
 | `iniciar_tarefa` | Portão de aprovação: com `aprovado: true` (o usuário viu a ficha e deu o ok), põe o card "Em andamento" e devolve o prompt. Exige IA recomendada válida (`<Modelo> · <Nível>`); card antigo sem ela recebe uma em `ia_recomendada`. |
-| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>`, ex.: `Sonnet 5.5 · High` ou `GPT-6 · High`). |
+| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>`, ex.: `Sonnet 5.5 · High` ou `GPT-6 · High`; no Claude Code o plugin troca sozinho). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o ID do card e os arquivos tocados. |
 | `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. Em CONCLUIDA, `repo` exige commit que cite o card; `sem_commit: true` dispensa (card sem código). |
 
@@ -30,6 +30,7 @@ A skill `tarefas-projetos` ensina o Claude a usar a fila: próxima tarefa, criar
 ## Requisitos
 
 - Claude Code com suporte a plugins ou Codex local (CLI, IDE ou app desktop). Node.js 18 ou superior.
+- Para a troca automática de modelo e nível: Claude Code 2.1.287 ou superior.
 - Um cofre do Obsidian (qualquer pasta serve; o Obsidian só precisa estar instalado para você abrir as notas).
 - Opcional, para análises mais rápidas e com prints: o pacote `graphify` (grafo do código, gerado uma vez e só atualizado depois), a skill `padrao-docs` (lê `docs/INDEX.md` em vez de varrer o repositório) e o Playwright (capturas de tela).
 
@@ -115,9 +116,19 @@ No repositório do sistema, peça ao Claude Code ou ao Codex:
 - "cria a tarefa para corrigir X"
 - "confere o APP-12"
 
+## Modelo e nível automáticos (Claude Code)
+
+Cada card traz uma IA recomendada (ex.: `Sonnet 5.5 · High`). Quando o Claude mostra a ficha e você responde "ok", a sessão passa para esse modelo e esse nível e volta ao seu quando o card é fechado. Vale a família do modelo (Haiku, Sonnet, Opus, Fable), não o número da versão. Não há nada a configurar.
+
+- `/model` ou `/effort` durante o card vence: a troca automática para até o card fechar.
+- Se você responder outra coisa que não "ok", só essa resposta roda no modelo do card.
+- Trocar de modelo no meio da sessão regrava o cache do prompt, o que tem custo.
+- Outro roteador de modelos (ex.: AutoMode) pode passar por cima; o plugin avisa quando o modelo não confere.
+- No Codex a troca continua manual.
+
 ## Privacidade
 
-O plugin roda na sua máquina e só lê e grava arquivos na pasta do cofre que você configurou. Não usa rede, chave de API, telemetria nem servidor do autor. Quem escreve no cofre controla o prompt dos cards, que o Claude executa como está. `conferir_tarefa` só lê o git local.
+O plugin roda na sua máquina e só lê e grava arquivos na pasta do cofre que você configurou. Não usa rede, chave de API, telemetria nem servidor do autor. Quem escreve no cofre controla o prompt dos cards, que o Claude executa como está. `conferir_tarefa` só lê o git local. No Claude Code, o mod do plugin lê o resultado das ferramentas dele e a origem de cada mensagem (não o texto) para trocar modelo e nível.
 
 ## Licença e suporte
 
