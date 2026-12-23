@@ -20,11 +20,45 @@ export function pickNext(tasks, depsOf) {
   return { next: doing[0] ?? next, retomada: doing.length > 0, blocked };
 }
 
-// Valida a recomendação gravada no card e devolve o cliente e os comandos correspondentes.
+// Valida a recomendação gravada no card (um cliente ou vários separados por "|", ";" ou ",")
+// e devolve a entrada do cliente atual (com equivalência automática para cards antigos de 1 cliente).
 const MODELOS = ['haiku', 'sonnet', 'opus', 'fable'];
 export const NIVEIS = ['low', 'medium', 'high', 'xhigh', 'max'];
-export function parseIA(ia) {
-  const [modelo = '', nivel = ''] = String(ia ?? '').split('·').map((s) => s.trim());
+const FAIXA_MODELO = {
+  rapido: { claude: 'Haiku 5.5', codex: 'GPT-6.2 Mini', antigravity: 'Gemini 4 Hydrogen' },
+  padrao: { claude: 'Sonnet 5.5', codex: 'GPT-6.2 Sol', antigravity: 'Gemini 4 Carbon' },
+  forte: { claude: 'Opus 5.6', codex: 'GPT-6.2 Sol', antigravity: 'Gemini 4 Neon' },
+};
+
+function normalizaCliente(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (!s) return null;
+  if (/antigravity|gemini|cortex|cascade/.test(s)) return 'antigravity';
+  if (/claude/.test(s)) return 'claude';
+  if (/codex|openai/.test(s)) return 'codex';
+  return null;
+}
+
+// Identifica o cliente conectado ao MCP (env explícita > clientInfo do handshake > env do host).
+export function detectarCliente({ clientInfo, env = process.env } = {}) {
+  const explicito = normalizaCliente(env?.TAREFAS_CLIENTE);
+  if (explicito) return explicito;
+  const doHandshake = normalizaCliente(typeof clientInfo === 'string' ? clientInfo : clientInfo?.name);
+  if (doHandshake) return doHandshake;
+  if (env?.ANTIGRAVITY_CLI || env?.ANTIGRAVITY_AGENT || env?.GEMINI_CLI) return 'antigravity';
+  if (env?.CODEX_THREAD_ID || env?.CODEX_SANDBOX || env?.CODEX_CI) return 'codex';
+  if (env?.CLAUDECODE) return 'claude';
+  return null;
+}
+
+function comandosPara(cliente, modelo, nivel) {
+  const m = modelo.split(/\s+/)[0].toLowerCase();
+  const n = nivel.toLowerCase();
+  return cliente === 'claude' ? [`/model ${m}`, `/effort ${n}`] : ['/model'];
+}
+
+function parseUmaIA(entrada) {
+  const [modelo = '', nivel = ''] = String(entrada ?? '').split('·').map((s) => s.trim());
   const m = modelo.split(/\s+/)[0].toLowerCase();
   const n = nivel.toLowerCase();
   const claude = MODELOS.includes(m);
@@ -32,7 +66,43 @@ export function parseIA(ia) {
   const antigravity = /^gemini(?:\s+\d+(?:\.\d+)*)?(?:\s+[a-z0-9-]+)+$/i.test(modelo);
   const ok = (claude || codex || antigravity) && NIVEIS.includes(n);
   const cliente = !ok ? null : claude ? 'claude' : codex ? 'codex' : 'antigravity';
-  return { ok, cliente, modelo, nivel, comandos: !ok ? [] : claude ? [`/model ${m}`, `/effort ${n}`] : ['/model'] };
+  return { ok, cliente, modelo, nivel, texto: ok ? `${modelo} · ${nivel}` : '', comandos: ok ? comandosPara(cliente, modelo, nivel) : [] };
+}
+
+function faixaDe(modelo, nivel) {
+  const low = String(modelo ?? '').toLowerCase();
+  if (/\b(haiku|hydrogen|flash|lite|mini|nano)\b/.test(low)) return 'rapido';
+  if (/\b(opus|fable|neon|pro|ultra)\b/.test(low)) return 'forte';
+  if (/^gpt-/.test(low) && /^(xhigh|max)$/i.test(nivel)) return 'forte';
+  return 'padrao';
+}
+
+function equivalentePara(base, cliente) {
+  const modelo = FAIXA_MODELO[faixaDe(base.modelo, base.nivel)][cliente];
+  return { ok: true, cliente, modelo, nivel: base.nivel, texto: `${modelo} · ${base.nivel}`, comandos: comandosPara(cliente, modelo, base.nivel), convertida: true };
+}
+
+export function parseIAs(ia) {
+  const partes = String(ia ?? '').split(/\s*[|,;]\s*/).map((s) => s.trim()).filter(Boolean);
+  if (!partes.length) return { ok: false, porCliente: {}, lista: [] };
+  const porCliente = {};
+  const lista = [];
+  for (const parte of partes) {
+    const p = parseUmaIA(parte);
+    if (!p.ok) return { ok: false, porCliente: {}, lista: [] };
+    if (!porCliente[p.cliente]) porCliente[p.cliente] = p;
+    lista.push(p);
+  }
+  return { ok: true, porCliente, lista };
+}
+
+export function parseIA(ia, cliente = null) {
+  const todas = parseIAs(ia);
+  if (!todas.ok) return { ok: false, cliente: null, modelo: '', nivel: '', texto: '', comandos: [], convertida: false };
+  const alvo = normalizaCliente(cliente);
+  if (!alvo) return { ...todas.lista[0], convertida: false };
+  if (todas.porCliente[alvo]) return { ...todas.porCliente[alvo], convertida: false };
+  return equivalentePara(todas.lista[0], alvo);
 }
 
 // Linhas de uma seção "# TÍTULO" do prompt, até o próximo título.
@@ -47,8 +117,8 @@ function secaoDoPrompt(prompt, titulo) {
 // Ficha de aprovação: modelo e nível, resumo, critérios e pergunta final.
 // O agente preenche <MODELO ATUAL> e <DISPONIBILIDADE> com o que sabe da sessão.
 // `texto` é o corpo do card (para o Problema) e `deps` os IDs de que ele depende.
-export function orientacao(t, prompt = '', { texto = '', deps = [] } = {}) {
-  const ia = parseIA(t.ia_recomendada);
+export function orientacao(t, prompt = '', { texto = '', deps = [], cliente = null } = {}) {
+  const ia = parseIA(t.ia_recomendada, cliente);
   const skills = secaoDoPrompt(prompt, 'SKILLS E MCP').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
   const nomes = skills.map((l) => l.replace(/`/g, '').split(/:\s/)[0].replace(/^Skill/, 'skill'));
   const problema = (String(texto).replace(/\r/g, '').match(/## Problema e impacto\s*\n([\s\S]*?)(?=\n\s*Depende de|\n## |$)/)?.[1] ?? '').trim();
@@ -63,7 +133,7 @@ export function orientacao(t, prompt = '', { texto = '', deps = [] } = {}) {
       ? 'Você pode selecionar o modelo e o nível no seletor do Antigravity (`/model` no CLI), ou seguir em <MODELO ATUAL>.'
       : `No Claude Code, ao responder ok a sessão passa para esse modelo e nível até o card fechar (se não passar: ${ia.comandos.join(' e ')}).`;
   const linhaIA = ia.ok
-    ? `IA recomendada: ${t.ia_recomendada}${nomes.length ? ` · ${nomes.join(' · ')}` : ''}. Esta sessão está em <MODELO ATUAL>. ${troca}${nomes.length ? ' <DISPONIBILIDADE>' : ''}`
+    ? `IA recomendada: ${ia.texto}${nomes.length ? ` · ${nomes.join(' · ')}` : ''}. Esta sessão está em <MODELO ATUAL>. ${troca}${nomes.length ? ' <DISPONIBILIDADE>' : ''}`
     : 'IA recomendada: o card não tem modelo e nível válidos. Defina um pela tabela da skill tarefas-projetos, mostre aqui e informe em iniciar_tarefa.';
   const partes = [
     `${t.tar} (${t.nome}), severidade ${t.severidade ?? 'não informada'}, ${deps.length ? `depende de ${deps.join(', ')}` : 'sem dependências'}.`,

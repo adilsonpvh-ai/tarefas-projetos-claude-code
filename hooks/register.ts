@@ -15,6 +15,15 @@ function rotaDe(modelo: unknown, nivel: unknown): Rota | undefined {
   return { model, effort: effort as Rota['effort'] }
 }
 
+function rotaDeTexto(ia: unknown): Rota | undefined {
+  for (const parte of String(ia ?? '').split(/[|,;]/)) {
+    const [modelo, nivel] = parte.split('·')
+    const r = rotaDe(modelo, nivel)
+    if (r) return r
+  }
+  return undefined
+}
+
 export const register: Register = on => {
   let pendente: Rota | undefined // card lido, à espera da resposta da pessoa
   let tentativa: Rota | undefined // vale só no turno da resposta; vira `ativa` se o card começar
@@ -43,8 +52,7 @@ export const register: Register = on => {
     const tar = dados.tar ?? dados.proxima?.tar
     if (tar && tar === recusado) return r
     if (nome === 'iniciar_tarefa') {
-      const [modelo, nivel] = String(dados.ia_recomendada ?? '').split('·')
-      ativa = rotaDe(modelo, nivel) ?? tentativa
+      ativa = rotaDeTexto(dados.ia_recomendada) ?? tentativa
       tentativa = pendente = undefined
     } else {
       pendente = rotaDe(dados.antes_de_executar?.modelo, dados.antes_de_executar?.nivel) ?? pendente

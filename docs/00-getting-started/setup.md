@@ -29,6 +29,7 @@ O Claude Code usa `mcpServers.tarefas-projetos.env` em `.claude-plugin/plugin.js
 | Variável | Obrigatória | Para quê |
 |---|---|---|
 | `OBSIDIAN_VAULT` | No Codex, configure explicitamente | Pasta existente do cofre. No plugin do Claude Code (via `userConfig.obsidian_vault`) e no Antigravity, pode ficar em branco para detectar o cofre aberto no Obsidian |
+| `TAREFAS_CLIENTE` | Não | Sobrescreve a detecção automática do cliente (`claude`, `codex` ou `antigravity`) usada para filtrar `ia_recomendada` na ficha |
 
 ## Skill
 

@@ -6,9 +6,20 @@ import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import * as cofre from './obsidian.js';
-import { pickNext, orientacao, parseIA } from './queue.js';
+import { pickNext, orientacao, parseIA, detectarCliente } from './queue.js';
 
 const run = promisify(execFile);
+
+let _clienteInfo = null;
+// Registrado pelo server.js para ler clientInfo do handshake MCP; testes também podem injetar.
+export const definirCliente = (fn) => { _clienteInfo = fn; };
+const clienteDaSessao = () => detectarCliente({ clientInfo: _clienteInfo?.(), env: process.env });
+const iaDaSessao = (raw) => {
+  const c = clienteDaSessao();
+  if (!c) return raw;
+  const ia = parseIA(raw, c);
+  return ia.ok ? ia.texto : raw;
+};
 
 export const ferramentas = {};
 const tool0 = (name, description, shape, fn) => { ferramentas[name] = { description, shape, fn }; };
@@ -23,8 +34,8 @@ const tool = (name, description, shape, fn) => tool0(name, description, shape, !
 // Dependência com sigla que não é de projeto do cofre é ignorada, mas não em silêncio: pode ser sigla digitada errada ou projeto novo.
 const avisoIgnoradas = (ids) => (ids.length ? { dependencias_ignoradas: ids } : {});
 
-const iaShape = z.string(); // formato "<Modelo> · <Nível>", conferido por exigeIA
-const formatoIA = 'Use "<Modelo> · <Nível>", ex.: "Sonnet 5.5 · High", "GPT-6 · Medium" ou "Gemini 4 Neon · High" (família Claude, GPT ou Gemini; nível: Low, Medium, High, XHigh ou Max).';
+const iaShape = z.string(); // formato "<Modelo> · <Nível>" (um cliente ou vários separados por " | "), conferido por exigeIA
+const formatoIA = 'Use "<Modelo> · <Nível>" para um cliente ou os três separados por " | ", ex.: "Sonnet 5.5 · High | GPT-6.2 Sol · High | Gemini 4 Neon · High" (famílias Claude, GPT e Gemini; nível: Low, Medium, High, XHigh ou Max).';
 const exigeIA = (v) => { if (!parseIA(v).ok) throw new Error(`IA recomendada inválida ("${v ?? ''}"). ${formatoIA}`); };
 
 // Portão: o prompt de um card "A fazer" só sai de iniciar_tarefa (depois do ok do usuário); ler_tarefa e proxima_tarefa devolvem só a orientação.
@@ -147,8 +158,8 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o sta
   const body = bodies.get(next.tar);
   const retomar = retomada ? 'Card já estava "Em andamento" (interrompido ou PARCIAL): rode conferir_tarefa para ver o que já foi feito e continue só o que falta. ' : '';
   const executar = 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.';
-  return { projeto: p.nome, progresso, retomada, proxima: { ...next, depende_de: depsOf(next), ...avisoIgnoradas(ignoradasDe(next, depsOf(next))), ...conteudoDoCard(next, body), criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
-    antes_de_executar: orientacao(next, body.prompt, { texto: body.texto, deps: depsOf(next) }), como_seguir: comoSeguirSemIniciar(next, retomar + executar) };
+  return { projeto: p.nome, progresso, retomada, proxima: { ...next, ia_recomendada: iaDaSessao(next.ia_recomendada), depende_de: depsOf(next), ...avisoIgnoradas(ignoradasDe(next, depsOf(next))), ...conteudoDoCard(next, body), criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
+    antes_de_executar: orientacao(next, body.prompt, { texto: body.texto, deps: depsOf(next), cliente: clienteDaSessao() }), como_seguir: comoSeguirSemIniciar(next, retomar + executar) };
 });
 
 // Leitura sem iniciar: o card só começa depois do ok do usuário à orientação.
@@ -164,8 +175,8 @@ tool('ler_tarefa', 'Lê um card pelo ID (SIGLA-N): propriedades, critérios de a
   const body = cofre.readBody(t);
   const aberto = (t.status === 'A fazer' || t.status === 'Em andamento');
   const deps = cofre.parseDeps(body.texto, await cofre.siglasDoCofre()).filter((id) => id !== t.tar);
-  return { ...t, depende_de: deps, ...avisoIgnoradas(cofre.parseDeps(body.texto).filter((id) => id !== t.tar && !deps.includes(id))), ...conteudoDoCard(t, body), criterios: body.criterios.map(({ texto, feito }) => ({ texto, feito })),
-    ...(aberto && { antes_de_executar: orientacao(t, body.prompt ?? body.texto, { texto: body.texto, deps }), como_seguir: comoSeguirSemIniciar(t, 'siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.') }) };
+  return { ...t, ia_recomendada: iaDaSessao(t.ia_recomendada), depende_de: deps, ...avisoIgnoradas(cofre.parseDeps(body.texto).filter((id) => id !== t.tar && !deps.includes(id))), ...conteudoDoCard(t, body), criterios: body.criterios.map(({ texto, feito }) => ({ texto, feito })),
+    ...(aberto && { antes_de_executar: orientacao(t, body.prompt ?? body.texto, { texto: body.texto, deps, cliente: clienteDaSessao() }), como_seguir: comoSeguirSemIniciar(t, 'siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.') }) };
 });
 
 tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o prompt, que nenhuma outra ferramenta libera num card "A fazer". Só aceita card "A fazer", com aprovado: true (o usuário viu antes_de_executar e deu o ok) e com IA recomendada válida (modelo · nível).', {
@@ -180,7 +191,7 @@ tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o
   if (!parseIA(t.ia_recomendada).ok && !ia_recomendada) throw new Error(`${t.tar} não tem IA recomendada válida (modelo · nível). Defina uma pela tabela da skill, mostre ao usuário e passe em ia_recomendada.`);
   const body = cofre.readBody(t);
   await cofre.setStatus(t, 'Em andamento', ia_recomendada ? { ia_recomendada } : {});
-  return { tar: t.tar, status: 'Em andamento', ia_recomendada: t.ia_recomendada, prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }), criterios: body.criterios.map((c) => c.texto),
+  return { tar: t.tar, status: 'Em andamento', ia_recomendada: iaDaSessao(t.ia_recomendada), prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }), criterios: body.criterios.map((c) => c.texto),
     como_seguir: 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.' };
 });
 

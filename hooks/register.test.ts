@@ -5,10 +5,10 @@ const SESSAO = 'claude-sonnet-5-6/high'
 const CARD = { tar: 'X-01', antes_de_executar: { modelo: 'Haiku 5.5', nivel: 'Low' } }
 
 // Motor de mentira: responde as ferramentas, guarda o que cada passo pediu à API e os avisos.
-function bancada($: any, on: any, respondeu?: string) {
+function bancada($: any, on: any, respondeu?: string, iaRecomendada = 'Haiku 5.5 · Low') {
   const enviados: string[] = []
   const avisos: string[] = []
-  const respostas: Record<string, unknown> = { ler_tarefa: CARD, iniciar_tarefa: { tar: 'X-01', ia_recomendada: 'Haiku 5.5 · Low' } }
+  const respostas: Record<string, unknown> = { ler_tarefa: CARD, iniciar_tarefa: { tar: 'X-01', ia_recomendada: iaRecomendada } }
   on('tool.call', (_: unknown, e: any) => ({ result: {}, text: JSON.stringify(respostas[e.tool.replace(FERRAMENTA, '')] ?? {}) }))
   on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
   on('turn.complete', () => ({ text: '' }))
@@ -100,4 +100,13 @@ test('avisa uma vez quando outro plugin troca o modelo do card', async ($, on) =
   await b.ferramenta('iniciar_tarefa')
   await b.passo()
   expect(b.avisos.length).toBe(1)
+})
+
+test('extrai a entrada Claude quando iniciar_tarefa traz ia_recomendada multi-cliente', async ($, on) => {
+  const b = bancada($, on, undefined, 'Gemini 4 Neon · High | Sonnet 5.5 · High | GPT-6.2 Sol · High')
+  await b.ferramenta('ler_tarefa')
+  await b.mensagem()
+  await b.ferramenta('iniciar_tarefa')
+  await b.fimDoTurno()
+  expect(await b.passo()).toBe('sonnet/high')
 })

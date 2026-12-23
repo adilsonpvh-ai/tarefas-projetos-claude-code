@@ -34,7 +34,7 @@ Cada projeto é uma pasta com o nome do sistema; `\ / : * ? " < > |` no nome vir
 
 **`_projeto.md`:** frontmatter com `nome`, `sigla`, `status` (`Em análise`, `Prompts entregues`, `Em correção`, `Concluído`), `origem`, `stack`, `ferramenta_destino`, `analisado_em`. Não há ferramenta que mude o status do projeto: edita-se à mão no Obsidian.
 
-**`SIGLA-NN - Título.md` (card):** frontmatter com `nome`, `status` (um dos 4 de `fluxos.md`), `severidade`, `area`, `especialista`, `prompt_tipo`, `ia_recomendada`, `onde`. Corpo, nesta ordem:
+**`SIGLA-NN - Título.md` (card):** frontmatter com `nome`, `status` (um dos 4 de `fluxos.md`), `severidade`, `area`, `especialista`, `prompt_tipo`, `ia_recomendada` (um cliente ou os três separados por ` | `; o MCP devolve e apresenta somente a recomendação do cliente atual da sessão, com equivalência automática em cards antigos), `onde`. Corpo, nesta ordem:
 
 1. `# <nome>`
 2. `## Problema e impacto`

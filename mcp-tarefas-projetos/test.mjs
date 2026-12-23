@@ -4,13 +4,20 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
-import { pickNext, orientacao, parseIA } from './queue.js';
+import { pickNext, orientacao, parseIA, detectarCliente } from './queue.js';
 import * as cofre from './obsidian.js';
-import { ferramentas } from './tools.js';
+import { ferramentas, definirCliente } from './tools.js';
 import { VERSAO } from './versao.js';
 
-// Cofre temporário: cada teste aponta OBSIDIAN_VAULT para uma pasta nova e vazia.
-const novoCofre = () => { const d = mkdtempSync(join(tmpdir(), 'cofre-')); process.env.OBSIDIAN_VAULT = d; process.env.CLAUDE_PROJECT_DIR = mkdtempSync(join(tmpdir(), 'sessao-vazia-')); return d; };
+// Cofre temporário: cada teste aponta OBSIDIAN_VAULT para uma pasta nova e vazia e isola vars de cliente do ambiente host.
+const novoCofre = () => {
+  const d = mkdtempSync(join(tmpdir(), 'cofre-'));
+  process.env.OBSIDIAN_VAULT = d;
+  process.env.CLAUDE_PROJECT_DIR = mkdtempSync(join(tmpdir(), 'sessao-vazia-'));
+  for (const k of ['TAREFAS_CLIENTE', 'ANTIGRAVITY_CLI', 'ANTIGRAVITY_AGENT', 'GEMINI_CLI', 'CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_CI', 'CLAUDECODE']) delete process.env[k];
+  definirCliente(null);
+  return d;
+};
 const PROMPT = `${cofre.SECOES_PROMPT.join('\n')}\n${'x'.repeat(200)}`;
 const dadosCard = (o = {}) => ({ nome: 'E1 · primeiro', severidade: 'Baixo', area: 'Código', especialista: 'QA', prompt_tipo: 'Prompt 2 - Código', onde: 'a.js', ia_recomendada: 'Sonnet 5.5 · High', problema: 'p', prompt: PROMPT, criterios: ['c1', 'c2'], validacao: 'v', ...o });
 const criaProjeto = (nome = 'Sistema A', sigla = 'AAA') => cofre.createProject({ nome, sigla, origem: 'D:\\x\\sistema-a' });
@@ -109,7 +116,57 @@ test('parseIA exige modelo conhecido e nível válido', () => {
   assert.deepEqual(agy.comandos_para_trocar, ['/model']);
   assert.match(agy.apresentar, /seletor do Antigravity/);
   assert.doesNotMatch(agy.apresentar, /\/effort/);
-  for (const v of ['Opus', 'Sonnet 5.5 · alto', 'GPT · High', 'Gemini · High', 'Gemini 4 Neon · forte', '', null]) assert.equal(parseIA(v).ok, false, String(v));
+  for (const v of ['Opus', 'Sonnet 5.5 · alto', 'GPT · High', 'Gemini · High', 'Gemini 4 Neon · forte', 'Sonnet 5.5 · High | invalido', '', null]) assert.equal(parseIA(v).ok, false, String(v));
+});
+
+test('ia_recomendada multi-cliente e cards antigos exibem somente a recomendação do cliente atual', async () => {
+  const multi = 'Sonnet 5.5 · High | GPT-6.2 Sol · High | Gemini 4 Neon · High';
+  // Filtragem direta por cliente em parseIA e orientacao
+  assert.equal(parseIA(multi, 'antigravity').texto, 'Gemini 4 Neon · High');
+  assert.equal(parseIA(multi, 'claude').texto, 'Sonnet 5.5 · High');
+  assert.equal(parseIA(multi, 'codex').texto, 'GPT-6.2 Sol · High');
+  const fichaAgy = orientacao({ tar: 'APP-03', nome: 'Multi', ia_recomendada: multi }, '', { cliente: 'antigravity' });
+  assert.match(fichaAgy.apresentar, /IA recomendada: Gemini 4 Neon · High\./);
+  assert.doesNotMatch(fichaAgy.apresentar, /Sonnet|GPT/);
+  assert.match(fichaAgy.apresentar, /seletor do Antigravity/);
+  // Card antigo (só Claude) convertido automaticamente no Antigravity e no Codex
+  assert.equal(parseIA('Haiku 5.5 · Low', 'antigravity').texto, 'Gemini 4 Hydrogen · Low');
+  assert.equal(parseIA('Sonnet 5.5 · Medium', 'antigravity').texto, 'Gemini 4 Carbon · Medium');
+  assert.equal(parseIA('Opus 5.6 · High', 'antigravity').texto, 'Gemini 4 Neon · High');
+  assert.equal(parseIA('Sonnet 5.5 · High', 'codex').texto, 'GPT-6.2 Sol · High');
+  const fichaLegado = orientacao({ tar: 'APP-04', nome: 'Legado', ia_recomendada: 'Sonnet 5.5 · High' }, '', { cliente: 'antigravity' });
+  assert.match(fichaLegado.apresentar, /IA recomendada: Gemini 4 Carbon · High\./);
+  assert.doesNotMatch(fichaLegado.apresentar, /Sonnet/);
+  // Detecção de cliente: env explícita > clientInfo do handshake > env do host
+  assert.equal(detectarCliente({ clientInfo: 'antigravity-cli', env: {} }), 'antigravity');
+  assert.equal(detectarCliente({ clientInfo: { name: 'claude-code' }, env: {} }), 'claude');
+  assert.equal(detectarCliente({ clientInfo: { name: 'codex-mcp-client' }, env: {} }), 'codex');
+  assert.equal(detectarCliente({ clientInfo: 'claude-code', env: { TAREFAS_CLIENTE: 'antigravity' } }), 'antigravity');
+  assert.equal(detectarCliente({ env: { CLAUDECODE: '1' } }), 'claude');
+  // Ponta a ponta nas ferramentas: grava os 3 no cofre, mas cada cliente só vê o seu
+  const dir = novoCofre();
+  await criaProjeto();
+  const { tar } = await criaCard('AAA', { ia_recomendada: multi });
+  assert.match(readFileSync(arqDe(dir, 'Sistema A', tar), 'utf8'), /Sonnet 5\.5 · High \| GPT-6\.2 Sol · High \| Gemini 4 Neon · High/);
+  try {
+    definirCliente(() => 'antigravity-cli');
+    const lidoAgy = await ferramentas.ler_tarefa.fn({ tar });
+    assert.equal(lidoAgy.ia_recomendada, 'Gemini 4 Neon · High');
+    assert.match(lidoAgy.antes_de_executar.apresentar, /IA recomendada: Gemini 4 Neon · High\./);
+    assert.doesNotMatch(lidoAgy.antes_de_executar.apresentar, /Sonnet|GPT/);
+    const proxAgy = await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' });
+    assert.equal(proxAgy.proxima.ia_recomendada, 'Gemini 4 Neon · High');
+    assert.doesNotMatch(proxAgy.antes_de_executar.apresentar, /Sonnet|GPT/);
+    definirCliente(() => 'claude-code');
+    const lidoClaude = await ferramentas.ler_tarefa.fn({ tar });
+    assert.equal(lidoClaude.ia_recomendada, 'Sonnet 5.5 · High');
+    assert.equal(lidoClaude.antes_de_executar.modelo, 'Sonnet 5.5');
+    assert.doesNotMatch(lidoClaude.antes_de_executar.apresentar, /Gemini|GPT/);
+    const iniciado = await ferramentas.iniciar_tarefa.fn({ tar, aprovado: true });
+    assert.equal(iniciado.ia_recomendada, 'Sonnet 5.5 · High');
+  } finally {
+    definirCliente(null);
+  }
 });
 
 test('card do Antigravity usa GEMINI.md no escopo, fica bloqueado até aprovação e é iniciado no próprio projeto', async () => {

@@ -19,7 +19,7 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status. De card "A fazer" traz só `antes_de_executar.apresentar` (ficha com modelo, nível, problema, escopo e critérios); o prompt só sai de `iniciar_tarefa`. |
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento". Card "A fazer" vem sem o prompt (`prompt_bloqueado`). Não muda o status. |
 | `iniciar_tarefa` | Portão de aprovação: com `aprovado: true` (o usuário viu a ficha e deu o ok), põe o card "Em andamento" e devolve o prompt. Exige IA recomendada válida (`<Modelo> · <Nível>`); card antigo sem ela recebe uma em `ia_recomendada`. |
-| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>`, ex.: `Sonnet 5.5 · High`, `GPT-6 · High` ou `Gemini 4 Neon · High`; no Claude Code o plugin troca sozinho). |
+| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>` para um cliente ou os três separados por ` \| `, ex.: `Sonnet 5.5 · High \| GPT-6.2 Sol · High \| Gemini 4 Neon · High`; na ficha, o servidor exibe somente a do cliente em uso). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o ID do card e os arquivos tocados. |
 | `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. Em CONCLUIDA, `repo` exige commit que cite o card; `sem_commit: true` dispensa (card sem código). |
 
@@ -135,14 +135,15 @@ Faça a configuração do MCP do cliente em seguida (passo 4 no Codex ou passo 5
          "command": "node",
          "args": ["D:/Ferramentas/tarefas-projetos-claude-code/mcp-tarefas-projetos/server.js"],
          "env": {
-           "OBSIDIAN_VAULT": "D:/Obsidian/Projetos"
+           "OBSIDIAN_VAULT": "D:/Obsidian/Projetos",
+           "TAREFAS_CLIENTE": "antigravity"
          }
        }
      }
    }
    ```
 
-   `OBSIDIAN_VAULT` pode ficar em branco se o cofre estiver aberto no Obsidian. Em configuração global, o escopo da sessão depende da pasta de trabalho (`cwd`) em que o Antigravity inicia o servidor MCP; confirme `pasta_da_sessao` ao rodar `projeto_do_repositorio`.
+   `OBSIDIAN_VAULT` pode ficar em branco se o cofre estiver aberto no Obsidian. `TAREFAS_CLIENTE` é opcional (o servidor tenta identificar o cliente pelo handshake MCP `initialize`, mas defini-lo como `"antigravity"` garante que a ficha exiba sempre apenas a recomendação Gemini). Em configuração global, o escopo da sessão depende da pasta de trabalho (`cwd`) em que o Antigravity inicia o servidor MCP; confirme `pasta_da_sessao` ao rodar `projeto_do_repositorio`.
 3. Opcional: para redação de prompts dos cards com `prompt-master`, instale a cópia empacotada no repositório com `npx skills add ./skills/prompt-master --skill prompt-master -a antigravity -g`.
 4. Abra uma nova sessão no repositório do sistema e peça: "qual é a próxima tarefa?". Para vincular explicitamente o repositório ao projeto do cofre, adicione uma linha `Obsidian: SIGLA` ao `GEMINI.md` ou `AGENTS.md` da raiz do projeto.
 
