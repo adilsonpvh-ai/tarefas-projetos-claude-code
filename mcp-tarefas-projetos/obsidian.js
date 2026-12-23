@@ -302,6 +302,31 @@ async function arquivosDeCards(projeto) {
   for (const dir of dirs) for (const f of await readdir(dir).catch((e) => { if (e.code !== 'ENOENT') throw e; return []; })) if (ARQ_CARD.test(f)) achados.push({ f, caminho: join(dir, f) });
   return achados;
 }
+// Arquivo do card pelo ID. Dois arquivos com o mesmo número: recusa, em vez de escolher um.
+async function arquivoDoCard(projeto, tar) {
+  const { sigla, numero } = parseTar(tar);
+  const doId = async () => (await arquivosDeCards(projeto)).filter(({ f }) => { const m = f.match(ARQ_CARD); return m[1].toUpperCase() === sigla && Number(m[2]) === numero; });
+  let achados = await doId();
+  if (achados.length > 1) achados = await doId(); // relê: card que outra sessão está movendo pode aparecer nas duas pastas
+  if (achados.length > 1) throw new Error(`${idDe(sigla, numero)} está duplicado: ${achados.map(({ caminho }) => `"${relative(projeto.pasta, caminho).split('\\').join('/')}"`).join(' e ')}. Não alterei nada; deixe só um arquivo com esse número e tente de novo.`);
+  return achados[0]?.caminho;
+}
+
+// Reserva um número de card só para quem chamou, entre processos: cria "<projeto>/.reservas/<número>" com 'wx', que só um consegue.
+// A reserva nunca é apagada: quem morre no meio só deixa um número pulado, então não há trava órfã para recuperar.
+export async function reservaNumero(projeto) {
+  const dir = join(projeto.pasta, '.reservas');
+  await mkdir(dir, { recursive: true });
+  const numeros = async () => (await arquivosDeCards(projeto)).map(({ f }) => Number(f.match(ARQ_CARD)[2]));
+  for (let numero = 0; ;) {
+    const reservados = (await readdir(dir)).map(Number).filter(Number.isInteger);
+    numero = Math.max(numero, ...reservados, ...(await numeros())) + 1;
+    try { await writeFile(join(dir, String(numero)), '', { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
+    // Card sem reserva (versão antiga, criado à mão) pode ter surgido depois da leitura acima.
+    if (!(await numeros()).includes(numero)) return numero;
+  }
+}
+
 const arqDiagnostico = (p) => join(p.pasta, `${idDe(p.sigla, 0)} - Diagnóstico.md`);
 
 export function shapeTask(md, arquivo, projeto) {
@@ -352,10 +377,10 @@ export async function findTask(tar) {
   const { sigla, numero } = parseTar(tar);
   const projeto = (await listProjects()).find((p) => norm(p.sigla) === norm(sigla));
   if (!projeto) throw new Error(`Nenhum projeto com a sigla "${sigla}" no cofre.`);
+  await arquivoDoCard(projeto, tar); // duplicado recusa antes de organizaProjeto mover arquivo
   await organizaProjeto(projeto);
-  const achado = numero > 0 && (await arquivosDeCards(projeto)).find(({ f }) => { const m = f.match(ARQ_CARD); return m[1].toUpperCase() === sigla && Number(m[2]) === numero; });
-  if (!achado) throw new Error(`${idDe(sigla, numero)} não encontrado no projeto "${projeto.nome}".`);
-  const arq = achado.caminho;
+  const arq = numero > 0 && (await arquivoDoCard(projeto, tar));
+  if (!arq) throw new Error(`${idDe(sigla, numero)} não encontrado no projeto "${projeto.nome}".`);
   return shapeTask(await readFile(arq, 'utf8'), arq, projeto);
 }
 
@@ -384,10 +409,8 @@ async function reescreve(task, status, corpo, extra = {}) {
   const { fm, corpo: atual } = fmLe(task.item.md);
   const novo = corpo ?? atual;
   const destino = join(pastaDoCard(task.item.projeto, status), basename(task.item.arquivo));
-  // Nada é gravado se o destino já tiver um arquivo de mesmo nome: o rename o sobrescreveria e perderia o outro card.
-  if (destino !== task.item.arquivo && (await stat(destino).catch(() => null))) {
-    throw new Error(`Não movi ${basename(task.item.arquivo)} para "${relative(task.item.projeto.pasta, pastaDoCard(task.item.projeto, status))}": já existe um arquivo com esse nome lá (cópia ou card duplicado). O card ficou como estava; resolva o duplicado e tente de novo.`);
-  }
+  // Nada é gravado com o ID duplicado. Cobre também o arquivo de mesmo nome no destino, que o rename sobrescreveria.
+  await arquivoDoCard(task.item.projeto, task.tar);
   await gravaCard(task, { ...fm, ...extra, status }, novo);
   // Move o arquivo para a pasta do status (cria a pasta se for nova).
   if (destino !== task.item.arquivo) {
@@ -413,21 +436,17 @@ export async function createTask({ projectId, nome, severidade, area, especialis
   // Card Arquivada não conta: o nome pode ser reaproveitado.
   const repetido = (await tasksOfProject(projectId)).find((t) => t.status !== 'Arquivada' && norm(t.nome) === norm(nome));
   if (repetido) throw new Error(`Já existe o card ${repetido.tar} (${repetido.status}) com este nome ("${repetido.nome}") no projeto ${projeto.nome}: use-o em vez de criar outro.`);
-  for (let tentativa = 0; tentativa < 5; tentativa++) {
-    const maior = Math.max(0, ...(await arquivosDeCards(projeto)).map(({ f }) => Number(f.match(ARQ_CARD)[2])));
-    const tar = idDe(projeto.sigla, maior + 1);
-    // O SIGLA-N só existe depois de escolhido o número: troca o marcador "TAR-N" do prompt pelo ID real.
-    const fix = (s) => String(s).replace(/\bTAR-N\b/g, tar);
-    const md = `${fmEscreve({ nome, status: 'A fazer', severidade, area, especialista, prompt_tipo, ia_recomendada, onde })}\n${buildBody({
-      nome, problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt), criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao),
-    })}`;
-    await mkdir(pastaDoCard(projeto, 'A fazer'), { recursive: true });
-    const arq = arqCard(pastaDoCard(projeto, 'A fazer'), projeto.sigla, maior + 1, nome);
-    // shortcut: o nome leva o título, então 'wx' só pega número repetido com o mesmo título; dois processos criando cards ao mesmo tempo podem repetir o número. Trocar por trava de arquivo se houver uso concorrente.
-    try { await writeFile(arq, md, { flag: 'wx' }); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
-    return { tar, url: uri(arq), arquivo: `${projeto.id}/${basename(arq)}` };
-  }
-  throw new Error('Não consegui um número livre para o card (conflito de gravação); tente de novo.');
+  const numero = await reservaNumero(projeto);
+  const tar = idDe(projeto.sigla, numero);
+  // O SIGLA-N só existe depois de reservado o número: troca o marcador "TAR-N" do prompt pelo ID real.
+  const fix = (s) => String(s).replace(/\bTAR-N\b/g, tar);
+  const md = `${fmEscreve({ nome, status: 'A fazer', severidade, area, especialista, prompt_tipo, ia_recomendada, onde })}\n${buildBody({
+    nome, problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt), criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao),
+  })}`;
+  await mkdir(pastaDoCard(projeto, 'A fazer'), { recursive: true });
+  const arq = arqCard(pastaDoCard(projeto, 'A fazer'), projeto.sigla, numero, nome);
+  await writeFile(arq, md, { flag: 'wx' });
+  return { tar, url: uri(arq), arquivo: `${projeto.id}/${basename(arq)}` };
 }
 
 const VEREDITO_STATUS = { CONCLUIDA: 'Concluída', PARCIAL: 'Em andamento', NAO_CONCLUIDA: 'A fazer' };

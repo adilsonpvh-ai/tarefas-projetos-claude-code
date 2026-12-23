@@ -7,7 +7,7 @@
 | Prints por card | não suportado; `criar_tarefa` não tem o parâmetro `prints` (anexe à mão no Obsidian) | `tools.js` (`criar_tarefa`) |
 | Prompt do card | mínimo 200 caracteres e as 9 seções do esqueleto | `tools.js` (`criar_tarefa`) |
 | Corpo do card | um arquivo `SIGLA-NN - Título.md`, gravado com um `writeFile` só | `obsidian.js` (`buildBody`, `reescreve`) |
-| Número do card | maior `SIGLA-NN - Título.md` da pasta + 1; até 5 tentativas se o arquivo já existir | `obsidian.js` (`createTask`) |
+| Número do card | maior número entre os cards e as reservas + 1, reservado de forma exclusiva em `.reservas/<número>`; reserva de criação interrompida deixa o número pulado | `obsidian.js` (`reservaNumero`) |
 | Sigla do projeto | 2 a 12 letras ou números maiúsculos, começando por letra | `obsidian.js` (`createProject`) |
 | Saída do git lida | até 4 MB | `tools.js` (`conferir_tarefa`) |
 
@@ -18,7 +18,7 @@ Não há requisito de latência ou volume definido. Não há rede: nenhum tempo 
 | Contrato | Direção | Outro lado | Auth | Schema (onde está) | Versão e compatibilidade | Idempotência e retentativa |
 |---|---|---|---|---|---|---|
 | Ferramentas MCP (stdio) | entrada | Claude Code, Codex ou Antigravity | processo local | schemas `zod` em `tools.js` | segue `version` do `package.json` | leituras idempotentes; `criar_tarefa` recusa nome já existente no projeto (comparação normalizada); sem retentativa |
-| Cofre do Obsidian | saída | pasta `OBSIDIAN_VAULT` (arquivos `.md`) | permissão do sistema de arquivos | layout e frontmatter abaixo | formato próprio, sem versão | mudar status é idempotente; criar card não é, mas grava com `wx` (não sobrescreve) e repete o número até 5 vezes em conflito |
+| Cofre do Obsidian | saída | pasta `OBSIDIAN_VAULT` (arquivos `.md`) | permissão do sistema de arquivos | layout e frontmatter abaixo | formato próprio, sem versão | mudar status é idempotente; criar card não é, mas reserva o número com `wx` antes de gravar, então processos simultâneos no mesmo cofre local não repetem ID; dois arquivos com o mesmo ID são recusados em toda leitura ou gravação pelo ID |
 | git | saída | repositório local informado em `repo` | — | `git log --grep`, `git show --name-only`, `git status --short` | qualquer git com essas opções | somente leitura |
 | Configuração | entrada | Claude Code, Codex ou Antigravity | — | `userConfig.obsidian_vault` no plugin, `mcp_servers.tarefas-projetos` no `.codex/config.toml` (Codex) ou `mcpServers.tarefas-projetos` no `mcp_config.json` (Antigravity) | — | — |
 
@@ -28,6 +28,7 @@ Não há requisito de latência ou volume definido. Não há rede: nenhum tempo 
 <cofre>/<Nome do projeto>/_projeto.md
 <cofre>/<Nome do projeto>/SIGLA-NN - Título.md   (SIGLA-00 - Diagnóstico.md = diagnóstico do projeto)
   A fazer|Em andamento|Concluída|Arquivada/SIGLA-NN - Título.md   (as 4 pastas nascem com o projeto; o card é arrumado sozinho conforme o status)
+  .reservas/<número>   (arquivo vazio, um por número já entregue; não apagar: é o que impede repetir ID)
 ```
 
 Cada projeto é uma pasta com o nome do sistema; `\ / : * ? " < > |` no nome viram `-` (`nomeDePasta`). Pasta sem `_projeto.md` com `sigla` não é projeto.
@@ -65,7 +66,7 @@ Card sem lista de critérios legível: `fechar_tarefa` recusa CONCLUIDA.
 | `proxima_tarefa`, `ler_tarefa` | não (card "A fazer" sai sem o prompt) |
 | `iniciar_tarefa` | sim, status no frontmatter do card (e `ia_recomendada`, se o card não tinha); exige `aprovado: true` e devolve o prompt |
 | `criar_projeto` | sim, pasta nova e `_projeto.md` |
-| `criar_tarefa` | sim, `SIGLA-NN - Título.md` novo |
+| `criar_tarefa` | sim, `SIGLA-NN - Título.md` novo e a reserva do número em `.reservas/` |
 | `fechar_tarefa` | sim, critérios marcados, nota "O que falta" e status, numa escrita só |
 
 As transições de status estão em `fluxos.md`.

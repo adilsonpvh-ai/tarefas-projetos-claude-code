@@ -18,7 +18,9 @@ Estados: `A fazer`, `Em andamento`, `Concluída`, `Arquivada` (`STATUSES` em `ob
 - O MCP alterar um card Arquivado (`fechar_tarefa` recusa).
 - `iniciar_tarefa` mudar um card que não está "A fazer" (recusa com erro). `proxima_tarefa` e `ler_tarefa` deixam o status como está.
 - `proxima_tarefa` devolver card "A fazer" com dependência que não está Concluída ou Arquivada (`pickNext` em `queue.js`). Card "Em andamento" é retomado antes de qualquer "A fazer", sem reconferir dependências: já foi iniciado.
-- Card criado sem corpo ficar na fila: o card é um arquivo gravado de uma vez (`writeFile` com `wx`); ou existe inteiro, ou não existe. O número é o maior `SIGLA-NN - Título.md` + 1 e nunca sobrescreve arquivo existente.
+- Card criado sem corpo ficar na fila: o card é um arquivo gravado de uma vez (`writeFile` com `wx`); ou existe inteiro, ou não existe. Nunca sobrescreve arquivo existente.
+- Dois cards receberem o mesmo número, mesmo com vários processos criando ao mesmo tempo: `createTask` reserva o número antes de gravar (`reservaNumero`, arquivo exclusivo em `.reservas/`). A reserva não é apagada; se o processo morrer antes de gravar o card, o número fica pulado e a próxima criação usa o seguinte.
+- Ler ou gravar pelo ID quando dois arquivos têm o mesmo número (cópia feita à mão, card de versão antiga): a ferramenta recusa citando os arquivos, sem alterar, mover nem renumerar.
 - `fechar_tarefa` gravar parte e recusar o resto: a entrada é validada antes da primeira gravação.
 - Card ir para Concluída sem evidência de todos os critérios. **Garantido só pela skill:** o código aceita `CONCLUIDA` sem conferir.
 - Reabrir um card Concluído sem pedido do usuário. **Garantido só pela skill:** `fechar_tarefa` aceita card Concluído.

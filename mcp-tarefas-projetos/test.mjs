@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { pickNext, orientacao, parseIA, detectarCliente } from './queue.js';
 import * as cofre from './obsidian.js';
@@ -783,7 +785,7 @@ test('mover o card de pasta não sobrescreve um arquivo de mesmo nome', async ()
   const destino = join(dir, 'Sistema A', 'Em andamento', basename(arq));
   mkdirSync(join(dir, 'Sistema A', 'Em andamento'), { recursive: true });
   writeFileSync(destino, 'cópia que não pode sumir');
-  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true }), /Não movi .* já existe um arquivo com esse nome/);
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true }), /AAA-01 está duplicado: "A fazer\/.*" e "Em andamento\//);
   assert.equal(readFileSync(destino, 'utf8'), 'cópia que não pode sumir');
   assert.match(readFileSync(arq, 'utf8'), /status: "A fazer"/); // o card ficou como estava
 });
@@ -837,6 +839,79 @@ test('falha ao atualizar o projeto não desfaz o fechamento do card', async () =
   const r = await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
   assert.match(r, /^AAA-01 → Concluída.*não consegui atualizar o projeto/);
   assert.equal((await cofre.findTask('AAA-01')).status, 'Concluída');
+});
+
+// Roda código em outro processo Node, com o mesmo OBSIDIAN_VAULT; `linha()` espera a próxima linha que ele imprimir.
+const outroProcesso = (codigo) => {
+  const p = spawn(process.execPath, ['--input-type=module', '-e', `import * as cofre from ${JSON.stringify(new URL('./obsidian.js', import.meta.url).href)};\n${codigo}`], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const linhas = createInterface({ input: p.stdout })[Symbol.asyncIterator]();
+  return { p, linha: async () => (await linhas.next()).value, fim: once(p, 'exit') };
+};
+const cardsNoDisco = (dir) => ['A fazer', 'Em andamento', 'Concluída', 'Arquivada'].flatMap((d) => readdirSync(join(dir, 'Sistema A', d)));
+
+test('12 cards criados ao mesmo tempo no mesmo processo recebem 12 IDs em sequência', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  const r = await Promise.all(Array.from({ length: 12 }, (_, i) => criaCard('AAA', { nome: `E${i + 1} · card` })));
+  const esperado = Array.from({ length: 12 }, (_, i) => cofre.idDe('AAA', i + 1));
+  assert.deepEqual(r.map((x) => x.tar).sort(), esperado);
+  assert.deepEqual(cardsNoDisco(dir).map((f) => f.slice(0, 6)).sort(), esperado);
+});
+
+test('dois processos criando 12 cards ao mesmo tempo recebem 12 IDs distintos, depois dos que já existiam', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  // Cards de versão anterior: não têm reserva, só o arquivo.
+  const antigo = join(dir, 'Sistema A', 'Concluída', 'AAA-07 - antigo.md');
+  writeFileSync(antigo, '---\nnome: "antigo"\nstatus: "Concluída"\n---\n');
+  const codigo = (quem) => `
+    console.log('pronto');
+    await new Promise((ok) => process.stdin.once('data', ok));
+    const corpo = { problema: 'p', prompt: 'fecha TAR-N', criterios: ['c'], validacao: 'v' };
+    const r = await Promise.all([1, 2, 3, 4, 5, 6].map((i) => cofre.createTask({ projectId: 'Sistema A', nome: '${quem}' + i, corpo })));
+    console.log(JSON.stringify(r.map((x) => x.tar)));
+    process.exit(0);`;
+  const filhos = [outroProcesso(codigo('a')), outroProcesso(codigo('b'))];
+  for (const f of filhos) assert.equal(await f.linha(), 'pronto');
+  for (const f of filhos) f.p.stdin.write('vai\n');
+  const ids = (await Promise.all(filhos.map((f) => f.linha()))).flatMap((l) => JSON.parse(l));
+  assert.deepEqual(ids.sort(), Array.from({ length: 12 }, (_, i) => cofre.idDe('AAA', i + 8)));
+  assert.equal(cardsNoDisco(dir).length, 13);
+  assert.equal(readFileSync(antigo, 'utf8'), '---\nnome: "antigo"\nstatus: "Concluída"\n---\n');
+  assert.match(readFileSync(arqDe(dir, 'Sistema A', 'AAA-08'), 'utf8'), /fecha AAA-08/);
+});
+
+test('reserva de outro processo é respeitada enquanto ele vive e, se ele morre, a criação avança sem repetir o ID', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  const dono = outroProcesso("console.log(await cofre.reservaNumero((await cofre.listProjects())[0])); setInterval(() => {}, 1000);");
+  assert.equal(await dono.linha(), '1');
+  assert.equal((await criaCard('AAA', { nome: 'E1 · dono vivo' })).tar, 'AAA-02');
+  dono.p.kill('SIGKILL');
+  await dono.fim;
+  assert.equal((await criaCard('AAA', { nome: 'E2 · dono morto' })).tar, 'AAA-03');
+  assert.deepEqual(cardsNoDisco(dir).map((f) => f.slice(0, 6)).sort(), ['AAA-02', 'AAA-03']);
+});
+
+test('ID duplicado é recusado citando os arquivos, sem alterar, mover nem renumerar nada', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  await criaCard('AAA', { nome: 'E2 · outro' });
+  const antes = await cofre.findTask('AAA-01'); // lido antes de o duplicado aparecer
+  // Na pasta errada para o status: findTask não pode nem arrumá-lo.
+  writeFileSync(join(dir, 'Sistema A', 'Em andamento', 'AAA-1 - cópia.md'), '---\nnome: "cópia"\nstatus: "A fazer"\n---\n');
+  const foto = () => ['', 'A fazer', 'Em andamento', 'Concluída', 'Arquivada'].flatMap((d) => readdirSync(join(dir, 'Sistema A', d), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => [d, f.name, readFileSync(join(dir, 'Sistema A', d, f.name), 'utf8')]));
+  const inicial = foto();
+  const erro = (e) => { assert.match(e.message, /AAA-01 está duplicado/); assert.ok(e.message.includes('A fazer/AAA-01 - E1 · primeiro.md') && e.message.includes('Em andamento/AAA-1 - cópia.md'), e.message); return true; };
+  await assert.rejects(ferramentas.ler_tarefa.fn({ tar: 'AAA-01' }), erro);
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true }), erro);
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'CONCLUIDA' }), erro);
+  await assert.rejects(cofre.setStatus(antes, 'Em andamento'), erro);
+  await assert.rejects(cofre.closeTask(antes, [{ texto: 'c1' }], { veredito: 'CONCLUIDA' }), erro);
+  assert.deepEqual(foto(), inicial);
+  assert.equal((await cofre.findTask('AAA-02')).nome, 'E2 · outro'); // os outros cards seguem normais
+  assert.equal((await criaCard('AAA', { nome: 'E3 · novo' })).tar, 'AAA-03');
 });
 
 test('o esqueleto da skill passa na exigência de títulos do criar_tarefa', () => {
