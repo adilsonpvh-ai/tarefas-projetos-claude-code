@@ -404,7 +404,7 @@ test('iniciar, listar e fechar: o status vai para o arquivo e a fila acompanha',
   assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'o c2' }), 'AAA-01 → Em andamento');
   const parcial = await ferramentas.ler_tarefa.fn({ tar: 'AAA-01' });
   assert.deepEqual(parcial.criterios.map((c) => c.feito), [true, false]);
-  assert.match(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' }), /^AAA-01 → Concluída \(aviso: repo não informado/);
+  assert.match(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true }), /^AAA-01 → Concluída$/);
   const lista = await ferramentas.listar_tarefas.fn({ projeto: 'AAA', status: 'Concluída' });
   assert.deepEqual(lista.tarefas.map((t) => t.tar), ['AAA-01']);
   assert.equal((await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' })).proxima.tar, 'AAA-02'); // dependência liberada
@@ -420,7 +420,7 @@ test('fechar_tarefa valida antes de gravar e recusa card Concluída sem reabrir:
   await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [3], o_que_falta: 'x' }), /Critério 3 não existe/);
   await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'NAO_CONCLUIDA' }), /o_que_falta/);
   assert.equal(readFileSync(arq, 'utf8'), antes);
-  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
   await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'x' }), /só reabro com reabrir: true/);
   assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'NAO_CONCLUIDA', o_que_falta: 'voltou', reabrir: true }), 'AAA-01 → A fazer');
   assert.match(readFileSync(arq, 'utf8'), /## O que falta \(\d{4}-\d{2}-\d{2}\)\n\n- voltou/);
@@ -433,7 +433,7 @@ test('fechar CONCLUIDA recusa card sem critério legível, sem gravar', async ()
   const arq = arqDe(dir, 'Sistema A', 'AAA-01');
   writeFileSync(arq, readFileSync(arq, 'utf8').replace(/- \[ \] c1\n- \[ \] c2/, 'sem lista'));
   const antes = readFileSync(arq, 'utf8');
-  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' }), /não tem critérios legíveis/);
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true }), /não tem critérios legíveis/);
   assert.equal(readFileSync(arq, 'utf8'), antes);
 });
 
@@ -452,7 +452,7 @@ test('ler_tarefa e proxima_tarefa ignoram dependência de sigla que não é de p
   novoCofre();
   await criaProjeto();
   await criaCard('AAA');
-  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
   await criaCard('AAA', { nome: 'E2 · b', depende_de: 'UTF-8, SHA-256 e AAA-01' });
   assert.deepEqual((await ferramentas.ler_tarefa.fn({ tar: 'AAA-02' })).depende_de, ['AAA-01']);
   const prox = await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' });
@@ -594,7 +594,7 @@ test('o card muda de pasta com o status (Em andamento, Concluída, Arquivada); A
   await ferramentas.iniciar_tarefa.fn({ tar: 'MMM-01', aprovado: true });
   assert.ok(readdirSync(join(p, 'Em andamento')).some((f) => f.startsWith('MMM-01 - ')));
   assert.ok(!readdirSync(join(p, 'A fazer')).some((f) => f.startsWith('MMM-01 - ')));
-  await ferramentas.fechar_tarefa.fn({ tar: 'MMM-01', veredito: 'CONCLUIDA' });
+  await ferramentas.fechar_tarefa.fn({ tar: 'MMM-01', veredito: 'CONCLUIDA', sem_commit: true });
   assert.ok(readdirSync(join(p, 'Concluída')).some((f) => f.startsWith('MMM-01 - ')));
   assert.ok(!readdirSync(join(p, 'Em andamento')).length);
   const t = await cofre.findTask('MMM-01');
@@ -704,7 +704,7 @@ test('escopo: sessão do projeto A recusa o projeto B em TODAS as ferramentas de
     await assert.rejects(f.proxima_tarefa.fn({ projeto: 'BBB' }), REC);
     await assert.rejects(f.ler_tarefa.fn({ tar: 'BBB-01' }), REC);
     await assert.rejects(f.iniciar_tarefa.fn({ tar: 'BBB-01', aprovado: true }), REC);
-    await assert.rejects(f.fechar_tarefa.fn({ tar: 'BBB-01', veredito: 'CONCLUIDA' }), REC);
+    await assert.rejects(f.fechar_tarefa.fn({ tar: 'BBB-01', veredito: 'CONCLUIDA', sem_commit: true }), REC);
     await assert.rejects(f.conferir_tarefa.fn({ tar: 'BBB-01', repo: sessao }), REC);
     await assert.rejects(f.opcoes_projeto.fn({ projeto: 'BBB' }), REC);
     await assert.rejects(f.mudar_status_projeto.fn({ projeto: 'BBB', status: 'Concluído' }), REC);
@@ -759,7 +759,7 @@ test('escopo: sessão sem projeto próprio é permitida, mas as ferramentas de c
   assert.match((await ferramentas.opcoes_projeto.fn({ projeto: 'AAA' })).aviso_escopo, /não tem projeto próprio/);
 });
 
-test('fechar_tarefa CONCLUIDA com repo exige commit que cite o ID; sem_commit dispensa; PARCIAL não exige', async () => {
+test('fechar_tarefa CONCLUIDA com repo exige "fecha ID"; sem_commit dispensa; PARCIAL não exige', async () => {
   const dir = novoCofre();
   await criaProjeto();
   await criaCard('AAA');
@@ -770,7 +770,7 @@ test('fechar_tarefa CONCLUIDA com repo exige commit que cite o ID; sem_commit di
   git('commit', '-q', '--allow-empty', '-m', 'AAA-12 outro card');
   const arq = arqDe(dir, 'Sistema A', 'AAA-01');
   const antes = readFileSync(arq, 'utf8');
-  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', repo }), /Nenhum commit em .* cita AAA-01.*sem_commit: true/s);
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', repo }), /Nenhum commit do HEAD .*fecha AAA-01.*sem_commit: true/s);
   assert.equal(readFileSync(arq, 'utf8'), antes); // recusou sem gravar
   assert.match(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'o c2', repo }), /Em andamento$/);
   git('commit', '-q', '--allow-empty', '-m', 'AAA-01 faz', '-m', 'fecha AAA-01');
@@ -814,12 +814,12 @@ test('fechar_tarefa atualiza o _projeto.md e o bloco Andamento do SIGLA-00, sem 
   const proj = () => readFileSync(join(dir, 'Sistema A', '_projeto.md'), 'utf8');
   const diag = () => readFileSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'), 'utf8');
   await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true });
-  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
   assert.match(proj(), /status: "Em correção"/);
   assert.match(proj(), /progresso: "1 de 2"/);
   assert.match(proj(), /atualizado_em: "\d{4}-\d{2}-\d{2}"/);
   assert.equal((await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' })).progresso, '1 de 2');
-  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-02', veredito: 'CONCLUIDA' });
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-02', veredito: 'CONCLUIDA', sem_commit: true });
   assert.match(proj(), /status: "Concluído"/);
   assert.match(proj(), /progresso: "2 de 2"/);
   assert.match(proj(), /origem: "D:.*sistema-a"/); // os outros campos ficam
@@ -837,7 +837,7 @@ test('falha ao atualizar o projeto não desfaz o fechamento do card', async () =
   writeFileSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'), '');
   rmSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'));
   mkdirSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md')); // pasta no lugar do arquivo: gravar falha
-  const r = await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  const r = await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
   assert.match(r, /^AAA-01 → Concluída.*não consegui atualizar o projeto/);
   assert.equal((await cofre.findTask('AAA-01')).status, 'Concluída');
 });
@@ -907,9 +907,9 @@ test('ID duplicado é recusado citando os arquivos, sem alterar, mover nem renum
   const erro = (e) => { assert.match(e.message, /AAA-01 está duplicado/); assert.ok(e.message.includes('A fazer/AAA-01 - E1 · primeiro.md') && e.message.includes('Em andamento/AAA-1 - cópia.md'), e.message); return true; };
   await assert.rejects(ferramentas.ler_tarefa.fn({ tar: 'AAA-01' }), erro);
   await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true }), erro);
-  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'CONCLUIDA' }), erro);
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-1', veredito: 'CONCLUIDA', sem_commit: true }), erro);
   await assert.rejects(cofre.setStatus(antes, 'Em andamento'), erro);
-  await assert.rejects(cofre.closeTask(antes, [{ texto: 'c1' }], { veredito: 'CONCLUIDA' }), erro);
+  await assert.rejects(cofre.closeTask(antes, [{ texto: 'c1' }], { veredito: 'CONCLUIDA', sem_commit: true }), erro);
   assert.deepEqual(foto(), inicial);
   assert.equal((await cofre.findTask('AAA-02')).nome, 'E2 · outro'); // os outros cards seguem normais
   assert.equal((await criaCard('AAA', { nome: 'E3 · novo' })).tar, 'AAA-03');
@@ -936,7 +936,7 @@ test('iniciar e fechar mudam só as linhas do MCP: tags em lista, campos própri
     const parcial = readFileSync(arqDe(dir, 'Sistema A', 'AAA-01'), 'utf8');
     assert.ok(parcial.startsWith(iniciado.replace('- [ ] c1', '- [x] c1').trimEnd()));
     assert.equal(parcial.replace(/\r\n/g, '').includes('\n'), eol === '\n'); // não mistura fim de linha
-    await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+    await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
     assert.equal(readFileSync(arqDe(dir, 'Sistema A', 'AAA-01'), 'utf8'), parcial.replace('status: "Em andamento"', 'status: "Concluída"').replace('- [ ] c2', '- [x] c2'));
   }
 });
@@ -949,7 +949,7 @@ test('mudar_status_projeto e o fechamento preservam as propriedades externas do 
   const original = comExternas(arq);
   await ferramentas.mudar_status_projeto.fn({ projeto: 'AAA', status: 'Prompts entregues' });
   assert.equal(readFileSync(arq, 'utf8'), original.replace('status: "Em análise"', 'status: "Prompts entregues"'));
-  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
   const md = readFileSync(arq, 'utf8');
   const novas = /progresso: "1 de 1"\natualizado_em: "\d{4}-\d\d-\d\d"\n/;
   assert.match(md, novas);
@@ -967,7 +967,7 @@ test('chave controlada em formato ambíguo é recusada, citando arquivo e chave,
   for (const ruim of ['status: >-\n  A fazer', 'status:\n- A fazer', 'status:\n\n  A fazer', 'status: "A\n  fazer"', 'status: [\n]', '"status": "A fazer"', 'status : A fazer', 'status: "Concluída"\nstatus: "A fazer"', 'status: A fazer # meu comentário']) {
     const md = original.replace('status: "A fazer"', ruim);
     writeFileSync(arq, md);
-    await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' }), /AAA-01 - E1 · primeiro\.md: a propriedade "status"/, ruim);
+    await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true }), /AAA-01 - E1 · primeiro\.md: a propriedade "status"/, ruim);
     assert.equal(readFileSync(arq, 'utf8'), md, ruim);
     const mdProj = projeto.replace('status: "Em análise"', ruim);
     writeFileSync(proj, mdProj);
@@ -1019,7 +1019,7 @@ test('consultas não movem nem escrevem nada; só a transição de status move a
   assert.deepEqual(fotoDoCofre(dir), antes);
   await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-02', aprovado: true });
   assert.ok(!existsSync(aFazer) && existsSync(join(p, 'Em andamento', basename(aFazer))));
-  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-03', veredito: 'CONCLUIDA' });
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-03', veredito: 'CONCLUIDA', sem_commit: true });
   assert.ok(!existsSync(andando) && existsSync(join(p, 'Concluída', basename(andando))));
   assert.ok(existsSync(feito), 'card sem transição fica onde está');
 });
@@ -1050,8 +1050,55 @@ test('iniciar_tarefa recusa dependência pendente, inexistente, de outro projeto
   assert.deepEqual(de('AAA-03').ciclo, ['AAA-03', 'AAA-04', 'AAA-03']);
   assert.deepEqual(de('AAA-05').inexistentes, ['AAA-09']);
   await inicia('AAA-01');
-  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
   assert.ok((await inicia('AAA-02')).prompt);
+});
+
+// Repo git temporário com um commit na branch atual; devolve o caminho e o executor.
+const repoGit = () => {
+  const repo = mkdtempSync(join(tmpdir(), 'tpm-git-'));
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  return { repo, git, commit: (...m) => git('commit', '-q', '--allow-empty', ...m.flatMap((x) => ['-m', x])) };
+};
+
+test('fechar_tarefa CONCLUIDA sem repo nem sem_commit recusa sem editar a nota', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const arq = arqDe(dir, 'Sistema A', 'AAA-01');
+  const antes = readFileSync(arq, 'utf8');
+  await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' }), /Informe repo.*sem_commit: true/s);
+  assert.equal(readFileSync(arq, 'utf8'), antes);
+});
+
+test('só "fecha ID" alcançável do HEAD fecha o card: outra branch e simples menção não valem', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const { repo, git, commit } = repoGit();
+  const arq = arqDe(dir, 'Sistema A', 'AAA-01');
+  const antes = readFileSync(arq, 'utf8');
+  const confere = () => ferramentas.conferir_tarefa.fn({ tar: 'AAA-01', repo });
+  const recusa = async () => {
+    await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', repo }), /fecha AAA-01.*sem_commit: true/s);
+    assert.equal(readFileSync(arq, 'utf8'), antes);
+  };
+  assert.deepEqual((await confere()).commits, []); // repo ainda sem nenhum commit
+  await recusa();
+  commit('base');
+  git('checkout', '-q', '-b', 'outra');
+  commit('AAA-01 faz', 'fecha AAA-01');
+  git('checkout', '-q', '-');
+  assert.deepEqual((await confere()).commits, []);
+  await recusa();
+  commit('AAA-01 só menciona o card');
+  const mencao = await confere();
+  assert.deepEqual([mencao.commits.length, mencao.tem_commit_de_fechamento], [1, false]);
+  await recusa();
+  git('merge', '-q', '--no-ff', '--no-edit', 'outra');
+  assert.equal((await confere()).tem_commit_de_fechamento, true);
+  assert.equal(await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', repo }), 'AAA-01 → Concluída');
 });
 
 test('o esqueleto da skill passa na exigência de títulos do criar_tarefa', () => {

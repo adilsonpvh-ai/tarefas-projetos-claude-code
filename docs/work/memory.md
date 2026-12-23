@@ -5,7 +5,7 @@
 - A skill não vem no plugin (ADR 0001): depois de mudar `skill/tarefas-projetos/SKILL.md`, copie para `~/.claude/skills/tarefas-projetos/`.
 - `${user_config.*}` não é substituído em skill pessoal. Informação de configuração que a skill precisa sai do MCP (ex.: as opções do projeto, em `opcoes_projeto`).
 - A versão fica em quatro lugares: `.claude-plugin/plugin.json`, `package.json`, `server.js` (`McpServer`) e o `package-lock.json` (`npm install --package-lock-only` atualiza).
-- `fechar_tarefa` aceita reabrir card Concluída e aceita `CONCLUIDA` sem conferir nada: a proteção está só na skill.
+- `fechar_tarefa` aceita reabrir card Concluída (`reabrir: true`) e não confere os critérios: em `CONCLUIDA` o código só exige `fecha SIGLA-N` no HEAD (ou `sem_commit: true`); o resto está só na skill.
 - O número do card é reservado em `<projeto>/.reservas/<número>` (`wx`) antes de gravar, então processos simultâneos no mesmo cofre local não repetem ID; não apague essa pasta. Edição do mesmo card não tem trava: duas sessões, ou o Obsidian aberto, vale a última gravação.
 - Consultas não movem arquivos: nota com status mudado à mão fica na pasta antiga até a próxima transição (`iniciar_tarefa`, `fechar_tarefa`) ou até ser arrastada. O status que vale é o do frontmatter.
 - As opções de Área, Especialista e Prompt são `OPCOES_PADRAO` mais os valores que os cards do projeto já usam (`opcoesDoProjeto`); valor novo é aceito, é texto livre no frontmatter.

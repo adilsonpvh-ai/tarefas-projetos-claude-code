@@ -134,7 +134,7 @@ Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendên
 2. Sem commits: olhe `nao_commitado` e verifique os critérios no código mesmo assim (o trabalho pode estar feito e sem commit; avise que está sem commit). Só dê NAO_CONCLUIDA se nada foi feito.
 3. Verifique cada critério no código ou rodando o comando de validação do card. Critério visual só conta com a tela vista (seção 4).
 4. Mostre a tabela `Critério | Atende? | Evidência` e chame `fechar_tarefa` em seguida, sem pedir confirmação:
-   - todos com evidência → `CONCLUIDA`, passando o mesmo `repo` do `conferir_tarefa`: sem commit que cite o card a ferramenta recusa. `sem_commit: true` só para card que não gera código, e só com a confirmação do usuário;
+   - todos com evidência → `CONCLUIDA`, passando o mesmo `repo` do `conferir_tarefa`: a ferramenta exige o `repo` e um commit alcançável do HEAD com `fecha SIGLA-N` (menção ao ID ou commit só em outra branch não valem). O commit não substitui a conferência de cada critério. `sem_commit: true` só para card que não gera código, e só com a confirmação do usuário;
    - parte → `PARCIAL`, com `criterios_atendidos` (obrigatório, ao menos um) e `o_que_falta`;
    - nada → `NAO_CONCLUIDA`, com `o_que_falta`.
    Na dúvida, PARCIAL.

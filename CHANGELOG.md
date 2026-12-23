@@ -2,6 +2,7 @@
 
 ## Em desenvolvimento
 
+- **Concluída só com evidência no git.** `fechar_tarefa` com CONCLUIDA agora exige `repo` e um commit alcançável do HEAD com `fecha SIGLA-N`, ou `sem_commit: true`; antes, sem `repo` fechava com aviso, e commit de outra branch ou simples menção ao ID bastava. `conferir_tarefa` passa a listar só os commits do HEAD. TPM-15.
 - **Dependências valem também no início pelo ID.** `iniciar_tarefa` recusa card que a fila não liberaria, sem alterar a nota, e diz o que está pendente, o que não existe e onde há ciclo; `proxima_tarefa` usa a mesma regra e mostra o mesmo em `bloqueadas`. Retomada de card "Em andamento" não muda. TPM-14.
 - **Consultas não mexem no cofre.** Listar, ler, consultar a próxima tarefa e calcular o progresso não movem mais notas nem criam pastas; só a transição de status move o card. Nota fora da pasta do status continua visível e pode ser arrastada à mão. Substitui a organização automática da 4.6.0. TPM-13.
 - **Propriedades do Obsidian preservadas.** Iniciar ou fechar card e mudar o status do projeto trocam só as linhas das propriedades do MCP: `tags` em lista, campos próprios e comentários não somem mais. Propriedade do MCP em formato ambíguo é recusada, com arquivo e chave, antes de gravar. TPM-12.

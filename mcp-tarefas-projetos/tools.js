@@ -261,9 +261,12 @@ tool('criar_tarefa', 'Cria o card "SIGLA-NN - título.md" (NN com dois dígitos,
   return { projeto: p.nome, ...r, status: 'A fazer', ...(outros.length ? { aviso_dependencia: `${outros.join(', ')} é de outro projeto: não conferi se existe.` } : {}) };
 });
 
-// Commits que citam o ID do card (assunto ou corpo). ID inteiro: não precedido de letra, número ou hífen (WEBAPP-1) e não seguido de dígito (APP-12).
+// Commits alcançáveis do HEAD (a linha de trabalho atual) que citam o ID do card (assunto ou corpo). ID inteiro: não precedido de letra, número ou hífen (WEBAPP-1) e não seguido de dígito (APP-12).
 async function commitsQueCitam(repo, tar) {
-  const log = (await run('git', ['-C', repo, 'log', '--all', '--extended-regexp', `--grep=(^|[^A-Za-z0-9-])${tar}([^0-9]|$)`, '--format=%h%x1f%cI%x1f%s%x1f%b%x1e'], { maxBuffer: 4e6 })).stdout.trim(); // %x1f/%x1e separam campos e commits; o corpo (%b) entra para achar o "fecha"
+  // Repo sem nenhum commit não é erro (código 1, sem saída); pasta que não é git continua sendo (código 128).
+  const temHead = await run('git', ['-C', repo, 'rev-parse', '-q', '--verify', 'HEAD']).then(() => true, (e) => { if (e.code === 1) return false; throw e; });
+  if (!temHead) return [];
+  const log = (await run('git', ['-C', repo, 'log', '--extended-regexp', `--grep=(^|[^A-Za-z0-9-])${tar}([^0-9]|$)`, '--format=%h%x1f%cI%x1f%s%x1f%b%x1e'], { maxBuffer: 4e6 })).stdout.trim(); // %x1f/%x1e separam campos e commits; o corpo (%b) entra para achar o "fecha"
   return log.split('\x1e').map((r) => r.trim()).filter(Boolean).map((r) => { const [hash, data, mensagem, corpo = ''] = r.split('\x1f'); return { hash, data, mensagem, corpo }; });
 }
 const temFecha = (commits, tar) => commits.some((c) => new RegExp(`fecha\\s+${tar}\\b`, 'i').test(`${c.mensagem}\n${c.corpo}`));
@@ -273,7 +276,7 @@ async function repoDaSessao(repo) {
   if (esc.projeto && (await raizGit(repo)).toLowerCase() !== esc.raiz.toLowerCase()) throw new Error(`O repo informado (${repo}) não é o da sessão (${esc.raiz}); só confiro o card contra o repositório do projeto ${esc.projeto.nome}.`);
 }
 
-tool('conferir_tarefa', 'Confere um card contra o repositório (somente leitura): commits que citam o ID do card, se existe "fecha SIGLA-N", arquivos tocados e alterações ainda não commitadas. Devolve também os critérios para você verificar um a um no código.', {
+tool('conferir_tarefa', 'Confere um card contra o repositório (somente leitura): commits do HEAD que citam o ID do card, se existe "fecha SIGLA-N", arquivos tocados e alterações ainda não commitadas. Devolve também os critérios para você verificar um a um no código.', {
   tar: z.string(),
   repo: z.string().describe('Caminho absoluto da pasta do repositório git'),
 }, async ({ tar, repo }) => {
@@ -292,20 +295,20 @@ tool('conferir_tarefa', 'Confere um card contra o repositório (somente leitura)
     commits: commits.map(({ corpo, ...c }) => c), tem_commit_de_fechamento: fechado, arquivos_tocados: [...files],
     nao_commitado: pendente ? pendente.split('\n') : [],
     criterios: body.criterios.map(({ texto, feito }) => ({ texto, marcado: feito })),
-    leitura: !commits.length ? 'Nenhum commit cita este card: nada foi executado no código.'
+    leitura: !commits.length ? 'Nenhum commit do HEAD cita este card: nada commitado nesta linha de trabalho.'
       : fechado ? 'Há commit de fechamento. Confira cada critério no código antes de marcar Concluída.'
         : 'Há commits, mas sem "fecha": provavelmente parcial.',
   };
 });
 
-tool('fechar_tarefa', 'Registra o veredito da conferência no card. CONCLUIDA: marca todos os critérios e põe "Concluída" (exige que você tenha evidência de 100% dos critérios). PARCIAL: "Em andamento", marca os critérios atendidos e grava "O que falta". NAO_CONCLUIDA: "A fazer" e grava "O que falta". Em CONCLUIDA informe `repo`: sem commit que cite o card eu recuso (use sem_commit: true só se o card não gera código).', {
+tool('fechar_tarefa', 'Registra o veredito da conferência no card. CONCLUIDA: marca todos os critérios e põe "Concluída" (exige que você tenha evidência de 100% dos critérios). PARCIAL: "Em andamento", marca os critérios atendidos e grava "O que falta". NAO_CONCLUIDA: "A fazer" e grava "O que falta". Em CONCLUIDA informe `repo`: sem um commit do HEAD com "fecha SIGLA-N" eu recuso (use sem_commit: true só se o card não gera código).', {
   tar: z.string(),
   veredito: z.enum(['CONCLUIDA', 'PARCIAL', 'NAO_CONCLUIDA']),
   criterios_atendidos: z.array(z.number().int().min(1)).optional().describe('Números (1 = primeiro) dos critérios atendidos; obrigatório em PARCIAL'),
   o_que_falta: z.string().optional().describe('Uma linha por item; obrigatório em PARCIAL e NAO_CONCLUIDA'),
   reabrir: z.boolean().optional().describe('true só com pedido explícito do usuário: permite mexer num card já Concluída.'),
-  repo: z.string().optional().describe('Caminho absoluto do repositório git. Com CONCLUIDA, informe sempre: recuso se nenhum commit citar o card.'),
-  sem_commit: z.boolean().optional().describe('true só quando o card não gera código (nenhum commit cita o ID) e o usuário confirmou; dispensa a checagem do git.'),
+  repo: z.string().optional().describe('Caminho absoluto do repositório git. Obrigatório em CONCLUIDA sem sem_commit: recuso se nenhum commit do HEAD tiver "fecha SIGLA-N".'),
+  sem_commit: z.boolean().optional().describe('true só quando o card não gera código e o usuário confirmou; dispensa repo e a checagem do git.'),
 }, async ({ tar, veredito, criterios_atendidos = [], o_que_falta, reabrir = false, repo, sem_commit = false }) => {
   const t = await cardDoEscopo(tar);
   if (t.status === 'Arquivada') throw new Error(`${t.tar} está Arquivada; não altero.`);
@@ -313,12 +316,9 @@ tool('fechar_tarefa', 'Registra o veredito da conferência no card. CONCLUIDA: m
   const body = cofre.readBody(t);
   let aviso = '';
   if (veredito === 'CONCLUIDA' && !sem_commit) {
-    if (repo) {
-      await repoDaSessao(repo);
-      if (!(await commitsQueCitam(repo, t.tar)).length) throw new Error(`Nenhum commit em ${repo} cita ${t.tar}: não fecho como Concluída sem evidência no git. Commite citando o card (ex.: "${t.tar} descrição" e "fecha ${t.tar}"), ou, se o card não gera código e o usuário confirmou, use sem_commit: true.`);
-    } else {
-      aviso = ' (aviso: repo não informado, então não conferi commits no git; passe repo ao fechar como CONCLUIDA)';
-    }
+    if (!repo) throw new Error(`Informe repo para fechar ${t.tar} como Concluída: sem ele não confiro o git. Se o card não gera código e o usuário confirmou, use sem_commit: true.`);
+    await repoDaSessao(repo);
+    if (!temFecha(await commitsQueCitam(repo, t.tar), t.tar)) throw new Error(`Nenhum commit do HEAD em ${repo} tem "fecha ${t.tar}": não fecho como Concluída sem evidência no git. Commite com "fecha ${t.tar}" na branch atual (menção ao ID ou commit só em outra branch não valem), ou, se o card não gera código e o usuário confirmou, use sem_commit: true.`);
   }
   const status = await cofre.closeTask(t, body.criterios, { veredito, atendidos: criterios_atendidos, oQueFalta: o_que_falta });
   try { await cofre.atualizaProjeto(t.projetoCompleto.id); } catch (e) { aviso += ` (aviso: o card fechou, mas não consegui atualizar o projeto: ${e.message})`; }

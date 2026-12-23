@@ -28,7 +28,7 @@ Nota fora da pasta do status (status mudado à mão no Obsidian, card antigo na 
 - Dois cards receberem o mesmo número, mesmo com vários processos criando ao mesmo tempo: `createTask` reserva o número antes de gravar (`reservaNumero`, arquivo exclusivo em `.reservas/`). A reserva não é apagada; se o processo morrer antes de gravar o card, o número fica pulado e a próxima criação usa o seguinte.
 - Ler ou gravar pelo ID quando dois arquivos têm o mesmo número (cópia feita à mão, card de versão antiga): a ferramenta recusa citando os arquivos, sem alterar, mover nem renumerar.
 - `fechar_tarefa` gravar parte e recusar o resto: a entrada é validada antes da primeira gravação.
-- Card ir para Concluída sem evidência de todos os critérios. **Garantido só pela skill:** o código aceita `CONCLUIDA` sem conferir.
+- Card ir para Concluída sem evidência de todos os critérios. O código exige só o `fecha SIGLA-N` no HEAD (ou `sem_commit: true`); a conferência de cada critério é **garantida só pela skill**.
 - Reabrir um card Concluído sem pedido do usuário. **Garantido só pela skill:** `fechar_tarefa` aceita card Concluído.
 
 ## Execução de uma tarefa (skill)

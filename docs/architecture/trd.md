@@ -60,6 +60,8 @@ Cada projeto é uma pasta com o nome do sistema; `\ / : * ? " < > |` no nome vir
 
 Card sem lista de critérios legível: `fechar_tarefa` recusa CONCLUIDA.
 
+**Evidência no git:** `fechar_tarefa` com CONCLUIDA exige o `repo` da sessão e um commit alcançável do HEAD com `fecha SIGLA-N` no assunto ou no corpo; recusa antes de gravar. Commit só em outra branch ou menção ao ID não bastam. `sem_commit: true` dispensa (card sem código, com confirmação do usuário). `conferir_tarefa` lista o mesmo conjunto de commits (`commitsQueCitam`). A referência no git não substitui a conferência de cada critério.
+
 ## Ferramentas MCP
 
 | Ferramenta | Grava no cofre? |

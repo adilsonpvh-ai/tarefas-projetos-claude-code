@@ -20,8 +20,8 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento". Card "A fazer" vem sem o prompt (`prompt_bloqueado`). Não muda o status. |
 | `iniciar_tarefa` | Portão de aprovação: com `aprovado: true` (o usuário viu a ficha e deu o ok), põe o card "Em andamento" e devolve o prompt. Exige IA recomendada válida (`<Modelo> · <Nível>`); card antigo sem ela recebe uma em `ia_recomendada`. |
 | `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>` para um cliente ou os três separados por ` \| `, ex.: `Sonnet 5.5 · High \| GPT-6.2 Sol · High \| Gemini 4 Neon · High`; na ficha, o servidor exibe somente a do cliente em uso). |
-| `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o ID do card e os arquivos tocados. |
-| `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. Em CONCLUIDA, `repo` exige commit que cite o card; `sem_commit: true` dispensa (card sem código). |
+| `conferir_tarefa` | Confere no git (somente leitura) os commits da branch atual (HEAD) que citam o ID do card e os arquivos tocados. |
+| `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. CONCLUIDA exige `repo` e um commit alcançável do HEAD com `fecha SIGLA-N`; `sem_commit: true` dispensa (card sem código). |
 
 O plugin também leva a skill `prompt-master` ([nidhinjs/prompt-master](https://github.com/nidhinjs/prompt-master), MIT, em `skills/prompt-master/`): ela redige o conteúdo dos prompts dos cards em todo projeto, sem instalar nada à parte.
 
