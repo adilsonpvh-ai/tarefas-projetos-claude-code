@@ -97,11 +97,44 @@ test('orientacao monta a ficha de aprovação com modelo, nível, resumo e pergu
 test('parseIA exige modelo conhecido e nível válido', () => {
   assert.equal(parseIA('Opus 5.6 · XHigh').ok, true);
   assert.equal(parseIA('GPT-6.1 Sol · Medium').ok, true);
+  assert.equal(parseIA('Gemini 4 Neon · High').ok, true);
+  assert.equal(parseIA('Gemini 4 Carbon · Medium').ok, true);
+  assert.equal(parseIA('Gemini 4 Hydrogen · Low').ok, true);
+  assert.equal(parseIA('Gemini 2.5 Pro · High').ok, true);
   const codex = orientacao({ tar: 'APP-01', nome: 'Card Codex', ia_recomendada: 'GPT-6 · High' });
   assert.deepEqual(codex.comandos_para_trocar, ['/model']);
   assert.match(codex.apresentar, /seletor do Codex/);
   assert.doesNotMatch(codex.apresentar, /\/effort/);
-  for (const v of ['Opus', 'Sonnet 5.5 · alto', 'GPT · High', '', null]) assert.equal(parseIA(v).ok, false, String(v));
+  const agy = orientacao({ tar: 'APP-02', nome: 'Card Antigravity', ia_recomendada: 'Gemini 4 Neon · High' });
+  assert.deepEqual(agy.comandos_para_trocar, ['/model']);
+  assert.match(agy.apresentar, /seletor do Antigravity/);
+  assert.doesNotMatch(agy.apresentar, /\/effort/);
+  for (const v of ['Opus', 'Sonnet 5.5 · alto', 'GPT · High', 'Gemini · High', 'Gemini 4 Neon · forte', '', null]) assert.equal(parseIA(v).ok, false, String(v));
+});
+
+test('card do Antigravity usa GEMINI.md no escopo, fica bloqueado até aprovação e é iniciado no próprio projeto', async () => {
+  novoCofre();
+  const repo = process.env.CLAUDE_PROJECT_DIR;
+  writeFileSync(join(repo, 'GEMINI.md'), '- Obsidian: AAA\n');
+  await criaProjeto();
+  await criaProjeto('Sistema B', 'BBB');
+  const proj = await ferramentas.projeto_do_repositorio.fn({ repo });
+  assert.equal(proj.sigla, 'AAA');
+  assert.match(proj.achado_por, /GEMINI\.md/);
+  const ia_recomendada = 'Gemini 4 Neon · High';
+  const { tar } = await criaCard('AAA', { ia_recomendada });
+  await assert.rejects(criaCard('BBB', { ia_recomendada }), /Esta sessão é do projeto/);
+  assert.equal((await ferramentas.ler_tarefa.fn({ tar })).prompt, null);
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar, aprovado: false }), /aprovado: true/);
+  const iniciado = await ferramentas.iniciar_tarefa.fn({ tar, aprovado: true });
+  assert.equal(iniciado.ia_recomendada, ia_recomendada);
+  assert.equal(iniciado.status, 'Em andamento');
+  assert.equal(iniciado.prompt, PROMPT);
+  const errada = mkdtempSync(join(tmpdir(), 'sessao-gemini-errada-'));
+  writeFileSync(join(errada, 'GEMINI.md'), 'Obsidian: ZZZ\n');
+  await comSessao(errada, async () => {
+    await assert.rejects(ferramentas.listar_tarefas.fn({ projeto: 'AAA' }), /GEMINI\.md.*ZZZ/);
+  });
 });
 
 test('card do Codex é criado, fica bloqueado até aprovação e é iniciado no próprio projeto', async () => {
@@ -567,8 +600,13 @@ test('o plugin leva a skill prompt-master (com a licença) e as instruções do 
   assert.match(lerRepo('skill/tarefas-projetos/SKILL.md'), /tarefas-projetos:prompt-master/);
 });
 
-test('instalar-skill: instala, atualiza cópia velha e reconhece cópia igual (sem tocar o ~/.claude real)', async () => {
-  const { instalarSkill } = await import('../scripts/instalar-skill.mjs');
+test('instalar-skill: instala, atualiza cópia velha, resolve destinos por cliente e reconhece cópia igual (sem tocar pastas reais)', async () => {
+  const { instalarSkill, destinoPara } = await import('../scripts/instalar-skill.mjs');
+  const home = mkdtempSync(join(tmpdir(), 'skill-home-'));
+  assert.equal(destinoPara(undefined, {}, home), join(home, '.claude', 'skills', 'tarefas-projetos'));
+  assert.equal(destinoPara('--codex', {}, home), join(home, '.agents', 'skills', 'tarefas-projetos'));
+  assert.equal(destinoPara('--antigravity', {}, home), join(home, '.agents', 'skills', 'tarefas-projetos'));
+  assert.equal(destinoPara('--antigravity', { SKILLS_DIR: join(home, 'custom') }, home), join(home, 'custom'));
   const origem = mkdtempSync(join(tmpdir(), 'skill-origem-'));
   writeFileSync(join(origem, 'SKILL.md'), '---\nname: x\n---\nv2\n');
   const destino = join(mkdtempSync(join(tmpdir(), 'skill-dest-')), 'tarefas-projetos');

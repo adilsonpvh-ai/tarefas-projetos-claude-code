@@ -93,18 +93,18 @@ export async function resolveProject(nameOrId) {
 }
 
 // Projeto de um repositório. Cada repositório abre card só no projeto dele, nunca em outro.
-// Ordem: sigla marcada no CLAUDE.md/AGENTS.md ("Obsidian: APP"); linha "Origem:" do projeto com a pasta
+// Ordem: sigla marcada no CLAUDE.md/AGENTS.md/GEMINI.md ("Obsidian: APP"); linha "Origem:" do projeto com a pasta
 // ou o remoto (owner/repo); nome ou sigla igual ao da pasta. Mais de um no mesmo passo é ambíguo: pergunta, não escolhe.
-export function casarProjeto(projetos, { sigla, pasta, remote }) {
+export function casarProjeto(projetos, { sigla, arquivoSigla = 'CLAUDE.md', pasta, remote }) {
   const lista = () => projetos.map((p) => `${p.nome} (${p.sigla})`).join('; ');
   const slug = String(remote || '').match(/[:/]([^/:]+\/[^/]+?)(?:\.git)?\/?$/)?.[1];
   const unico = (hits, como) => {
-    if (hits.length > 1) throw new Error(`Mais de um projeto combina com este repositório (${como}): ${hits.map((p) => p.nome).join('; ')}. Marque "Obsidian: SIGLA" no CLAUDE.md do repositório.`);
+    if (hits.length > 1) throw new Error(`Mais de um projeto combina com este repositório (${como}): ${hits.map((p) => p.nome).join('; ')}. Marque "Obsidian: SIGLA" no CLAUDE.md, AGENTS.md ou GEMINI.md do repositório.`);
     return hits.length ? { projeto: hits[0], como } : null;
   };
   if (sigla) {
-    const hit = unico(projetos.filter((p) => norm(p.sigla) === norm(sigla)), `"Obsidian: ${sigla}" no CLAUDE.md`);
-    if (!hit) throw new Error(`O CLAUDE.md do repositório aponta para a sigla "${sigla}", que não existe no cofre. Existentes: ${lista()}`);
+    const hit = unico(projetos.filter((p) => norm(p.sigla) === norm(sigla)), `"Obsidian: ${sigla}" no ${arquivoSigla}`);
+    if (!hit) throw new Error(`O ${arquivoSigla} do repositório aponta para a sigla "${sigla}", que não existe no cofre. Existentes: ${lista()}`);
     return hit;
   }
   const origem = (p) => norm(String(p.descricao || '').match(/^\s*Origem:\s*(.+)$/im)?.[1]);

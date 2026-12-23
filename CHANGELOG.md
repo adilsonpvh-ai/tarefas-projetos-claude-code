@@ -2,7 +2,9 @@
 
 ## Em desenvolvimento
 
-- O Codex local usa o MCP existente por repositório, com a mesma skill e recomendações de modelo e esforço da família GPT. O README descreve a descoberta com `find-skills` e a instalação a partir de um clone.
+- **4.13.0 · modelo e nível automáticos no Claude Code.** Um mod do plugin aplica a IA recomendada do card quando a pessoa responde "ok" e solta ao fechar; `/model` e `/effort` vencem. O esqueleto de prompt da skill perdeu os parênteses nos títulos, que o `criar_tarefa` recusava.
+- O Codex local usa o MCP existente por repositório, com a mesma skill e recomendações de modelo e esforço da família GPT. O README descreve a descoberta com `find-skills` e a instalação a partir de um clone autorizado.
+- Suporte ao Antigravity: `parseIA` e `orientacao` aceitam modelos Gemini (`Gemini 4 Hydrogen/Carbon/Neon`, `Gemini 2.5 Pro`, etc.), `projeto_do_repositorio` e o escopo da sessão leem `Obsidian: SIGLA` também em `GEMINI.md`, `scripts/instalar-skill.mjs` ganha `--antigravity` (`~/.agents/skills/tarefas-projetos/`, mesmo destino do Skills CLI) e o README documenta `mcp_config.json`, `find-skills` e `npx skills ... -a antigravity`.
 
 ## 4.13.0 · 2026-12-23
 - **Modelo e nível automáticos no Claude Code.** Um mod do plugin aplica a IA recomendada do card quando a pessoa responde "ok" e solta ao fechar; `/model` e `/effort` vencem.

@@ -1,6 +1,6 @@
-# tarefas-projetos — fila de tarefas do Obsidian no Claude Code e no Codex
+# tarefas-projetos — fila de tarefas do Obsidian no Claude Code, no Codex e no Antigravity
 
-Servidor MCP e skill para o Claude Code e o Codex. A fila usa um cofre do [Obsidian](https://obsidian.md) para buscar a próxima tarefa liberada, aprovar a execução, conferir o resultado no git e fechar o card. Também cria cards com prompt completo, critérios de aceite e validação, usando as opções de cada projeto.
+Servidor MCP e skill para o Claude Code, o Codex e o Antigravity. A fila usa um cofre do [Obsidian](https://obsidian.md) para buscar a próxima tarefa liberada, aprovar a execução, conferir o resultado no git e fechar o card. Também cria cards com prompt completo, critérios de aceite e validação, usando as opções de cada projeto.
 
 Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada etapa é uma **nota** `SIGLA-NN - Título.md` dentro dela (ex.: `Meu Sistema/APP-12 - Corrigir login.md`); `SIGLA-00 - Diagnóstico.md` é o diagnóstico do projeto. O card muda de subpasta com o status (`A fazer/`, `Em andamento/`, `Concluída/`, `Arquivada/`, criadas com o projeto e mantidas sozinhas); a raiz fica só com `_projeto.md` e o `SIGLA-00`. O identificador do card é a sigla do projeto mais o número (`SIGLA-NN`, dois dígitos), por projeto — não existe numeração global.
 
@@ -10,7 +10,7 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | --- | --- |
 | `listar_projetos` | Lista os projetos do cofre, com nome e sigla. |
 | `listar_tarefas` | Mostra os cards de um projeto, com o ID, status e dependências. |
-| `projeto_do_repositorio` | Descobre o projeto do cofre do repositório aberto (sigla `Obsidian: SIGLA` no CLAUDE.md, linha Origem do projeto ou nome igual ao da pasta), para o card abrir só no projeto dele. Recusa se não achar ou se houver mais de um. |
+| `projeto_do_repositorio` | Descobre o projeto do cofre do repositório aberto (sigla `Obsidian: SIGLA` no `CLAUDE.md`, `AGENTS.md` ou `GEMINI.md`, linha Origem do projeto ou nome igual ao da pasta), para o card abrir só no projeto dele. Recusa se não achar ou se houver mais de um. |
 | `sugerir_projeto` | Deriva nome, sigla, origem e stack do repositório, sem gravar; o Claude mostra em uma linha e só cria o projeto após o seu ok. |
 | `criar_projeto` | Cria a pasta do projeto de um sistema novo, com a nota `_projeto.md` (nome, sigla, Origem, Stack, Ferramenta de destino), depois do ok do usuário. Recusa nome ou sigla que já existem. |
 | `mudar_status_projeto` | Muda o status do sistema no `_projeto.md` (Em análise, Prompts entregues, Em correção, Concluído). |
@@ -19,7 +19,7 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status. De card "A fazer" traz só `antes_de_executar.apresentar` (ficha com modelo, nível, problema, escopo e critérios); o prompt só sai de `iniciar_tarefa`. |
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento". Card "A fazer" vem sem o prompt (`prompt_bloqueado`). Não muda o status. |
 | `iniciar_tarefa` | Portão de aprovação: com `aprovado: true` (o usuário viu a ficha e deu o ok), põe o card "Em andamento" e devolve o prompt. Exige IA recomendada válida (`<Modelo> · <Nível>`); card antigo sem ela recebe uma em `ia_recomendada`. |
-| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>`, ex.: `Sonnet 5.5 · High` ou `GPT-6 · High`; no Claude Code o plugin troca sozinho). |
+| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>`, ex.: `Sonnet 5.5 · High`, `GPT-6 · High` ou `Gemini 4 Neon · High`; no Claude Code o plugin troca sozinho). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o ID do card e os arquivos tocados. |
 | `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. Em CONCLUIDA, `repo` exige commit que cite o card; `sem_commit: true` dispensa (card sem código). |
 
@@ -29,7 +29,7 @@ A skill `tarefas-projetos` ensina o Claude a usar a fila: próxima tarefa, criar
 
 ## Requisitos
 
-- Claude Code com suporte a plugins ou Codex local (CLI, IDE ou app desktop). Node.js 18 ou superior.
+- Claude Code com suporte a plugins, Codex local (CLI, IDE ou app desktop) ou Antigravity (CLI, IDE ou app desktop). Node.js 18 ou superior.
 - Para a troca automática de modelo e nível: Claude Code 2.1.287 ou superior.
 - Um cofre do Obsidian (qualquer pasta serve; o Obsidian só precisa estar instalado para você abrir as notas).
 - Opcional, para análises mais rápidas e com prints: o pacote `graphify` (grafo do código, gerado uma vez e só atualizado depois), a skill `padrao-docs` (lê `docs/INDEX.md` em vez de varrer o repositório) e o Playwright (capturas de tela).
@@ -104,13 +104,51 @@ Para mudar a configuração depois: `/plugin` > tarefas-projetos > configurar.
 
 ### Descobrir com find-skills
 
-Use `/find-skills` no Claude Code ou `$find-skills` no Codex. Peça para procurar uma skill para gerenciar cards do Obsidian por repositório. Se precisar instalar a ferramenta de busca, use `npx skills add vercel-labs/skills --skill find-skills -a codex -g` no Codex ou substitua `codex` por `claude-code` no Claude Code. Veja [find-skills no skills.sh](https://www.skills.sh/vercel-labs/skills/find-skills).
+Use `/find-skills` no Claude Code ou no Antigravity, ou `$find-skills` no Codex. Peça para procurar uma skill para gerenciar cards do Obsidian por repositório. Para instalar a ferramenta de busca via Skills CLI:
 
-Se a busca por `tarefas-projetos` não retornar o pacote, instale a partir do clone. Na raiz dele, o Skills CLI também instala a skill com `npx skills add ./skill/tarefas-projetos --skill tarefas-projetos -a codex -g`. Faça a configuração do MCP do passo 2 em seguida. O Skills CLI atual requer Node.js 22.20 ou superior. Veja a [documentação do Skills CLI](https://github.com/vercel-labs/skills).
+- **Antigravity:** `npx skills add vercel-labs/skills --skill find-skills -a antigravity -g`
+- **Codex:** `npx skills add vercel-labs/skills --skill find-skills -a codex -g`
+- **Claude Code:** `npx skills add vercel-labs/skills --skill find-skills -a claude-code -g`
+
+Veja [find-skills no skills.sh](https://www.skills.sh/vercel-labs/skills/find-skills).
+
+Se a busca por `tarefas-projetos` não retornar o pacote, instale a partir do clone. Na raiz dele, o Skills CLI também instala a skill diretamente:
+
+- **Antigravity:** `npx skills add ./skill/tarefas-projetos --skill tarefas-projetos -a antigravity -g`
+- **Codex:** `npx skills add ./skill/tarefas-projetos --skill tarefas-projetos -a codex -g`
+- **Claude Code:** `npx skills add ./skill/tarefas-projetos --skill tarefas-projetos -a claude-code -g`
+
+Faça a configuração do MCP do cliente em seguida (passo 4 no Codex ou passo 5 no Antigravity). O Skills CLI atual requer Node.js 22.20 ou superior. Veja a [documentação do Skills CLI](https://github.com/vercel-labs/skills).
+
+## 5. Instalar no Antigravity
+
+1. Clone este repositório privado com uma conta autorizada. Na raiz do clone, instale as dependências (`npm ci`; no Windows com inspeção HTTPS, `$env:NODE_OPTIONS='--use-system-ca'; npm ci`) e instale a skill:
+   - Pelo instalador do repositório: `npm run instalar-skill -- --antigravity` (grava em `~/.agents/skills/tarefas-projetos/`, mesmo destino do Skills CLI e do Codex).
+   - Ou pelo Skills CLI: `npx skills add ./skill/tarefas-projetos --skill tarefas-projetos -a antigravity -g`.
+   Depois de atualizar o clone, rode `npm ci` e atualize a skill novamente.
+2. Configure o servidor MCP em `~/.gemini/config/mcp_config.json` (global) ou num plugin do workspace em `.agents/plugins/tarefas-projetos/mcp_config.json` (com um `plugin.json` mínimo `{"name": "tarefas-projetos"}` na mesma pasta). Use caminhos absolutos do seu ambiente:
+
+   ```json
+   {
+     "mcpServers": {
+       "tarefas-projetos": {
+         "command": "node",
+         "args": ["D:/Ferramentas/tarefas-projetos-claude-code/mcp-tarefas-projetos/server.js"],
+         "env": {
+           "OBSIDIAN_VAULT": "D:/Obsidian/Projetos"
+         }
+       }
+     }
+   }
+   ```
+
+   `OBSIDIAN_VAULT` pode ficar em branco se o cofre estiver aberto no Obsidian. Em configuração global, o escopo da sessão depende da pasta de trabalho (`cwd`) em que o Antigravity inicia o servidor MCP; confirme `pasta_da_sessao` ao rodar `projeto_do_repositorio`.
+3. Opcional: para redação de prompts dos cards com `prompt-master`, instale a cópia empacotada no repositório com `npx skills add ./skills/prompt-master --skill prompt-master -a antigravity -g`.
+4. Abra uma nova sessão no repositório do sistema e peça: "qual é a próxima tarefa?". Para vincular explicitamente o repositório ao projeto do cofre, adicione uma linha `Obsidian: SIGLA` ao `GEMINI.md` ou `AGENTS.md` da raiz do projeto.
 
 ## Usar
 
-No repositório do sistema, peça ao Claude Code ou ao Codex:
+No repositório do sistema, peça ao Claude Code, ao Codex ou ao Antigravity:
 
 - "qual a próxima tarefa do Meu Sistema?"
 - "cria a tarefa para corrigir X"
@@ -124,7 +162,7 @@ Cada card traz uma IA recomendada (ex.: `Sonnet 5.5 · High`). Quando o Claude m
 - Se você responder outra coisa que não "ok", só essa resposta roda no modelo do card.
 - Trocar de modelo no meio da sessão regrava o cache do prompt, o que tem custo.
 - Outro roteador de modelos (ex.: AutoMode) pode passar por cima; o plugin avisa quando o modelo não confere.
-- No Codex a troca continua manual.
+- No Codex e no Antigravity a troca continua manual.
 
 ## Privacidade
 

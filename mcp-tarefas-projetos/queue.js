@@ -20,7 +20,7 @@ export function pickNext(tasks, depsOf) {
   return { next: doing[0] ?? next, retomada: doing.length > 0, blocked };
 }
 
-// Valida a recomendação gravada no card e devolve os comandos do cliente correspondente.
+// Valida a recomendação gravada no card e devolve o cliente e os comandos correspondentes.
 const MODELOS = ['haiku', 'sonnet', 'opus', 'fable'];
 export const NIVEIS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export function parseIA(ia) {
@@ -29,8 +29,10 @@ export function parseIA(ia) {
   const n = nivel.toLowerCase();
   const claude = MODELOS.includes(m);
   const codex = /^gpt-\d+(?:\.\d+)*(?:-[a-z0-9]+)*$/.test(m);
-  const ok = (claude || codex) && NIVEIS.includes(n);
-  return { ok, modelo, nivel, comandos: ok ? (claude ? [`/model ${m}`, `/effort ${n}`] : ['/model']) : [] };
+  const antigravity = /^gemini(?:\s+\d+(?:\.\d+)*)?(?:\s+[a-z0-9-]+)+$/i.test(modelo);
+  const ok = (claude || codex || antigravity) && NIVEIS.includes(n);
+  const cliente = !ok ? null : claude ? 'claude' : codex ? 'codex' : 'antigravity';
+  return { ok, cliente, modelo, nivel, comandos: !ok ? [] : claude ? [`/model ${m}`, `/effort ${n}`] : ['/model'] };
 }
 
 // Linhas de uma seção "# TÍTULO" do prompt, até o próximo título.
@@ -54,7 +56,12 @@ export function orientacao(t, prompt = '', { texto = '', deps = [] } = {}) {
   const escopo = secaoDoPrompt(prompt, 'ESCOPO E PARADA');
   const campo = (rotulo) => escopo.find((l) => l.toLowerCase().startsWith(rotulo))?.replace(/^[^:]*:\s*/, '');
   const criterios = secaoDoPrompt(prompt, 'CRIT[ÉE]RIOS DE ACEITE').filter((l) => l.startsWith('- ')).map((l) => l.replace(/^- \[.\]\s*/, '').replace(/^- /, ''));
-  const troca = ia.comandos.length === 1 ? 'Você pode selecionar o modelo e o nível no seletor do Codex (`/model` no CLI), ou seguir em <MODELO ATUAL>.' : `No Claude Code, ao responder ok a sessão passa para esse modelo e nível até o card fechar (se não passar: ${ia.comandos.join(' e ')}).`;
+  // Claude Code: o mod do plugin troca sozinho (ADR 0004); os comandos ficam como plano B. Codex e Antigravity: troca à mão.
+  const troca = ia.cliente === 'codex'
+    ? 'Você pode selecionar o modelo e o nível no seletor do Codex (`/model` no CLI), ou seguir em <MODELO ATUAL>.'
+    : ia.cliente === 'antigravity'
+      ? 'Você pode selecionar o modelo e o nível no seletor do Antigravity (`/model` no CLI), ou seguir em <MODELO ATUAL>.'
+      : `No Claude Code, ao responder ok a sessão passa para esse modelo e nível até o card fechar (se não passar: ${ia.comandos.join(' e ')}).`;
   const linhaIA = ia.ok
     ? `IA recomendada: ${t.ia_recomendada}${nomes.length ? ` · ${nomes.join(' · ')}` : ''}. Esta sessão está em <MODELO ATUAL>. ${troca}${nomes.length ? ' <DISPONIBILIDADE>' : ''}`
     : 'IA recomendada: o card não tem modelo e nível válidos. Defina um pela tabela da skill tarefas-projetos, mostre aqui e informe em iniciar_tarefa.';

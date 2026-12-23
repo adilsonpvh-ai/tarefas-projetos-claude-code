@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Uso: npm run instalar-skill [-- <pasta de destino> | --codex]. SKILLS_DIR também pode definir o destino.
+// Uso: npm run instalar-skill [-- <pasta de destino> | --codex | --antigravity]. SKILLS_DIR também pode definir o destino.
 import { cp, mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -19,8 +19,14 @@ async function arquivos(dir, base = '') {
 }
 const lf = async (p) => (await readFile(p, 'utf8')).replace(/\r\n/g, '\n'); // CRLF e LF contam como iguais
 
+// Destino padrão por cliente: Claude Code (~/.claude/skills); Codex e Antigravity (~/.agents/skills, mesmo destino do Skills CLI).
+export function destinoPara(alvo, env = process.env, home = homedir()) {
+  if (alvo === '--codex' || alvo === '--antigravity') return resolve(env.SKILLS_DIR || join(home, '.agents', 'skills', 'tarefas-projetos'));
+  return resolve(alvo || env.SKILLS_DIR || join(home, '.claude', 'skills', 'tarefas-projetos'));
+}
+
 // Devolve 'instalada' (destino não existia), 'atualizada' (conteúdo diferente) ou 'já atualizada'.
-export async function instalarSkill(origem = ORIGEM, destino = resolve(process.env.SKILLS_DIR || join(homedir(), '.claude', 'skills', 'tarefas-projetos'))) {
+export async function instalarSkill(origem = ORIGEM, destino = destinoPara()) {
   const novos = await arquivos(origem);
   if (!novos.length) throw new Error(`Skill não encontrada em ${origem}.`);
   const existia = !!(await stat(destino).catch(() => null));
@@ -33,10 +39,6 @@ export async function instalarSkill(origem = ORIGEM, destino = resolve(process.e
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const alvo = process.argv[2];
-  const pasta = alvo === '--codex'
-    ? process.env.SKILLS_DIR || join(homedir(), '.agents', 'skills', 'tarefas-projetos')
-    : alvo;
-  const { resultado, destino } = await instalarSkill(ORIGEM, pasta ? resolve(pasta) : undefined);
+  const { resultado, destino } = await instalarSkill(ORIGEM, destinoPara(process.argv[2]));
   console.log(`Skill tarefas-projetos ${resultado}: ${destino}`);
 }

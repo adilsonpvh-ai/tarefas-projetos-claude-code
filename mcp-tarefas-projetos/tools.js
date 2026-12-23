@@ -24,7 +24,7 @@ const tool = (name, description, shape, fn) => tool0(name, description, shape, !
 const avisoIgnoradas = (ids) => (ids.length ? { dependencias_ignoradas: ids } : {});
 
 const iaShape = z.string(); // formato "<Modelo> · <Nível>", conferido por exigeIA
-const formatoIA = 'Use "<Modelo> · <Nível>", ex.: "Sonnet 5.5 · High" ou "GPT-6 · Medium" (família Claude ou GPT; nível: Low, Medium, High, XHigh ou Max).';
+const formatoIA = 'Use "<Modelo> · <Nível>", ex.: "Sonnet 5.5 · High", "GPT-6 · Medium" ou "Gemini 4 Neon · High" (família Claude, GPT ou Gemini; nível: Low, Medium, High, XHigh ou Max).';
 const exigeIA = (v) => { if (!parseIA(v).ok) throw new Error(`IA recomendada inválida ("${v ?? ''}"). ${formatoIA}`); };
 
 // Portão: o prompt de um card "A fazer" só sai de iniciar_tarefa (depois do ok do usuário); ler_tarefa e proxima_tarefa devolvem só a orientação.
@@ -37,14 +37,14 @@ tool('listar_projetos', 'Lista os projetos (sistemas) do cofre do Obsidian, com 
 
 // Projeto do cofre de uma pasta de repositório (marcador "Obsidian: SIGLA", Origem, nome da pasta). Recusa se não achar ou houver mais de um.
 async function projetoDoRepo(repo) {
-  let sigla;
-  for (const arq of ['CLAUDE.md', 'AGENTS.md']) {
+  let sigla, arquivoSigla;
+  for (const arq of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']) {
     const txt = await readFile(join(repo, arq), 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return ''; });
     sigla = txt.match(/^\s*(?:[-*]\s*)?Obsidian:\s*([A-Za-z][A-Za-z0-9]*)\s*$/m)?.[1];
-    if (sigla) break;
+    if (sigla) { arquivoSigla = arq; break; }
   }
   const remote = (await run('git', ['-C', repo, 'remote', 'get-url', 'origin']).catch(() => ({ stdout: '' }))).stdout.trim(); // sem remoto não é erro
-  return cofre.casarProjeto(await cofre.listProjects(), { sigla, pasta: basename(resolve(repo)), remote });
+  return cofre.casarProjeto(await cofre.listProjects(), { sigla, arquivoSigla, pasta: basename(resolve(repo)), remote });
 }
 
 // Escopo da sessão: o projeto do repositório onde o cliente está aberto (raiz do git, ou a pasta de trabalho).
@@ -53,7 +53,7 @@ async function projetoDoRepo(repo) {
 // uma pasta comum; nesse caso as ferramentas de card devolvem `aviso_escopo`, para não ficar em silêncio.
 // Falha FECHADA: se o projeto da sessão não puder ser determinado (mais de um projeto combina, sigla do CLAUDE.md que não existe no cofre,
 // erro de leitura), a ferramenta recusa em vez de liberar tudo.
-// O Claude Code pode passar CLAUDE_PROJECT_DIR; no Codex o cwd é configurado por repositório.
+// O Claude Code pode passar CLAUDE_PROJECT_DIR; no Codex e no Antigravity vale o cwd do servidor.
 const raizGit = async (dir) => (await run('git', ['-C', dir, 'rev-parse', '--show-toplevel']).catch(() => ({ stdout: '' }))).stdout.trim() || resolve(dir);
 const pastaDaSessao = () => (process.env.CLAUDE_PROJECT_DIR ? { dir: process.env.CLAUDE_PROJECT_DIR, de: 'CLAUDE_PROJECT_DIR' } : { dir: process.cwd(), de: 'cwd do servidor' });
 
@@ -78,7 +78,7 @@ async function recusaSeForaDoEscopo(sigla, nome) {
 const projetoDoEscopo = async (nome) => { const p = await cofre.resolveProject(nome); await recusaSeForaDoEscopo(p.sigla, p.nome); return p; };
 const cardDoEscopo = async (tar) => { await recusaSeForaDoEscopo(cofre.parseTar(tar).sigla); return cofre.findTask(tar); };
 
-tool('projeto_do_repositorio', 'Descobre o projeto do cofre do Obsidian do repositório aberto, para criar e listar cards só nele. Procura a sigla marcada no CLAUDE.md/AGENTS.md ("Obsidian: APP"), depois a linha Origem da descrição do projeto (pasta ou remoto git), depois nome ou sigla igual ao da pasta. Se não achar ou houver mais de um, recusa: pergunte ao usuário, não escolha.', {
+tool('projeto_do_repositorio', 'Descobre o projeto do cofre do Obsidian do repositório aberto, para criar e listar cards só nele. Procura a sigla marcada no CLAUDE.md/AGENTS.md/GEMINI.md ("Obsidian: APP"), depois a linha Origem da descrição do projeto (pasta ou remoto git), depois nome ou sigla igual ao da pasta. Se não achar ou houver mais de um, recusa: pergunte ao usuário, não escolha.', {
   repo: z.string().describe('Caminho absoluto da pasta do repositório (a pasta de trabalho da sessão)'),
 }, async ({ repo }) => {
   const { projeto, como } = await projetoDoRepo(repo);
@@ -98,7 +98,7 @@ tool('sugerir_projeto', 'Deriva do repositório o nome, a sigla, a origem e a st
   const stack = [pkg.name && 'Node', ...['react', 'next', 'vue', 'express', 'typescript'].filter((d) => dep[d]).map((d) => d[0].toUpperCase() + d.slice(1))].filter(Boolean).join(', ') || undefined;
   return {
     nome, sigla: cofre.siglaSugerida(nome, new Set(projetos.map((p) => p.sigla.toUpperCase()))), origem: remote || resolve(repo), stack,
-    proximo_passo: 'Confirme nome e sigla com o usuário em uma linha; depois chame criar_projeto com estes valores. Ofereça acrescentar "Obsidian: SIGLA" ao arquivo de instruções do cliente no repositório (AGENTS.md ou CLAUDE.md).',
+    proximo_passo: 'Confirme nome e sigla com o usuário em uma linha; depois chame criar_projeto com estes valores. Ofereça acrescentar "Obsidian: SIGLA" ao arquivo de instruções do cliente no repositório (AGENTS.md, GEMINI.md ou CLAUDE.md).',
   };
 });
 
@@ -107,7 +107,7 @@ tool('criar_projeto', 'Cria o projeto de um sistema novo no cofre do Obsidian: u
   sigla: z.string().describe('Sigla do projeto: de 2 a 12 letras ou números maiúsculos (o ideal é 2 a 5). Vira o prefixo dos cards (APP-12) e não muda depois.'),
   origem: z.string().describe('Caminho absoluto da pasta do repositório (ou URL do remoto): é por ela que projeto_do_repositorio acha o projeto depois'),
   stack: z.string().optional(),
-  ferramenta_destino: z.string().optional().describe('Onde os prompts vão rodar, ex.: "Claude Code", "Codex", "Lovable"'),
+  ferramenta_destino: z.string().optional().describe('Onde os prompts vão rodar, ex.: "Claude Code", "Codex", "Antigravity", "Lovable"'),
 }, (a) => cofre.createProject(a));
 
 tool('mudar_status_projeto', 'Muda o status do sistema no _projeto.md do projeto: Em análise, Prompts entregues, Em correção ou Concluído. Não mexe nos cards.', {
