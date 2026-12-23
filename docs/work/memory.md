@@ -6,7 +6,8 @@
 - `${user_config.*}` não é substituído em skill pessoal. Informação de configuração que a skill precisa sai do MCP (ex.: as opções do projeto, em `opcoes_projeto`).
 - A versão fica em quatro lugares: `.claude-plugin/plugin.json`, `package.json`, `server.js` (`McpServer`) e o `package-lock.json` (`npm install --package-lock-only` atualiza).
 - `fechar_tarefa` aceita reabrir card Concluída e aceita `CONCLUIDA` sem conferir nada: a proteção está só na skill.
-- O número do card é o maior `SIGLA-NN - Título.md` da pasta + 1, gravado com `wx`: dois processos criando ao mesmo tempo não se sobrescrevem (o segundo tenta o número seguinte, até 5 vezes). Fora isso não há trava: edição simultânea do mesmo card (duas sessões, ou o Obsidian aberto) vale a última gravação.
+- O número do card é reservado em `<projeto>/.reservas/<número>` (`wx`) antes de gravar, então processos simultâneos no mesmo cofre local não repetem ID; não apague essa pasta. Edição do mesmo card não tem trava: duas sessões, ou o Obsidian aberto, vale a última gravação.
+- Consultas não movem arquivos: nota com status mudado à mão fica na pasta antiga até a próxima transição (`iniciar_tarefa`, `fechar_tarefa`) ou até ser arrastada. O status que vale é o do frontmatter.
 - As opções de Área, Especialista e Prompt são `OPCOES_PADRAO` mais os valores que os cards do projeto já usam (`opcoesDoProjeto`); valor novo é aceito, é texto livre no frontmatter.
 - O status do projeto vive no `_projeto.md` e não há ferramenta que o mude: edita-se à mão no Obsidian. O status do card vive no frontmatter do próprio card.
 - O prompt do card volta inteiro do arquivo, com linhas em branco: ele fica num bloco cercado com crases em número maior que qualquer sequência do prompt (`cercaPara`). Card editado à mão no Obsidian é lido (frontmatter com ou sem aspas, `- [x]` marcado).

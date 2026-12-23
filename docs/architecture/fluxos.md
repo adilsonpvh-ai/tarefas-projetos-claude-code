@@ -13,6 +13,12 @@ Estados: `A fazer`, `Em andamento`, `Concluída`, `Arquivada` (`STATUSES` em `ob
 | qualquer, exceto Arquivada | A fazer | `fechar_tarefa` com `NAO_CONCLUIDA` (grava "O que falta") |
 | qualquer | Arquivada | só à mão no Obsidian (editar o `status` do card); o MCP não arquiva |
 
+## Pasta do card
+
+Só a transição de status move a nota para a pasta do novo status (`reescreve` em `obsidian.js`). Listar, ler, consultar a próxima tarefa e calcular o progresso não movem, não criam pasta e não reescrevem nada.
+
+Nota fora da pasta do status (status mudado à mão no Obsidian, card antigo na raiz) continua visível, com o status do frontmatter. Para corrigir: arraste a nota no Obsidian para a pasta do status, ou deixe que a próxima transição (`iniciar_tarefa`, `fechar_tarefa`) a mova.
+
 ## O que nunca pode acontecer
 
 - O MCP alterar um card Arquivado (`fechar_tarefa` recusa).

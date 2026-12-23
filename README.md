@@ -2,7 +2,7 @@
 
 Servidor MCP e skill para o Claude Code, o Codex e o Antigravity. A fila usa um cofre do [Obsidian](https://obsidian.md) para buscar a próxima tarefa liberada, aprovar a execução, conferir o resultado no git e fechar o card. Também cria cards com prompt completo, critérios de aceite e validação, usando as opções de cada projeto.
 
-Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada etapa é uma **nota** `SIGLA-NN - Título.md` dentro dela (ex.: `Meu Sistema/APP-12 - Corrigir login.md`); `SIGLA-00 - Diagnóstico.md` é o diagnóstico do projeto. O card muda de subpasta com o status (`A fazer/`, `Em andamento/`, `Concluída/`, `Arquivada/`, criadas com o projeto e mantidas sozinhas); a raiz fica só com `_projeto.md` e o `SIGLA-00`. O identificador do card é a sigla do projeto mais o número (`SIGLA-NN`, dois dígitos), por projeto — não existe numeração global.
+Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada etapa é uma **nota** `SIGLA-NN - Título.md` dentro dela (ex.: `Meu Sistema/APP-12 - Corrigir login.md`); `SIGLA-00 - Diagnóstico.md` é o diagnóstico do projeto. O card muda de subpasta com o status (`A fazer/`, `Em andamento/`, `Concluída/`, `Arquivada/`, criadas com o projeto; o card muda de pasta quando o MCP muda o status); a raiz fica só com `_projeto.md` e o `SIGLA-00`. O identificador do card é a sigla do projeto mais o número (`SIGLA-NN`, dois dígitos), por projeto — não existe numeração global.
 
 ## O que faz
 
@@ -48,6 +48,8 @@ A skill `tarefas-projetos` ensina o Claude a usar a fila: próxima tarefa, criar
     Concluída/
     Arquivada/
 ```
+
+O status que vale é o da propriedade `status`. Se você mudar o status à mão no Obsidian, a nota continua visível com o status novo, mas fica na pasta antiga: arraste-a para a pasta do status (ou deixe que o próximo `iniciar_tarefa` ou `fechar_tarefa` a mova). Consultas não movem arquivos.
 
 Cada card é uma nota com propriedades (frontmatter) e o corpo em markdown:
 

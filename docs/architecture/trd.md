@@ -27,11 +27,13 @@ Não há requisito de latência ou volume definido. Não há rede: nenhum tempo 
 ```
 <cofre>/<Nome do projeto>/_projeto.md
 <cofre>/<Nome do projeto>/SIGLA-NN - Título.md   (SIGLA-00 - Diagnóstico.md = diagnóstico do projeto)
-  A fazer|Em andamento|Concluída|Arquivada/SIGLA-NN - Título.md   (as 4 pastas nascem com o projeto; o card é arrumado sozinho conforme o status)
+  A fazer|Em andamento|Concluída|Arquivada/SIGLA-NN - Título.md   (as 4 pastas nascem com o projeto; o card muda de pasta só quando o MCP muda o status)
   .reservas/<número>   (arquivo vazio, um por número já entregue; não apagar: é o que impede repetir ID)
 ```
 
 Cada projeto é uma pasta com o nome do sistema; `\ / : * ? " < > |` no nome viram `-` (`nomeDePasta`). Pasta sem `_projeto.md` com `sigla` não é projeto.
+
+**Nota fora da pasta do status** (status mudado à mão no Obsidian, ou card de versão antiga na raiz): o MCP acha o card na raiz e nas 4 subpastas, usa o status do frontmatter e nenhuma consulta move ou reescreve nada. Para corrigir, arraste a nota no Obsidian para a pasta do status; a próxima transição feita pelo MCP (`iniciar_tarefa`, `fechar_tarefa`) também a move.
 
 **`_projeto.md`:** frontmatter com `nome`, `sigla`, `status` (`Em análise`, `Prompts entregues`, `Em correção`, `Concluído`), `origem`, `stack`, `ferramenta_destino`, `analisado_em`. Não há ferramenta que mude o status do projeto: edita-se à mão no Obsidian.
 

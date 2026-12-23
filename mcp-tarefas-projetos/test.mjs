@@ -617,19 +617,20 @@ test('nomeDePasta evita nomes reservados do Windows e createProject usa o nome t
   assert.ok(existsSync(join(dir, 'Con (projeto)', '_projeto.md')));
 });
 
-test('projeto nasce com as 3 pastas de status e card fora do lugar é organizado sozinho', async () => {
+test('projeto nasce com as 4 pastas de status; card fora do lugar fica onde está até a transição', async () => {
   const dir = novoCofre();
   await cofre.createProject({ nome: 'Sistema O', sigla: 'OOO', origem: 'x' });
   const p = join(dir, 'Sistema O');
   for (const d of ['A fazer', 'Em andamento', 'Concluída', 'Arquivada']) assert.ok(existsSync(join(p, d)), `pasta ${d} existe`);
   await criaCard('OOO', { nome: 'E1 · a' });
   const arq = arqDe(dir, 'Sistema O', 'OOO-01');
-  writeFileSync(arq, readFileSync(arq, 'utf8').replace('"status": "A fazer"', '"status": "Concluída"').replace('status: "A fazer"', 'status: "Concluída"'));
-  await cofre.tasksOfProject('Sistema O'); // qualquer leitura organiza
-  assert.ok(readdirSync(join(p, 'Concluída')).some((f) => f.startsWith('OOO-01 - ')));
-  assert.ok(!readdirSync(join(p, 'A fazer')).some((f) => f.startsWith('OOO-01 - ')));
-  await cofre.tasksOfProject('Sistema O'); // idempotente
+  const editado = readFileSync(arq, 'utf8').replace('status: "A fazer"', 'status: "Concluída"');
+  writeFileSync(arq, editado);
+  assert.equal((await cofre.tasksOfProject('Sistema O'))[0].status, 'Concluída');
   assert.equal((await cofre.findTask('OOO-01')).status, 'Concluída');
+  assert.equal(readFileSync(arq, 'utf8'), editado); // consulta não move nem reescreve
+  await cofre.setStatus(await cofre.findTask('OOO-01'), 'Concluída');
+  assert.ok(!existsSync(arq) && readdirSync(join(p, 'Concluída')).some((f) => f.startsWith('OOO-01 - ')));
 });
 
 test('conferir_tarefa acha "fecha ID" no corpo do commit e não confunde TPM-1 com TPM-10', async () => {
@@ -986,6 +987,41 @@ test('nota antiga com valor sem aspas, vazio ou com "#" entre aspas continua gra
     await cofre.setStatus(await cofre.findTask('AAA-01'), 'A fazer');
     assert.equal(readFileSync(arq, 'utf8'), original, antigo);
   }
+});
+
+// Todos os caminhos (pastas e arquivos) e o conteúdo de cada arquivo do cofre.
+const fotoDoCofre = (d) => readdirSync(d, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? [[`${join(d, f.name)}/`], ...fotoDoCofre(join(d, f.name))] : [[join(d, f.name), readFileSync(join(d, f.name), 'utf8')]])).sort();
+
+test('consultas não movem nem escrevem nada; só a transição de status move a nota', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  const p = join(dir, 'Sistema A');
+  // Três notas em pasta que não bate com o status (projeto antigo ou edição à mão).
+  const poe = async (nome, status, pasta) => {
+    const { tar } = await criaCard('AAA', { nome });
+    const de = arqDe(dir, 'Sistema A', tar);
+    const para = join(p, pasta, basename(de));
+    writeFileSync(para, readFileSync(de, 'utf8').replace('status: "A fazer"', `status: "${status}"`));
+    if (para !== de) rmSync(de);
+    return para;
+  };
+  const feito = await poe('E1 · feito', 'Concluída', '');
+  const aFazer = await poe('E2 · a fazer', 'A fazer', 'Concluída');
+  const andando = await poe('E3 · andando', 'Em andamento', '');
+  rmSync(join(p, 'Arquivada'), { recursive: true }); // consulta também não recria pasta
+  const antes = fotoDoCofre(dir);
+  const lista = await ferramentas.listar_tarefas.fn({ projeto: 'AAA' });
+  assert.deepEqual(lista.tarefas.map((t) => t.status), ['Concluída', 'A fazer', 'Em andamento']);
+  for (const [tar, status] of [['AAA-01', 'Concluída'], ['AAA-02', 'A fazer'], ['AAA-03', 'Em andamento']]) assert.equal((await ferramentas.ler_tarefa.fn({ tar })).status, status);
+  assert.equal((await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' })).proxima.tar, 'AAA-03');
+  await ferramentas.opcoes_projeto.fn({ projeto: 'AAA' });
+  await cofre.progressoDoProjeto('Sistema A');
+  assert.deepEqual(fotoDoCofre(dir), antes);
+  await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-02', aprovado: true });
+  assert.ok(!existsSync(aFazer) && existsSync(join(p, 'Em andamento', basename(aFazer))));
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-03', veredito: 'CONCLUIDA' });
+  assert.ok(!existsSync(andando) && existsSync(join(p, 'Concluída', basename(andando))));
+  assert.ok(existsSync(feito), 'card sem transição fica onde está');
 });
 
 test('o esqueleto da skill passa na exigência de títulos do criar_tarefa', () => {

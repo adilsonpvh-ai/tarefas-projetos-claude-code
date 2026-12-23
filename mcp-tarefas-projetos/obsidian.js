@@ -320,6 +320,7 @@ const titulo = (nome) => nomeDePasta(nome).slice(0, 80).trim() || 'sem título';
 const arqCard = (pasta, sigla, numero, nome) => join(pasta, `${idDe(sigla, numero)} - ${titulo(nome)}.md`);
 // Cada status tem a sua subpasta (A fazer, Em andamento, Concluída, Arquivada), criada com o projeto; a raiz fica só com _projeto.md e o SIGLA-00.
 // O status do frontmatter é a fonte da verdade: card movido à mão para outra pasta continua com o status que está no arquivo.
+// Só a transição de status (reescreve) move a nota; consultar não move nem cria nada.
 export const PASTA_DO_STATUS = { 'A fazer': 'A fazer', 'Em andamento': 'Em andamento', 'Concluída': 'Concluída', Arquivada: 'Arquivada' };
 const pastaDoCard = (projeto, status) => join(projeto.pasta, PASTA_DO_STATUS[status] ?? PASTA_DO_STATUS['A fazer']);
 // Todos os arquivos de card do projeto (raiz + subpastas de status), com o caminho completo.
@@ -380,22 +381,8 @@ export function shapeTask(md, arquivo, projeto) {
   return t;
 }
 
-// Deixa cada card na pasta do seu status e garante que as 3 subpastas existam (projeto antigo, card movido ou editado à mão).
-// O status do frontmatter manda. Não sobrescreve: se o destino já tem arquivo de mesmo nome, o card fica onde está.
-async function organizaProjeto(projeto) {
-  for (const d of Object.values(PASTA_DO_STATUS)) await mkdir(join(projeto.pasta, d), { recursive: true });
-  for (const { f, caminho } of await arquivosDeCards(projeto)) {
-    if (Number(f.match(ARQ_CARD)[2]) === 0) continue;
-    const status = fmLe(await readFile(caminho, 'utf8')).fm.status;
-    if (!STATUSES.includes(status)) continue;
-    const destino = join(pastaDoCard(projeto, status), f);
-    if (destino !== caminho && !(await stat(destino).catch(() => null))) await rename(caminho, destino);
-  }
-}
-
 export async function tasksOfProject(projectId) {
   const projeto = await projectById(projectId);
-  await organizaProjeto(projeto);
   const cards = (await arquivosDeCards(projeto)).filter(({ f }) => Number(f.match(ARQ_CARD)[2]) > 0);
   return Promise.all(cards.map(async ({ caminho }) => shapeTask(await readFile(caminho, 'utf8'), caminho, projeto)));
 }
@@ -404,8 +391,6 @@ export async function findTask(tar) {
   const { sigla, numero } = parseTar(tar);
   const projeto = (await listProjects()).find((p) => norm(p.sigla) === norm(sigla));
   if (!projeto) throw new Error(`Nenhum projeto com a sigla "${sigla}" no cofre.`);
-  await arquivoDoCard(projeto, tar); // duplicado recusa antes de organizaProjeto mover arquivo
-  await organizaProjeto(projeto);
   const arq = numero > 0 && (await arquivoDoCard(projeto, tar));
   if (!arq) throw new Error(`${idDe(sigla, numero)} não encontrado no projeto "${projeto.nome}".`);
   return shapeTask(await readFile(arq, 'utf8'), arq, projeto);
