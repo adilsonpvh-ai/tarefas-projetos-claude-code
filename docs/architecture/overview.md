@@ -5,10 +5,10 @@
 | Bloco | Papel |
 |---|---|
 | `mcp-tarefas-projetos/server.js` | Só registra as ferramentas de `tools.js` no SDK MCP (com o tratamento de erro) e conecta no stdio. |
-| `mcp-tarefas-projetos/tools.js` | As 13 ferramentas MCP (schemas `zod` e handlers): aplicam as regras de status e chamam `obsidian.js` e `git`. Sem efeito ao importar, por isso os testes as chamam direto. |
+| `mcp-tarefas-projetos/tools.js` | As 14 ferramentas MCP (schemas `zod` e handlers): aplicam as regras de status e chamam `obsidian.js` e `git`. Sem efeito ao importar, por isso os testes as chamam direto. |
 | `mcp-tarefas-projetos/obsidian.js` | Acesso ao cofre (arquivos `.md`, sem rede): lista e cria projetos (`_projeto.md`), lê e grava cards (`SIGLA-NN - Título.md`, frontmatter e corpo markdown), numera o card novo, troca status e critérios. |
 | `mcp-tarefas-projetos/queue.js` | `pickNext`: função pura que escolhe a próxima tarefa liberada. |
-| `skill/tarefas-projetos/SKILL.md` | Regras de uso para o Claude (próxima, criar, conferir, ver a tela). Instalada como skill pessoal, fora do plugin (ADR 0001). |
+| `skill/tarefas-projetos/SKILL.md` | Fluxo compartilhado entre Claude Code e Codex. Instalada como skill pessoal (ADR 0001 para o Claude Code). |
 | `.claude-plugin/` | `plugin.json` (MCP e `userConfig`) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`). |
 
 ## Dependências externas
@@ -23,8 +23,8 @@
 
 | Componente | Onde roda | Ambientes | Dados e estado | Como chega lá | Logs, métricas e alertas |
 |---|---|---|---|---|---|
-| Servidor MCP | Máquina do usuário, processo filho do Claude Code (stdio) | Só o da máquina; não há teste nem produção separados | Nenhum estado no servidor; tudo fica nos arquivos `.md` do cofre | Push no `main` do GitHub → `/plugin marketplace update` + atualizar plugin (`operations/runbooks/release.md`) | Sem logs nem métricas; erros voltam como resultado da ferramenta (`isError`) |
-| Skill | `~/.claude/skills/tarefas-projetos/` na máquina do usuário | — | — | Cópia manual de `skill/tarefas-projetos/SKILL.md` | — |
+| Servidor MCP | Máquina do usuário, processo filho do Claude Code ou do Codex (stdio) | Um processo local por conexão | Cards e projetos ficam nos arquivos `.md` do cofre | Plugin no Claude Code. Clone com dependências npm e `cwd` configurado por repositório no Codex | Os erros voltam como resultado da ferramenta (`isError`) |
+| Skill | `~/.claude/skills/tarefas-projetos/` ou `~/.agents/skills/tarefas-projetos/` | — | — | Instalador do repositório | — |
 | Cópia de uso do desenvolvedor | `C:\Users\adils\mcp\tarefas-projetos-claude-code` | — | — | `git pull` + `npm ci` | — |
 
 ## Conceitos transversais

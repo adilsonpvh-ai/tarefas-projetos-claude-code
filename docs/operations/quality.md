@@ -11,7 +11,7 @@
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | OBSIDIAN_VAULT=. timeout 5 node mcp-tarefas-projetos/server.js
 ```
 
-  A resposta com `"id":2` lista as 13 ferramentas.
+  A resposta com `"id":2` lista as 14 ferramentas.
 
 ## Cobertura e linters
 
@@ -23,4 +23,4 @@ Sem medição de cobertura e sem linter configurados. Checagem mínima: `node --
 - Ferramenta nova ou alterada: tabela "O que faz" do `README.md` e `architecture/trd.md` atualizados.
 - Mudança de status: `architecture/fluxos.md` atualizado.
 - Versão nova: `version` igual em `.claude-plugin/plugin.json`, `package.json`, `server.js` (`McpServer`) e `package-lock.json`, e entrada no `CHANGELOG.md`.
-- Mudou `SKILL.md`: copiar para `~/.claude/skills/tarefas-projetos/`.
+- Mudou `SKILL.md`: atualizar a cópia pessoal pelos comandos em [Setup](../00-getting-started/setup.md#skill).

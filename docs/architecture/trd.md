@@ -17,10 +17,10 @@ Não há requisito de latência ou volume definido. Não há rede: nenhum tempo 
 
 | Contrato | Direção | Outro lado | Auth | Schema (onde está) | Versão e compatibilidade | Idempotência e retentativa |
 |---|---|---|---|---|---|---|
-| Ferramentas MCP (stdio) | entrada | Claude Code | processo local | schemas `zod` em `tools.js` | segue `version` do `plugin.json` | leituras idempotentes; `criar_tarefa` recusa nome já existente no projeto (comparação normalizada); sem retentativa |
+| Ferramentas MCP (stdio) | entrada | Claude Code ou Codex | processo local | schemas `zod` em `tools.js` | segue `version` do `package.json` | leituras idempotentes; `criar_tarefa` recusa nome já existente no projeto (comparação normalizada); sem retentativa |
 | Cofre do Obsidian | saída | pasta `OBSIDIAN_VAULT` (arquivos `.md`) | permissão do sistema de arquivos | layout e frontmatter abaixo | formato próprio, sem versão | mudar status é idempotente; criar card não é, mas grava com `wx` (não sobrescreve) e repete o número até 5 vezes em conflito |
 | git | saída | repositório local informado em `repo` | — | `git log --grep`, `git show --name-only`, `git status --short` | qualquer git com essas opções | somente leitura |
-| Configuração | entrada | `userConfig` do plugin | — | `.claude-plugin/plugin.json` (`obsidian_vault`) | — | — |
+| Configuração | entrada | Claude Code ou Codex | — | `userConfig.obsidian_vault` no plugin ou `mcp_servers.tarefas-projetos` na configuração local do Codex, com `cwd` do repositório | — | — |
 
 ## Formato dos arquivos no cofre
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Em desenvolvimento
+
+- O Codex local usa o MCP existente por repositório, com a mesma skill e recomendações de modelo e esforço da família GPT. O README descreve a descoberta com `find-skills` e a instalação a partir de um clone.
+
 ## 4.11.0 · 2026-12-22
 - **`fechar_tarefa` mantém o projeto em dia.** A cada fechamento (qualquer veredito) o servidor atualiza o `_projeto.md` (status: "Em correção" com o primeiro card Em andamento ou Concluída, "Concluído" quando todos estão Concluída ou Arquivada; mais `progresso: "X de Y"` e `atualizado_em`) e reescreve o bloco `## Andamento` do `SIGLA-00 - Diagnóstico.md` (placar e tabela ID | Etapa | Status), sem tocar no resto da nota. Falha ao atualizar não desfaz o fechamento do card: a resposta traz um aviso.
 - `proxima_tarefa` e `projeto_do_repositorio` devolvem `progresso`.

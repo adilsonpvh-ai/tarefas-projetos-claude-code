@@ -1,5 +1,5 @@
 // Ferramentas do MCP "tarefas-projetos": cada uma é {description, shape, fn}. O server.js só registra e conecta no stdio,
-// então os testes chamam as funções daqui direto, com o fetch do cofre.js simulado.
+// então os testes chamam as funções daqui com um cofre temporário.
 import { z } from 'zod';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -24,10 +24,11 @@ const tool = (name, description, shape, fn) => tool0(name, description, shape, !
 const avisoIgnoradas = (ids) => (ids.length ? { dependencias_ignoradas: ids } : {});
 
 const iaShape = z.string(); // formato "<Modelo> · <Nível>", conferido por exigeIA
-const exigeIA = (v) => { if (!parseIA(v).ok) throw new Error(`IA recomendada inválida ("${v ?? ''}"). Use "<Modelo> · <Nível>", ex.: "Sonnet 5.5 · High" (modelo: Haiku, Sonnet, Opus ou Fable; nível: Low, Medium, High, XHigh ou Max).`); };
+const formatoIA = 'Use "<Modelo> · <Nível>", ex.: "Sonnet 5.5 · High" ou "GPT-6 · Medium" (família Claude ou GPT; nível: Low, Medium, High, XHigh ou Max).';
+const exigeIA = (v) => { if (!parseIA(v).ok) throw new Error(`IA recomendada inválida ("${v ?? ''}"). ${formatoIA}`); };
 
 // Portão: o prompt de um card "A fazer" só sai de iniciar_tarefa (depois do ok do usuário); ler_tarefa e proxima_tarefa devolvem só a orientação.
-const BLOQUEIO = 'O prompt só é liberado por iniciar_tarefa, depois que o usuário viu antes_de_executar, trocou modelo e nível se quis e deu o ok. Não execute nada deste card antes disso.';
+const BLOQUEIO = 'O prompt só é liberado por iniciar_tarefa, depois que o usuário viu antes_de_executar e deu o ok. Não execute nada deste card antes disso.';
 const conteudoDoCard = (t, body) => (t.status === 'A fazer'
   ? { prompt: null, prompt_bloqueado: BLOQUEIO }
   : { prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }) });
@@ -46,13 +47,13 @@ async function projetoDoRepo(repo) {
   return cofre.casarProjeto(await cofre.listProjects(), { sigla, pasta: basename(resolve(repo)), remote });
 }
 
-// Escopo da sessão: o projeto do repositório onde o Claude Code está aberto (raiz do git, ou a pasta de trabalho).
+// Escopo da sessão: o projeto do repositório onde o cliente está aberto (raiz do git, ou a pasta de trabalho).
 // Com escopo, nenhuma ferramenta lê nem grava card de outro projeto.
 // Sessão SEM projeto próprio (pasta de análise, sistema novo) é permitida de propósito, porque é o fluxo de analisar vários sistemas a partir de
 // uma pasta comum; nesse caso as ferramentas de card devolvem `aviso_escopo`, para não ficar em silêncio.
 // Falha FECHADA: se o projeto da sessão não puder ser determinado (mais de um projeto combina, sigla do CLAUDE.md que não existe no cofre,
 // erro de leitura), a ferramenta recusa em vez de liberar tudo.
-// shortcut: lê a pasta da sessão do ambiente do servidor (CLAUDE_PROJECT_DIR ou cwd); troque se o Claude Code deixar de passá-la.
+// O Claude Code pode passar CLAUDE_PROJECT_DIR; no Codex o cwd é configurado por repositório.
 const raizGit = async (dir) => (await run('git', ['-C', dir, 'rev-parse', '--show-toplevel']).catch(() => ({ stdout: '' }))).stdout.trim() || resolve(dir);
 const pastaDaSessao = () => (process.env.CLAUDE_PROJECT_DIR ? { dir: process.env.CLAUDE_PROJECT_DIR, de: 'CLAUDE_PROJECT_DIR' } : { dir: process.cwd(), de: 'cwd do servidor' });
 
@@ -70,7 +71,7 @@ async function escopo() {
 async function recusaSeForaDoEscopo(sigla, nome) {
   const esc = await escopo();
   if (esc.projeto && esc.projeto.sigla.toUpperCase() !== String(sigla).toUpperCase()) {
-    throw new Error(`Esta sessão é do projeto ${esc.projeto.nome} (${esc.projeto.sigla}); não leio nem gravo card de ${nome ?? sigla}. Abra o Claude Code na pasta do outro sistema.`);
+    throw new Error(`Esta sessão é do projeto ${esc.projeto.nome} (${esc.projeto.sigla}); não leio nem gravo card de ${nome ?? sigla}. Abra o cliente na pasta do outro sistema.`);
   }
   return esc;
 }
@@ -97,7 +98,7 @@ tool('sugerir_projeto', 'Deriva do repositório o nome, a sigla, a origem e a st
   const stack = [pkg.name && 'Node', ...['react', 'next', 'vue', 'express', 'typescript'].filter((d) => dep[d]).map((d) => d[0].toUpperCase() + d.slice(1))].filter(Boolean).join(', ') || undefined;
   return {
     nome, sigla: cofre.siglaSugerida(nome, new Set(projetos.map((p) => p.sigla.toUpperCase()))), origem: remote || resolve(repo), stack,
-    proximo_passo: 'Confirme nome e sigla com o usuário em uma linha; depois chame criar_projeto com estes valores e acrescente "Obsidian: SIGLA" ao CLAUDE.md do repositório.',
+    proximo_passo: 'Confirme nome e sigla com o usuário em uma linha; depois chame criar_projeto com estes valores. Ofereça acrescentar "Obsidian: SIGLA" ao arquivo de instruções do cliente no repositório (AGENTS.md ou CLAUDE.md).',
   };
 });
 
@@ -106,7 +107,7 @@ tool('criar_projeto', 'Cria o projeto de um sistema novo no cofre do Obsidian: u
   sigla: z.string().describe('Sigla do projeto: de 2 a 12 letras ou números maiúsculos (o ideal é 2 a 5). Vira o prefixo dos cards (APP-12) e não muda depois.'),
   origem: z.string().describe('Caminho absoluto da pasta do repositório (ou URL do remoto): é por ela que projeto_do_repositorio acha o projeto depois'),
   stack: z.string().optional(),
-  ferramenta_destino: z.string().optional().describe('Onde os prompts vão rodar, ex.: "Claude Code", "Lovable"'),
+  ferramenta_destino: z.string().optional().describe('Onde os prompts vão rodar, ex.: "Claude Code", "Codex", "Lovable"'),
 }, (a) => cofre.createProject(a));
 
 tool('mudar_status_projeto', 'Muda o status do sistema no _projeto.md do projeto: Em análise, Prompts entregues, Em correção ou Concluído. Não mexe nos cards.', {
@@ -152,7 +153,7 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o sta
 
 // Leitura sem iniciar: o card só começa depois do ok do usuário à orientação.
 function comoSeguirSemIniciar(t, depois) {
-  return 'PARE: mostre antes_de_executar.apresentar ao usuário, exatamente nesse formato, trocando só <MODELO ATUAL> e <DISPONIBILIDADE>, e espere o ok, sem executar nem mudar o status. Depois do ok: '
+  return 'PARE: mostre antes_de_executar.apresentar ao usuário. Preencha <MODELO ATUAL> e <DISPONIBILIDADE> e ajuste a instrução de troca de modelo ao cliente se necessário. Espere o ok, sem executar nem mudar o status. Depois do ok: '
     + (t.status === 'A fazer' ? `iniciar_tarefa(${t.tar}, aprovado: true), que libera o prompt; ` : '') + depois;
 }
 
@@ -207,7 +208,7 @@ tool('criar_tarefa', 'Cria o card "SIGLA-NN - título.md" (NN com dois dígitos,
   especialista: z.string().describe('Um dos especialistas do projeto (veja opcoes_projeto), ex.: "QA"'),
   prompt_tipo: z.string().describe('Um dos tipos de prompt do projeto (veja opcoes_projeto), ex.: "Prompt 2 - Código"'),
   onde: z.string().describe('Arquivos e linhas, ou telas'),
-  ia_recomendada: iaShape.describe('Modelo e nível de esforço para executar no Claude Code, ex.: "Sonnet 5.5 · Medium" (modelo: Haiku, Sonnet, Opus ou Fable; nível: Low, Medium, High, XHigh ou Max). O usuário troca com /model e /effort antes de começar. Vai nas propriedades do card.'),
+  ia_recomendada: iaShape.describe(`Modelo e nível de esforço para executar a tarefa. ${formatoIA} Vai nas propriedades do card.`),
   ...corpoShape,
 }, async (a) => {
   exigeIA(a.ia_recomendada);

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Instala ou atualiza a skill tarefas-projetos em ~/.claude/skills (a skill fica fora do plugin, então /plugin não a atualiza).
-// Uso: npm run instalar-skill [-- <pasta de destino>]   (ou SKILLS_DIR=<pasta>; padrão ~/.claude/skills/tarefas-projetos)
+// Uso: npm run instalar-skill [-- <pasta de destino> | --codex]. SKILLS_DIR também pode definir o destino.
 import { cp, mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -34,6 +33,10 @@ export async function instalarSkill(origem = ORIGEM, destino = resolve(process.e
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { resultado, destino } = await instalarSkill(ORIGEM, process.argv[2] ? resolve(process.argv[2]) : undefined);
+  const alvo = process.argv[2];
+  const pasta = alvo === '--codex'
+    ? process.env.SKILLS_DIR || join(homedir(), '.agents', 'skills', 'tarefas-projetos')
+    : alvo;
+  const { resultado, destino } = await instalarSkill(ORIGEM, pasta ? resolve(pasta) : undefined);
   console.log(`Skill tarefas-projetos ${resultado}: ${destino}`);
 }

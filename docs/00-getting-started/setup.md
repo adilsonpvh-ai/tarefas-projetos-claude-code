@@ -20,17 +20,16 @@ Não há etapa de build: o código roda direto de `mcp-tarefas-projetos/`.
 
 ## Rodar o servidor
 
-`node mcp-tarefas-projetos/server.js` (fala MCP por stdin/stdout; em uso normal quem o inicia é o Claude Code, pelo plugin).
+`node mcp-tarefas-projetos/server.js` (MCP por stdin/stdout). O Claude Code inicia o servidor pelo plugin e o Codex pela [configuração local do projeto](../../README.md#4-instalar-no-codex).
 
 ## Variáveis de ambiente
 
-Não há `.env.example`. A lista é o bloco `mcpServers.tarefas-projetos.env` de `.claude-plugin/plugin.json`, preenchido pelo `userConfig` do plugin:
+O Claude Code usa `mcpServers.tarefas-projetos.env` em `.claude-plugin/plugin.json`. O Codex usa `mcp_servers.tarefas-projetos.env` em `.codex/config.toml`.
 
 | Variável | Obrigatória | Para quê |
 |---|---|---|
-| `OBSIDIAN_VAULT` | sim | Pasta do cofre do Obsidian (vem do `userConfig` `obsidian_vault`, tipo `directory`). Tem de existir; cada projeto vira uma pasta dentro dela |
+| `OBSIDIAN_VAULT` | No Codex, configure explicitamente | Pasta existente do cofre. No plugin do Claude Code, o valor vem de `userConfig.obsidian_vault` e pode ficar em branco para detectar o cofre aberto no Obsidian |
 
 ## Skill
 
-A skill não vem no plugin (ADR 0001). Depois de alterar `skill/tarefas-projetos/SKILL.md`, copie para a skill pessoal:
-`cp skill/tarefas-projetos/SKILL.md ~/.claude/skills/tarefas-projetos/`
+A mesma fonte em `skill/tarefas-projetos/` atende aos dois clientes. Para instalar ou atualizar a cópia pessoal, rode `npm run instalar-skill` no Claude Code (ADR 0001) ou `npm run instalar-skill -- --codex` no Codex.

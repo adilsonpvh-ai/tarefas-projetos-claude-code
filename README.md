@@ -1,6 +1,6 @@
-# tarefas-projetos — fila de tarefas do Obsidian dentro do Claude Code
+# tarefas-projetos — fila de tarefas do Obsidian no Claude Code e no Codex
 
-Plugin para o Claude Code que transforma um cofre do [Obsidian](https://obsidian.md) numa fila de execução: o Claude pega a próxima tarefa liberada, executa o prompt do card, confere o resultado no git e fecha o card. Também cria cards novos com prompt completo, critérios de aceite e validação. Cada projeto cria o card com as suas próprias opções e o seu contexto.
+Servidor MCP e skill para o Claude Code e o Codex. A fila usa um cofre do [Obsidian](https://obsidian.md) para buscar a próxima tarefa liberada, aprovar a execução, conferir o resultado no git e fechar o card. Também cria cards com prompt completo, critérios de aceite e validação, usando as opções de cada projeto.
 
 Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada etapa é uma **nota** `SIGLA-NN - Título.md` dentro dela (ex.: `Meu Sistema/APP-12 - Corrigir login.md`); `SIGLA-00 - Diagnóstico.md` é o diagnóstico do projeto. O card muda de subpasta com o status (`A fazer/`, `Em andamento/`, `Concluída/`, `Arquivada/`, criadas com o projeto e mantidas sozinhas); a raiz fica só com `_projeto.md` e o `SIGLA-00`. O identificador do card é a sigla do projeto mais o número (`SIGLA-NN`, dois dígitos), por projeto — não existe numeração global.
 
@@ -19,7 +19,7 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status. De card "A fazer" traz só `antes_de_executar.apresentar` (ficha com modelo, nível, problema, escopo e critérios); o prompt só sai de `iniciar_tarefa`. |
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento". Card "A fazer" vem sem o prompt (`prompt_bloqueado`). Não muda o status. |
 | `iniciar_tarefa` | Portão de aprovação: com `aprovado: true` (o usuário viu a ficha e deu o ok), põe o card "Em andamento" e devolve o prompt. Exige IA recomendada válida (`<Modelo> · <Nível>`); card antigo sem ela recebe uma em `ia_recomendada`. |
-| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>`, ex.: `Sonnet 5.5 · High`; o usuário troca com `/model` e `/effort`). |
+| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>`, ex.: `Sonnet 5.5 · High` ou `GPT-6 · High`). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits que citam o ID do card e os arquivos tocados. |
 | `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. Em CONCLUIDA, `repo` exige commit que cite o card; `sem_commit: true` dispensa (card sem código). |
 
@@ -29,7 +29,7 @@ A skill `tarefas-projetos` ensina o Claude a usar a fila: próxima tarefa, criar
 
 ## Requisitos
 
-- Claude Code com suporte a plugins e Node.js 18 ou superior.
+- Claude Code com suporte a plugins ou Codex local (CLI, IDE ou app desktop). Node.js 18 ou superior.
 - Um cofre do Obsidian (qualquer pasta serve; o Obsidian só precisa estar instalado para você abrir as notas).
 - Opcional, para análises mais rápidas e com prints: o pacote `graphify` (grafo do código, gerado uma vez e só atualizado depois), a skill `padrao-docs` (lê `docs/INDEX.md` em vez de varrer o repositório) e o Playwright (capturas de tela).
 
@@ -69,7 +69,7 @@ O corpo tem as seções `Problema e impacto`, `Prompt` (num bloco de código), `
 
 Anote o caminho da pasta do cofre (ex.: `D:\Obsidian\Projetos`). Nenhuma chave, conta ou rede é necessária.
 
-## 3. Instalar o plugin
+## 3. Instalar no Claude Code
 
 No Claude Code:
 
@@ -83,9 +83,33 @@ No Claude Code:
 
 Para mudar a configuração depois: `/plugin` > tarefas-projetos > configurar.
 
+## 4. Instalar no Codex
+
+1. Clone o repositório com `git clone https://github.com/adilsonpvh-ai/tarefas-projetos-claude-code.git`. Na raiz do clone, rode `npm ci` e `npm run instalar-skill -- --codex`. O instalador usa `~/.agents/skills/tarefas-projetos/`. Depois de atualizar o clone, rode os dois comandos novamente.
+2. No repositório **onde você vai trabalhar**, adicione o bloco abaixo ao arquivo local `.codex/config.toml` de um projeto confiável. Use caminhos absolutos do seu ambiente e mantenha a configuração com caminhos locais fora dos commits.
+
+   ```toml
+   [mcp_servers.tarefas-projetos]
+   command = "node"
+   args = ["D:/Ferramentas/tarefas-projetos-claude-code/mcp-tarefas-projetos/server.js"]
+   cwd = "D:/Projetos/Meu Sistema"
+
+   [mcp_servers.tarefas-projetos.env]
+   OBSIDIAN_VAULT = "D:/Obsidian/Projetos"
+   ```
+
+   `cwd` é a raiz do sistema que contém o projeto do cofre. Repita o bloco com o `cwd` correspondente em cada repositório que usar a fila. O caminho em `args` aponta sempre para o clone que tem o MCP. Veja a [documentação de MCP do Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+3. Abra uma nova sessão no repositório do sistema. Confira `tarefas-projetos` em `/mcp` e peça `$tarefas-projetos qual é a próxima tarefa?`. Para redação de prompts, a skill também aproveita `prompt-master` quando disponível. Quem tiver o clone pode instalar essa dependência opcional com `npx skills add ./skills/prompt-master --skill prompt-master -a codex -g`.
+
+### Descobrir com find-skills
+
+Use `/find-skills` no Claude Code ou `$find-skills` no Codex. Peça para procurar uma skill para gerenciar cards do Obsidian por repositório. Se precisar instalar a ferramenta de busca, use `npx skills add vercel-labs/skills --skill find-skills -a codex -g` no Codex ou substitua `codex` por `claude-code` no Claude Code. Veja [find-skills no skills.sh](https://www.skills.sh/vercel-labs/skills/find-skills).
+
+Se a busca por `tarefas-projetos` não retornar o pacote, instale a partir do clone. Na raiz dele, o Skills CLI também instala a skill com `npx skills add ./skill/tarefas-projetos --skill tarefas-projetos -a codex -g`. Faça a configuração do MCP do passo 2 em seguida. O Skills CLI atual requer Node.js 22.20 ou superior. Veja a [documentação do Skills CLI](https://github.com/vercel-labs/skills).
+
 ## Usar
 
-No repositório do sistema, peça ao Claude:
+No repositório do sistema, peça ao Claude Code ou ao Codex:
 
 - "qual a próxima tarefa do Meu Sistema?"
 - "cria a tarefa para corrigir X"

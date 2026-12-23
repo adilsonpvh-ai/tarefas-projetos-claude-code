@@ -1,6 +1,6 @@
 ---
 name: tarefas-projetos
-description: Fila de tarefas dos projetos no cofre do Obsidian, direto no Claude Code. Use quando o usuário pedir a próxima tarefa, pedir para criar tarefa ou prompt de correção, conferir se um card (SIGLA-N) foi feito, ou ver a tela rodando e comparar com o desenho aprovado.
+description: Fila de tarefas dos projetos no cofre do Obsidian, no Claude Code e no Codex. Use quando o usuário pedir a próxima tarefa, pedir para criar tarefa ou prompt de correção, conferir se um card (SIGLA-N) foi feito, ou ver a tela rodando e comparar com o desenho aprovado.
 ---
 
 # Tarefas de projetos
@@ -9,7 +9,7 @@ Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `projeto_do_rep
 
 O identificador do card é `SIGLA-NN` (ex.: `APP-12`, `APP-01`), único por projeto; o `SIGLA-00` é o diagnóstico do projeto, não um card. Cite sempre o ID completo; não existe numeração global.
 
-Responda em português. **Cada repositório tem o seu projeto no cofre do Obsidian (uma pasta com o nome do sistema).** Antes de listar, pegar a fila ou criar card, chame `projeto_do_repositorio(repo)` com o caminho absoluto da pasta de trabalho e use o projeto devolvido em todas as ferramentas (`projeto`). Ele procura `Obsidian: SIGLA` no CLAUDE.md/AGENTS.md, depois a linha Origem do projeto, depois nome ou sigla igual ao da pasta. O `Obsidian: SIGLA` fica sozinho numa linha do arquivo. As ferramentas só aceitam o projeto do repositório da sessão e recusam projeto ou card de outro sistema; se o usuário pedir outro projeto, diga que precisa abrir o Claude Code na pasta dele. Se recusar por **mais de um**, mostre `listar_projetos` e pergunte qual é. Se recusar por **nenhum projeto**, o sistema é novo: chame `sugerir_projeto(repo)`, mostre UMA linha ("Nome: X · Sigla: Y · Origem: Z"), espere o ok do usuário (ele pode trocar nome ou sigla) e chame `criar_projeto` com esses valores; depois siga com o projeto criado. Um projeto por sistema; nunca crie card em projeto de outro repositório. Achado o projeto, se o CLAUDE.md ainda não tiver `Obsidian: SIGLA`, ofereça acrescentar essa linha (só com o ok do usuário).
+Responda em português. **Cada repositório tem o seu projeto no cofre do Obsidian (uma pasta com o nome do sistema).** Antes de listar, pegar a fila ou criar card, chame `projeto_do_repositorio(repo)` com o caminho absoluto da raiz do repositório e use o projeto devolvido em todas as ferramentas (`projeto`). No Codex, confirme que `pasta_da_sessao` corresponde a essa raiz. Se divergir, solicite a correção do `cwd` no MCP do projeto antes de continuar. Ele procura `Obsidian: SIGLA` no CLAUDE.md/AGENTS.md, depois a linha Origem do projeto, depois nome ou sigla igual ao da pasta. O `Obsidian: SIGLA` fica sozinho numa linha do arquivo. As ferramentas só aceitam o projeto do repositório da sessão e recusam projeto ou card de outro sistema; se o usuário pedir outro projeto, diga que precisa abrir o cliente na pasta dele. Se recusar por **mais de um**, mostre `listar_projetos` e pergunte qual é. Se recusar por **nenhum projeto**, o sistema é novo: chame `sugerir_projeto(repo)`, mostre UMA linha ("Nome: X · Sigla: Y · Origem: Z"), espere o ok do usuário (ele pode trocar nome ou sigla) e chame `criar_projeto` com esses valores; depois siga com o projeto criado. Um projeto por sistema; nunca crie card em projeto de outro repositório. Achado o projeto, se o repositório ainda não tiver `Obsidian: SIGLA`, ofereça acrescentar essa linha ao AGENTS.md no Codex ou ao CLAUDE.md no Claude Code (só com o ok do usuário).
 
 ## Regras que valem sempre
 
@@ -25,15 +25,15 @@ Responda em português. **Cada repositório tem o seu projeto no cofre do Obsidi
 Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usuário manda começar; ao terminar sem pendência, vira "Concluída".
 
 1. **Ler sem iniciar.** Fila: `proxima_tarefa(projeto)`. Card pelo ID ("faça o APP-12"): `ler_tarefa(tar)`. Nenhuma das duas muda o status, e de card "A fazer" nenhuma devolve o prompt. Se vier `proxima: null`, mostre as bloqueadas e o que cada uma espera, e pare.
-2. **Orientação antes de executar (sempre, mesmo que a sessão já esteja no modelo recomendado).** Mostre o `antes_de_executar.apresentar` exatamente nesse formato (ficha com ID, severidade, dependências, IA recomendada com `/model` e `/effort`, problema, o que o card pede, escopo, o que preservar, quando parar, critérios e a pergunta final), trocando só `<MODELO ATUAL>` pelo modelo desta sessão e `<DISPONIBILIDADE>` por quais skills e MCP do card estão disponíveis; o que faltar, diga como instalar ou conectar.
-   Card sem "IA recomendada" válida (`<Modelo> · <Nível>`): aplique a tabela da seção 2 (passo `ia_recomendada`), diga na ficha que o card não tinha o campo e, com o ok, passe o valor em `iniciar_tarefa`.
+2. **Orientação antes de executar (sempre, mesmo que a sessão já esteja no modelo recomendado).** Mostre o `antes_de_executar.apresentar` exatamente nesse formato (ficha com ID, severidade, dependências, IA recomendada, problema, o que o card pede, escopo, o que preservar, quando parar, critérios e a pergunta final), preenchendo `<MODELO ATUAL>` com o modelo desta sessão e `<DISPONIBILIDADE>` com as skills e MCP disponíveis. Se a recomendação gravada for de outro cliente ou estiver indisponível, mostre a original e acrescente um equivalente disponível. Oriente a troca pelo seletor de modelo e esforço do Codex (`/model` no CLI) ou pelos comandos `/model` e `/effort` do Claude Code, conforme a sessão. Diga como instalar ou conectar as dependências que faltarem.
+   Card sem "IA recomendada" válida (`<Modelo> · <Nível>`): aplique a orientação da seção 2 (passo `ia_recomendada`), diga na ficha que o card não tinha o campo e, com o ok, passe o valor em `iniciar_tarefa`.
    Vários cards pedidos: uma orientação por card, na ordem de execução.
    **Pare aqui e espere o ok.** Não inicie, não marque "Em andamento" e não edite nada antes disso.
 3. Depois do ok: `iniciar_tarefa(tar, aprovado: true)` se o card estiver "A fazer"; ela põe "Em andamento" e devolve o prompt (sem isso não há prompt para executar). `retomada: true` vem de `proxima_tarefa` quando o card já estava "Em andamento" (interrompido ou PARCIAL); `ler_tarefa` de um card "Em andamento" é o mesmo caso. Nos dois, rode `conferir_tarefa` para ver o que já foi feito e execute só o que falta.
    Execute o prompt do card exatamente como está (ele já traz escopo, parada, critérios e validação).
 4. Ao terminar, faça a seção 3 (conferir e fechar) na mesma resposta, sem esperar pedido: todos os critérios com evidência e testes passando → `CONCLUIDA`; qualquer pendência → `PARCIAL`.
 5. Ao encerrar um card, chame `proxima_tarefa(projeto)` (não inicia) e termine a resposta com `Pela fila, o próximo é:` seguido da orientação do passo 2 para esse card.
-   - Não inicie o próximo card nem o marque "Em andamento": espere o usuário trocar o modelo e pedir.
+   - Não inicie o próximo card nem o marque "Em andamento": espere o usuário confirmar o próximo card.
    - Fila vazia (`proxima: null`): não use esta mensagem; mostre as bloqueadas, como no passo 1.
 
 ## 2. Criar tarefa
@@ -43,7 +43,7 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
    a. `AGENTS.md`/`CLAUDE.md` do repositório.
    b. Se existir `docs/INDEX.md` (padrão da skill `padrao-docs`): leia-o e só os docs que ele aponta para a área pedida (arquitetura, regras, fluxos, `operations/erros.md`). Divergência entre doc e código vira achado do card.
    c. Se existir `graphify-out/graph.json`: se houver commits depois da última geração, rode `graphify update .` (sem LLM, só o que mudou). Depois localize com `graphify query "<pergunta sobre a área>" --budget 1500`, `graphify explain "<símbolo>"` ou `graphify path "<A>" "<B>"`, e abra só os trechos apontados (leitura por faixa de linhas).
-   d. Sem grafo: se a skill `graphify` estiver instalada, gere uma vez com `/graphify .` e siga o passo c; as próximas análises reaproveitam o grafo. Sem ela, use Grep/Glob direcionados à área.
+   d. Sem grafo: se a skill `graphify` estiver instalada, peça autorização para gerar o grafo uma vez com a skill `graphify` e siga o passo c; as próximas análises reaproveitam o grafo. Sem ela, use busca textual direcionada à área.
    Leia o bloco inteiro de cada achado e quem o chama, e nada além disso.
    Analise só com as lentes que se aplicam: os valores de Especialista devolvidos por `opcoes_projeto`.
    - Só entra achado com evidência (arquivo:linha, ou tela e elemento). O que não deu para confirmar é "a verificar", não problema.
@@ -56,9 +56,9 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
    Escreva o prompt de cada etapa confirmada no esqueleto abaixo e chame `criar_tarefa`, na ordem de dependência. Use o marcador `TAR-N` em COMMITS e AVISO NO CHAT: a ferramenta troca pelo ID real. Em "Depende de", use o ID real dos cards anteriores.
    Área, Especialista e Tipo de prompt viram propriedades da nota do card (`area`, `especialista`, `prompt_tipo`); o texto é livre, e `opcoes_projeto` lista o que o projeto já usa.
    Achado visual: `criar_tarefa` não tem parâmetro de imagem. Guarde as capturas fora do repositório, cite os caminhos em "Onde" e descreva a diferença no prompt.
-   **Redação do prompt (`prompt-master`, em todo projeto).** Para redigir o texto de cada seção do esqueleto antes do `criar_tarefa`, use a skill `prompt-master` (github.com/nidhinjs/prompt-master), que vem junto com o plugin (`tarefas-projetos:prompt-master`; uma cópia pessoal `prompt-master` serve igual). A ferramenta de destino é a "Ferramenta de destino" do projeto (`opcoes_projeto`): não pergunte de novo e não faça as perguntas de esclarecimento dela. Use a skill só para o conteúdo (objetivo, restrições, escopo, critérios verificáveis, ferramenta de destino); não copie a linha "🎯 Target" nem entregue um bloco único: o esqueleto e as 9 seções obrigatórias valem sempre, na ordem abaixo, e `TAR-N` continua como marcador. Se, mesmo assim, ela não estiver disponível, avise o usuário em uma linha e escreva direto no esqueleto.
-   Envie também `ia_recomendada` em todo card, pela tabela: Haiku · Low para ajuste mecânico em um arquivo; Sonnet · Medium para correção comum em poucos arquivos; Sonnet · High para vários arquivos ou lógica de negócio; Opus · High para segurança, banco, migração ou severidade Crítico; Opus · Max para refatoração ampla ou bug sem causa conhecida. Na dúvida entre dois níveis, suba se a severidade for Alto ou Crítico. Ao mostrar `ler_tarefa` ou `proxima_tarefa`, diga a IA recomendada antes do prompt.
-   **Skills e MCP no prompt.** Indique só o que resolve uma tarefa concreta da etapa, sempre como opcional, dizendo para quê e em qual tarefa. Primeiro as skills do próprio projeto (`.claude/skills/`, citadas no AGENTS.md ou CLAUDE.md). Depois, pelo achado:
+   **Redação do prompt (`prompt-master`, em todo projeto).** Para redigir o texto de cada seção do esqueleto antes do `criar_tarefa`, use a skill `prompt-master` (github.com/nidhinjs/prompt-master), disponível no plugin do Claude Code (`tarefas-projetos:prompt-master`) ou como skill pessoal nos dois clientes. Use a "Ferramenta de destino" do projeto (`opcoes_projeto`) ou o cliente atual quando o campo estiver vazio. Dispense as perguntas de esclarecimento do prompt-master. Use a skill só para o conteúdo (objetivo, restrições, escopo, critérios verificáveis, ferramenta de destino); não copie a linha "🎯 Target" nem entregue um bloco único: o esqueleto e as 9 seções obrigatórias valem sempre, na ordem abaixo, e `TAR-N` continua como marcador. Se, mesmo assim, ela não estiver disponível, avise o usuário em uma linha e escreva direto no esqueleto.
+   Envie também `ia_recomendada` em todo card, conforme o destino. Para o Claude Code: Haiku · Low para ajuste mecânico em um arquivo; Sonnet · Medium para correção comum em poucos arquivos; Sonnet · High para vários arquivos ou lógica de negócio; Opus · High para segurança, banco, migração ou severidade Crítico; Opus · Max para refatoração ampla ou bug sem causa conhecida. Para o Codex, escolha um modelo disponível no seletor com Low para ajuste mecânico, Medium para correção comum e High para trabalho crítico ou complexo (ex.: `GPT-6 · High`, se disponível). Na dúvida entre níveis, suba se a severidade for Alto ou Crítico e o modelo oferecer o nível. Ao mostrar `ler_tarefa` ou `proxima_tarefa`, diga a IA recomendada antes do prompt.
+   **Skills e MCP no prompt.** Indique só o que resolve uma tarefa concreta da etapa, sempre como opcional, dizendo para quê e em qual tarefa. Primeiro as skills do próprio projeto (`.agents/skills/` no Codex ou `.claude/skills/` no Claude Code, além das citadas no AGENTS.md ou CLAUDE.md). Depois, pelo achado:
 
    | Achado | Skill | MCP |
    |---|---|---|
@@ -91,16 +91,16 @@ Versão: commit [hash]. Se algo mudou, localize pelo conteúdo.
 Preservar: [o que já funciona].
 # OBJETIVO
 [Resultado esperado em 1–2 frases.]
-# ANTES DE EDITAR (ordem fixa)
+# ANTES DE EDITAR
 1. Leia [instruções de agentes] e siga; se contradisserem este prompt, pare e avise.
 2. Abra só o citado em TAREFAS e chamadas diretas.
 3. Escreva o plano em até 5 linhas e siga direto para a edição.
-# SKILLS E MCP (use se estiverem disponíveis)
+# SKILLS E MCP
 - Skill `[nome]` ([caminho, se for do projeto]): [para quê], na tarefa [N].
 - MCP [nome]: [para quê], na tarefa [N] ou na validação.
 Se algum não estiver disponível, siga sem ele e avise no final.
 (Se nenhum: "Nenhuma skill ou MCP específico para esta etapa.")
-# TAREFAS (na ordem)
+# TAREFAS
 1. `[arquivo:linha ou tela/elemento]` — Problema: [...]. Correção: [...].
 # ESCOPO E PARADA
 Pode alterar: [lista fechada].

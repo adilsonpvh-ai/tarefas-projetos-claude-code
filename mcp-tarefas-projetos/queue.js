@@ -20,15 +20,17 @@ export function pickNext(tasks, depsOf) {
   return { next: doing[0] ?? next, retomada: doing.length > 0, blocked };
 }
 
-// "<Modelo> · <Nível>" vira os comandos /model e /effort do Claude Code. ok: false se faltar um dos dois ou não for reconhecido.
+// Valida a recomendação gravada no card e devolve os comandos do cliente correspondente.
 const MODELOS = ['haiku', 'sonnet', 'opus', 'fable'];
 export const NIVEIS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export function parseIA(ia) {
   const [modelo = '', nivel = ''] = String(ia ?? '').split('·').map((s) => s.trim());
   const m = modelo.split(/\s+/)[0].toLowerCase();
   const n = nivel.toLowerCase();
-  const ok = MODELOS.includes(m) && NIVEIS.includes(n);
-  return { ok, modelo, nivel, comandos: ok ? [`/model ${m}`, `/effort ${n}`] : [] };
+  const claude = MODELOS.includes(m);
+  const codex = /^gpt-\d+(?:\.\d+)*(?:-[a-z0-9]+)*$/.test(m);
+  const ok = (claude || codex) && NIVEIS.includes(n);
+  return { ok, modelo, nivel, comandos: ok ? (claude ? [`/model ${m}`, `/effort ${n}`] : ['/model']) : [] };
 }
 
 // Linhas de uma seção "# TÍTULO" do prompt, até o próximo título.
@@ -40,21 +42,21 @@ function secaoDoPrompt(prompt, titulo) {
   return linhas.slice(ini + 1, fim < 0 ? undefined : fim).map((l) => l.trim()).filter(Boolean);
 }
 
-// O que o usuário vê antes de executar um card, no formato fixo de aprovação: IA recomendada (vira /model e /effort),
-// resumo do que o card pede e a pergunta final. <MODELO ATUAL> e <DISPONIBILIDADE> o Claude preenche com o que vê na sessão.
+// Ficha de aprovação: modelo e nível, resumo, critérios e pergunta final.
+// O agente preenche <MODELO ATUAL> e <DISPONIBILIDADE> com o que sabe da sessão.
 // `texto` é o corpo do card (para o Problema) e `deps` os IDs de que ele depende.
 export function orientacao(t, prompt = '', { texto = '', deps = [] } = {}) {
   const ia = parseIA(t.ia_recomendada);
   const skills = secaoDoPrompt(prompt, 'SKILLS E MCP').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
   const nomes = skills.map((l) => l.replace(/`/g, '').split(/:\s/)[0].replace(/^Skill/, 'skill'));
-  const modelo = ia.modelo.split(/\s+/)[0];
   const problema = (String(texto).replace(/\r/g, '').match(/## Problema e impacto\s*\n([\s\S]*?)(?=\n\s*Depende de|\n## |$)/)?.[1] ?? '').trim();
   const pede = secaoDoPrompt(prompt, 'TAREFAS');
   const escopo = secaoDoPrompt(prompt, 'ESCOPO E PARADA');
   const campo = (rotulo) => escopo.find((l) => l.toLowerCase().startsWith(rotulo))?.replace(/^[^:]*:\s*/, '');
   const criterios = secaoDoPrompt(prompt, 'CRIT[ÉE]RIOS DE ACEITE').filter((l) => l.startsWith('- ')).map((l) => l.replace(/^- \[.\]\s*/, '').replace(/^- /, ''));
+  const ajuste = ia.comandos.length === 1 ? 'selecionar o modelo e o nível no seletor do Codex (`/model` no CLI)' : `trocar com ${ia.comandos.join(' e ')}`;
   const linhaIA = ia.ok
-    ? `IA recomendada: ${t.ia_recomendada}${nomes.length ? ` · ${nomes.join(' · ')}` : ''}. Esta sessão está em <MODELO ATUAL>. Você pode trocar com ${ia.comandos.join(' e ')}, ou seguir em <MODELO ATUAL>.${nomes.length ? ' <DISPONIBILIDADE>' : ''}`
+    ? `IA recomendada: ${t.ia_recomendada}${nomes.length ? ` · ${nomes.join(' · ')}` : ''}. Esta sessão está em <MODELO ATUAL>. Você pode ${ajuste}, ou seguir em <MODELO ATUAL>.${nomes.length ? ' <DISPONIBILIDADE>' : ''}`
     : 'IA recomendada: o card não tem modelo e nível válidos. Defina um pela tabela da skill tarefas-projetos, mostre aqui e informe em iniciar_tarefa.';
   const partes = [
     `${t.tar} (${t.nome}), severidade ${t.severidade ?? 'não informada'}, ${deps.length ? `depende de ${deps.join(', ')}` : 'sem dependências'}.`,

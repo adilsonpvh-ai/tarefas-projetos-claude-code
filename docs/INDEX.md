@@ -1,5 +1,5 @@
 # Docs · tarefas-projetos
-Tipo: CLI / ferramenta (servidor MCP stdio distribuído como plugin do Claude Code) · Layout: novo · Tarefas: nenhum gerenciador para este repo
+Tipo: ferramenta (servidor MCP stdio para Claude Code e Codex) · Layout: novo · Tarefas: nenhum gerenciador para este repo
 Módulos: nenhum
 
 | Vou mexer em            | Leia                                   | Situação              |

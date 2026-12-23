@@ -1,8 +1,8 @@
 # Onboarding
 
-**O que é:** servidor MCP que transforma um cofre do Obsidian (uma pasta por projeto, um arquivo `.md` por card) numa fila de execução para o Claude Code: próxima tarefa liberada, criação de cards com prompt pronto, conferência no git e fechamento do card. Vem acompanhado da skill `tarefas-projetos`, que ensina o Claude a usar a fila.
+**O que é:** servidor MCP que transforma um cofre do Obsidian (uma pasta por projeto, um arquivo `.md` por card) numa fila de execução para o Claude Code e o Codex. A skill compartilhada `tarefas-projetos` orienta a aprovação, execução, criação e conferência de cards.
 
-**Para quem:** quem usa o Claude Code e acompanha correções de sistemas em cards no Obsidian.
+**Para quem:** quem acompanha correções de sistemas em cards no Obsidian e trabalha no Claude Code ou no Codex local.
 
 **Stack:** Node.js 18+ (ESM), `@modelcontextprotocol/sdk` (transporte stdio), `zod` (schemas das ferramentas), leitura e gravação de arquivos `.md` do cofre com `node:fs`, sem rede e sem API. Testes com `node:test`.
 

@@ -96,7 +96,29 @@ test('orientacao monta a ficha de aprovação com modelo, nível, resumo e pergu
 
 test('parseIA exige modelo conhecido e nível válido', () => {
   assert.equal(parseIA('Opus 5.6 · XHigh').ok, true);
+  assert.equal(parseIA('GPT-6.1 Sol · Medium').ok, true);
+  const codex = orientacao({ tar: 'APP-01', nome: 'Card Codex', ia_recomendada: 'GPT-6 · High' });
+  assert.deepEqual(codex.comandos_para_trocar, ['/model']);
+  assert.match(codex.apresentar, /seletor do Codex/);
+  assert.doesNotMatch(codex.apresentar, /\/effort/);
   for (const v of ['Opus', 'Sonnet 5.5 · alto', 'GPT · High', '', null]) assert.equal(parseIA(v).ok, false, String(v));
+});
+
+test('card do Codex é criado, fica bloqueado até aprovação e é iniciado no próprio projeto', async () => {
+  novoCofre();
+  const repo = process.env.CLAUDE_PROJECT_DIR;
+  writeFileSync(join(repo, 'AGENTS.md'), 'Obsidian: AAA\n');
+  await criaProjeto();
+  await criaProjeto('Sistema B', 'BBB');
+  const ia_recomendada = 'GPT-6 · High';
+  const { tar } = await criaCard('AAA', { ia_recomendada });
+  await assert.rejects(criaCard('BBB', { ia_recomendada }), /Esta sessão é do projeto/);
+  assert.equal((await ferramentas.ler_tarefa.fn({ tar })).prompt, null);
+  await assert.rejects(ferramentas.iniciar_tarefa.fn({ tar, aprovado: false }), /aprovado: true/);
+  const iniciado = await ferramentas.iniciar_tarefa.fn({ tar, aprovado: true });
+  assert.equal(iniciado.ia_recomendada, ia_recomendada);
+  assert.equal(iniciado.status, 'Em andamento');
+  assert.equal(iniciado.prompt, PROMPT);
 });
 
 test('criar_tarefa recusa IA recomendada ausente ou sem modelo e nível', async () => {
@@ -720,4 +742,9 @@ test('falha ao atualizar o projeto não desfaz o fechamento do card', async () =
   const r = await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
   assert.match(r, /^AAA-01 → Concluída.*não consegui atualizar o projeto/);
   assert.equal((await cofre.findTask('AAA-01')).status, 'Concluída');
+});
+
+test('o esqueleto da skill passa na exigência de títulos do criar_tarefa', () => {
+  const skill = readFileSync(new URL('../skill/tarefas-projetos/SKILL.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  for (const sec of cofre.SECOES_PROMPT) assert.match(skill, new RegExp(`^${sec}\\s*$`, 'm'), sec);
 });
