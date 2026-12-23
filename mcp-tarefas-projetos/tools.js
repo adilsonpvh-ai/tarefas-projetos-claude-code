@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import * as cofre from './obsidian.js';
-import { pickNext, orientacao, parseIA, detectarCliente } from './queue.js';
+import { pickNext, bloqueios, orientacao, parseIA, detectarCliente } from './queue.js';
 
 const run = promisify(execFile);
 
@@ -141,6 +141,27 @@ tool('listar_tarefas', 'Lista os cards de um projeto, com o ID (SIGLA-N), status
   return { projeto: p.nome, sigla: p.sigla, total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) };
 });
 
+// Lê as dependências de um card do corpo da nota; o próprio ID não conta.
+async function leitorDeDeps() {
+  const siglas = await cofre.siglasDoCofre();
+  return (t) => cofre.parseDeps(cofre.readBody(t).texto, siglas).filter((id) => id !== t.tar);
+}
+
+// Recusa iniciar card que a fila também não liberaria, dizendo o que fazer.
+async function exigePronto(t) {
+  const byTar = new Map((await cofre.tasksOfProject(t.item.projeto.id)).map((x) => [x.tar, x]));
+  const preso = bloqueios(t, byTar, await leitorDeDeps());
+  if (!preso) return;
+  const { espera, inexistentes = [], ciclo } = preso;
+  const pendentes = espera.filter((id) => !inexistentes.includes(id)).map((id) => `${id} (${byTar.get(id)?.status ?? 'outro projeto'})`);
+  throw new Error([
+    `${t.tar} não pode começar${pendentes.length ? `: espera ${pendentes.join(', ')}` : ''}.`,
+    inexistentes.length && `Não existe no projeto: ${inexistentes.join(', ')}.`,
+    ciclo && `Ciclo: ${ciclo.join(' → ')}.`,
+    'Conclua ou arquive as pendentes, ou corrija a linha "Depende de:" do card, e tente de novo.',
+  ].filter(Boolean).join(' '));
+}
+
 tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o status. Primeiro retoma um card "Em andamento" (interrompido ou PARCIAL, com retomada: true); senão, o primeiro "A fazer" com todas as dependências "Concluída" ou "Arquivada". Não muda o status. De card "A fazer" traz só antes_de_executar (modelo, nível, skills e MCP) a mostrar ao usuário; o prompt só vem de iniciar_tarefa, depois do ok. De card "Em andamento" (retomada) traz o prompt.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
 }, async ({ projeto }) => {
@@ -149,8 +170,7 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o sta
   const todo = tasks.filter((t) => t.status === 'A fazer');
   const bodies = new Map();
   for (const t of tasks.filter((x) => x.status === 'A fazer' || x.status === 'Em andamento')) bodies.set(t.tar, cofre.readBody(t));
-  const siglas = await cofre.siglasDoCofre();
-  const depsOf = (t) => cofre.parseDeps(bodies.get(t.tar).texto, siglas).filter((id) => id !== t.tar);
+  const depsOf = await leitorDeDeps();
   const ignoradasDe = (t, deps) => cofre.parseDeps(bodies.get(t.tar).texto).filter((id) => id !== t.tar && !deps.includes(id));
   const { next, retomada, blocked } = pickNext(tasks, depsOf);
   const progresso = `${tasks.filter((t) => t.status === 'Concluída' || t.status === 'Arquivada').length} de ${tasks.length}`;
@@ -179,7 +199,7 @@ tool('ler_tarefa', 'Lê um card pelo ID (SIGLA-N): propriedades, critérios de a
     ...(aberto && { antes_de_executar: orientacao(t, body.prompt ?? body.texto, { texto: body.texto, deps, cliente: clienteDaSessao() }), como_seguir: comoSeguirSemIniciar(t, 'siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.') }) };
 });
 
-tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o prompt, que nenhuma outra ferramenta libera num card "A fazer". Só aceita card "A fazer", com aprovado: true (o usuário viu antes_de_executar e deu o ok) e com IA recomendada válida (modelo · nível).', {
+tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o prompt, que nenhuma outra ferramenta libera num card "A fazer". Só aceita card "A fazer", com aprovado: true (o usuário viu antes_de_executar e deu o ok), com as dependências "Concluída" ou "Arquivada" e com IA recomendada válida (modelo · nível).', {
   tar: z.string(),
   aprovado: z.boolean().describe('true só depois que o usuário deu o ok à orientação; sem isso a ferramenta recusa.'),
   ia_recomendada: iaShape.optional().describe('Só para card sem IA recomendada válida: modelo e nível pela tabela da skill, ex.: "Sonnet 5.5 · High". É gravado no card.'),
@@ -189,6 +209,7 @@ tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o
   const t = await cardDoEscopo(tar);
   if (t.status !== 'A fazer') throw new Error(`${t.tar} está "${t.status}"; só inicio card "A fazer".`);
   if (!parseIA(t.ia_recomendada).ok && !ia_recomendada) throw new Error(`${t.tar} não tem IA recomendada válida (modelo · nível). Defina uma pela tabela da skill, mostre ao usuário e passe em ia_recomendada.`);
+  await exigePronto(t);
   const body = cofre.readBody(t);
   await cofre.setStatus(t, 'Em andamento', ia_recomendada ? { ia_recomendada } : {});
   return { tar: t.tar, status: 'Em andamento', ia_recomendada: iaDaSessao(t.ia_recomendada), prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }), criterios: body.criterios.map((c) => c.texto),

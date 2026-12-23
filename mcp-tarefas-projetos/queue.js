@@ -3,6 +3,32 @@ const DONE = new Set(['Concluída', 'Arquivada']);
 
 const byName = (a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }) || a.numero - b.numero;
 
+// Primeiro ciclo alcançável pelas dependências ainda abertas, ex.: ['APP-1', 'APP-2', 'APP-1'].
+function acharCiclo(t, byTar, depsOf, caminho = [t.tar], vistos = new Set()) {
+  for (const id of depsOf(t)) {
+    const dep = byTar.get(id);
+    if (!dep || DONE.has(dep.status)) continue;
+    const i = caminho.indexOf(id);
+    if (i >= 0) return [...caminho.slice(i), id];
+    if (vistos.has(id)) continue;
+    vistos.add(id);
+    const ciclo = acharCiclo(dep, byTar, depsOf, [...caminho, id], vistos);
+    if (ciclo) return ciclo;
+  }
+  return null;
+}
+
+// Prontidão de um card, a mesma na fila e no início pelo ID: null se pode começar, senão o que o segura.
+// Dependência de outro projeto não está em byTar: conta como pendente, não some da conta.
+export function bloqueios(t, byTar, depsOf) {
+  const espera = depsOf(t).filter((id) => !DONE.has(byTar.get(id)?.status));
+  if (!espera.length) return null;
+  const sigla = (tar) => tar.slice(0, tar.lastIndexOf('-'));
+  const inexistentes = espera.filter((id) => !byTar.has(id) && sigla(id) === sigla(t.tar));
+  const ciclo = acharCiclo(t, byTar, depsOf);
+  return { espera, ...(inexistentes.length && { inexistentes }), ...(ciclo && { ciclo }) };
+}
+
 // Card "Em andamento" (interrompido ou PARCIAL) vem antes de abrir um novo: senão nunca volta à fila.
 export function pickNext(tasks, depsOf) {
   // Chaveado pelo ID (SIGLA-N): o número é por projeto, só o ID completo é único.
@@ -12,9 +38,8 @@ export function pickNext(tasks, depsOf) {
   const blocked = [];
   let next = null;
   for (const t of todo) {
-    // Dependência de outro projeto não está em byTar: trata como pendente, não some da conta.
-    const waiting = depsOf(t).filter((id) => !DONE.has(byTar.get(id)?.status));
-    if (waiting.length) blocked.push({ tar: t.tar, nome: t.nome, espera: waiting });
+    const preso = bloqueios(t, byTar, depsOf);
+    if (preso) blocked.push({ tar: t.tar, nome: t.nome, ...preso });
     else if (!next) next = t;
   }
   return { next: doing[0] ?? next, retomada: doing.length > 0, blocked };

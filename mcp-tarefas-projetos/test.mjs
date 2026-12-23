@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -1022,6 +1022,36 @@ test('consultas não movem nem escrevem nada; só a transição de status move a
   await ferramentas.fechar_tarefa.fn({ tar: 'AAA-03', veredito: 'CONCLUIDA' });
   assert.ok(!existsSync(andando) && existsSync(join(p, 'Concluída', basename(andando))));
   assert.ok(existsSync(feito), 'card sem transição fica onde está');
+});
+
+test('iniciar_tarefa recusa dependência pendente, inexistente, de outro projeto ou em ciclo, sem tocar o card', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaProjeto('Sistema B', 'BBB');
+  for (const [nome, depende_de] of [['E1 · a', ''], ['E2 · b', 'AAA-01'], ['E3 · c', ''], ['E4 · d', 'AAA-03'], ['E5 · e', ''], ['E6 · f', '']]) await criaCard('AAA', { nome, depende_de });
+  const inicia = (tar) => ferramentas.iniciar_tarefa.fn({ tar, aprovado: true });
+  // Edição à mão no Obsidian: criar_tarefa não deixa nascer dependência inexistente nem ciclo.
+  const acrescenta = (tar, dep) => appendFileSync(arqDe(dir, 'Sistema A', tar), `\nDepende de: ${dep}\n`);
+  const recusa = async (tar, motivo) => {
+    const arq = arqDe(dir, 'Sistema A', tar);
+    const antes = readFileSync(arq, 'utf8');
+    await assert.rejects(inicia(tar), motivo);
+    assert.equal(readFileSync(arq, 'utf8'), antes);
+  };
+  await recusa('AAA-02', /AAA-02 não pode começar: espera AAA-01 \(A fazer\)/);
+  acrescenta('AAA-03', 'AAA-04');
+  await recusa('AAA-03', /Ciclo: AAA-03 → AAA-04 → AAA-03/);
+  acrescenta('AAA-05', 'AAA-09');
+  await recusa('AAA-05', /Não existe no projeto: AAA-09/);
+  acrescenta('AAA-06', 'BBB-01');
+  await recusa('AAA-06', /espera BBB-01 \(outro projeto\)/);
+  const { bloqueadas } = await ferramentas.proxima_tarefa.fn({ projeto: 'AAA' });
+  const de = (tar) => bloqueadas.find((b) => b.tar === tar);
+  assert.deepEqual(de('AAA-03').ciclo, ['AAA-03', 'AAA-04', 'AAA-03']);
+  assert.deepEqual(de('AAA-05').inexistentes, ['AAA-09']);
+  await inicia('AAA-01');
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  assert.ok((await inicia('AAA-02')).prompt);
 });
 
 test('o esqueleto da skill passa na exigência de títulos do criar_tarefa', () => {
