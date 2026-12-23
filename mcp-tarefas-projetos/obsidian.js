@@ -45,8 +45,10 @@ export function fmEscreve(obj) {
   return `---\n${linhas.join('\n')}\n---\n`;
 }
 
+const FM = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
+
 export function fmLe(md) {
-  const m = String(md ?? '').match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  const m = String(md ?? '').match(FM);
   const fm = {};
   if (!m) return { fm, corpo: String(md ?? '') };
   for (const l of m[1].split(/\r?\n/)) {
@@ -55,6 +57,32 @@ export function fmLe(md) {
     try { fm[kv[1]] = JSON.parse(kv[2]); } catch { fm[kv[1]] = kv[2].trim(); }
   }
   return { fm, corpo: String(md).slice(m[0].length) };
+}
+
+// Troca só as linhas das chaves de `mudancas` (a que falta entra no fim); o resto da nota volta idêntico.
+// Chave que não é uma linha `chave: valor` só dela (valor em várias linhas, repetida, entre aspas, com comentário): recusa, para não perder nem corromper nada.
+function fmTroca(md, mudancas, arquivo) {
+  const m = md.match(FM);
+  if (!m) return `${fmEscreve(mudancas)}\n${md}`;
+  const eol = md.startsWith('---\r\n') ? '\r\n' : '\n';
+  const linhas = m[1].split(/\r?\n/);
+  for (const [chave, valor] of Object.entries(mudancas)) {
+    if (valor == null || valor === '') continue;
+    const nova = `${chave}: ${JSON.stringify(valor)}`;
+    const achadas = linhas.flatMap((l, i) => (new RegExp(`^(["']?)${chave}\\1\\s*:`).test(l) ? [i] : []));
+    if (!achadas.length) { linhas.push(nova); continue; }
+    const [i] = achadas;
+    const atual = linhas[i].slice(chave.length + 1).trim();
+    const seguinte = linhas.slice(i + 1).find((l) => !/^\s*(#|$)/.test(l));
+    const continua = seguinte != null && !/^(?!\s|-\s).+?:(\s|$)/.test(seguinte); // a próxima linha não é outra chave
+    const comentario = /\s#/.test(atual) && !/^(["']).*\1$/.test(atual);
+    if (achadas.length > 1 || !linhas[i].startsWith(`${chave}:`) || continua || comentario) {
+      throw new Error(`${basename(arquivo)}: a propriedade "${chave}" está num formato que não sei trocar com segurança (várias linhas, repetida, nome entre aspas ou comentário na linha). Não alterei a nota; deixe-a como \`${chave}: valor\` numa linha só e tente de novo.`);
+    }
+    linhas[i] = nova;
+  }
+  const ini = 3 + eol.length;
+  return md.slice(0, ini) + linhas.join(eol) + md.slice(ini + m[1].length);
 }
 
 // ---------- projetos ----------
@@ -163,8 +191,7 @@ export async function setProjectStatus(projectId, status) {
   if (!STATUS_PROJETO.includes(status)) throw new Error(`Status de projeto inválido: "${status}". Use um de: ${STATUS_PROJETO.join(' | ')}.`);
   const p = await projectById(projectId);
   const arq = join(p.pasta, '_projeto.md');
-  const { fm, corpo } = fmLe(await readFile(arq, 'utf8'));
-  await writeFile(arq, `${fmEscreve({ ...fm, status })}\n${corpo.replace(/^\n+/, '')}`);
+  await writeFile(arq, fmTroca(await readFile(arq, 'utf8'), { status }, arq));
   return { projeto: p.nome, sigla: p.sigla, status };
 }
 
@@ -403,15 +430,13 @@ export function parseDeps(text, siglas) {
   return [...deps];
 }
 
-const gravaCard = (task, fm, corpo) => writeFile(task.item.arquivo, `${fmEscreve(fm)}\n${corpo.replace(/^\n+/, '')}`);
-
 async function reescreve(task, status, corpo, extra = {}) {
-  const { fm, corpo: atual } = fmLe(task.item.md);
-  const novo = corpo ?? atual;
+  let md = fmTroca(task.item.md, { ...extra, status }, task.item.arquivo);
+  if (corpo != null) md = md.slice(0, md.length - fmLe(md).corpo.length) + (md.startsWith('---\r\n') ? corpo.replace(/\r?\n/g, '\r\n') : corpo);
   const destino = join(pastaDoCard(task.item.projeto, status), basename(task.item.arquivo));
   // Nada é gravado com o ID duplicado. Cobre também o arquivo de mesmo nome no destino, que o rename sobrescreveria.
   await arquivoDoCard(task.item.projeto, task.tar);
-  await gravaCard(task, { ...fm, ...extra, status }, novo);
+  await writeFile(task.item.arquivo, md);
   // Move o arquivo para a pasta do status (cria a pasta se for nova).
   if (destino !== task.item.arquivo) {
     await mkdir(pastaDoCard(task.item.projeto, status), { recursive: true });
@@ -420,7 +445,7 @@ async function reescreve(task, status, corpo, extra = {}) {
     task.arquivo = `${task.item.projeto.id}/${relative(task.item.projeto.pasta, destino).split('\\').join('/')}`;
     task.url = uri(destino);
   }
-  task.item.md = `${fmEscreve({ ...fm, ...extra, status })}\n${novo.replace(/^\n+/, '')}`;
+  task.item.md = md;
   task.status = status;
 }
 
@@ -482,11 +507,11 @@ export async function atualizaProjeto(projectId, hoje = new Date().toISOString()
   const p = await projectById(projectId);
   const { feitos, total, texto, tasks } = await progressoDoProjeto(projectId);
   const arq = join(p.pasta, '_projeto.md');
-  const { fm, corpo } = fmLe(await readFile(arq, 'utf8'));
-  let status = fm.status;
+  const md = await readFile(arq, 'utf8');
+  let { status } = fmLe(md).fm;
   if (total && feitos === total) status = 'Concluído';
   else if (tasks.some((t) => t.status === 'Em andamento' || t.status === 'Concluída')) status = 'Em correção';
-  await writeFile(arq, `${fmEscreve({ ...fm, status, progresso: texto, atualizado_em: hoje })}\n${corpo.replace(/^\n+/, '')}`);
+  await writeFile(arq, fmTroca(md, { status, progresso: texto, atualizado_em: hoje }, arq));
   const linhas = tasks.map((t) => `| ${t.tar} | ${String(t.nome ?? '').replace(/\|/g, '\\|')} | ${t.status} |`);
   const bloco = `${MARCA_INI}\n## Andamento\n\n${texto} etapas feitas · atualizado em ${hoje}\n\n| ID | Etapa | Status |\n| --- | --- | --- |\n${linhas.join('\n')}\n${MARCA_FIM}`;
   const diag = arqDiagnostico(p);

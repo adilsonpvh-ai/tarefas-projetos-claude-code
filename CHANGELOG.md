@@ -2,6 +2,7 @@
 
 ## Em desenvolvimento
 
+- **Propriedades do Obsidian preservadas.** Iniciar ou fechar card e mudar o status do projeto trocam só as linhas das propriedades do MCP: `tags` em lista, campos próprios e comentários não somem mais. Propriedade do MCP em formato ambíguo é recusada, com arquivo e chave, antes de gravar. TPM-12.
 - **ID de card exclusivo entre processos.** `criar_tarefa` reserva o número em `<projeto>/.reservas/` antes de gravar o card: criações simultâneas não repetem ID, e criação interrompida só deixa um número pulado. Número de card apagado à mão não é reaproveitado. ID que já está em dois arquivos é recusado, com os nomes deles, antes de qualquer alteração. TPM-11.
 - **4.13.0 · modelo e nível automáticos no Claude Code.** Um mod do plugin aplica a IA recomendada do card quando a pessoa responde "ok" e solta ao fechar; `/model` e `/effort` vencem. O esqueleto de prompt da skill perdeu os parênteses nos títulos, que o `criar_tarefa` recusava.
 - O Codex local usa o MCP existente por repositório, com a mesma skill e recomendações de modelo e esforço da família GPT. O README descreve a descoberta com `find-skills` e a instalação a partir de um clone autorizado.

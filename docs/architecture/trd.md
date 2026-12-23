@@ -45,7 +45,7 @@ Cada projeto é uma pasta com o nome do sistema; `\ / : * ? " < > |` no nome vir
 6. `## Validação`
 7. `## O que falta (AAAA-MM-DD)`, acrescentado por `fechar_tarefa` nos vereditos PARCIAL e NAO_CONCLUIDA
 
-**Frontmatter:** o código grava cada valor em JSON (`chave: "valor"`), que é YAML válido e vira propriedade no Obsidian. Valor escrito à mão sem aspas (`status: A fazer`) também é lido (`fmLe`).
+**Frontmatter:** o código grava cada valor em JSON (`chave: "valor"`), que é YAML válido e vira propriedade no Obsidian. Valor escrito à mão sem aspas (`status: A fazer`) também é lido (`fmLe`). Ao atualizar uma nota, só mudam as linhas das chaves gravadas na operação (`status` e `ia_recomendada` no card; `status`, `progresso` e `atualizado_em` no `_projeto.md`); `tags`, campos próprios, comentários e fim de linha ficam como estavam (`fmTroca`). Se uma dessas chaves estiver em várias linhas, repetida, com o nome entre aspas ou com comentário na linha, a gravação é recusada citando arquivo e chave, sem alterar a nota.
 
 **Como cada leitor lê:**
 

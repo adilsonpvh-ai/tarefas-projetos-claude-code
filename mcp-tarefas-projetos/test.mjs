@@ -914,6 +914,80 @@ test('ID duplicado é recusado citando os arquivos, sem alterar, mover nem renum
   assert.equal((await criaCard('AAA', { nome: 'E3 · novo' })).tar, 'AAA-03');
 });
 
+// Frontmatter como o Obsidian ou a pessoa grava: lista em várias linhas, campo próprio, comentário e texto em bloco.
+const EXTERNAS = 'tags:\n  - urgente\n  - "cliente a"\n# comentário meu\nresponsavel: Fulano de Tal\naliases:\n- x\nnotas: |\n  status: isto é texto, não a chave\n  fim\n';
+const comExternas = (arq, eol = '\n') => {
+  const md = readFileSync(arq, 'utf8').replace(/^---\n/, `---\n${EXTERNAS}`).replace(/\n/g, eol);
+  writeFileSync(arq, md);
+  return md;
+};
+
+test('iniciar e fechar mudam só as linhas do MCP: tags em lista, campos próprios e corpo ficam idênticos', async () => {
+  for (const eol of ['\n', '\r\n']) {
+    const dir = novoCofre();
+    await criaProjeto();
+    await criaCard('AAA');
+    const original = comExternas(arqDe(dir, 'Sistema A', 'AAA-01'), eol);
+    await ferramentas.iniciar_tarefa.fn({ tar: 'AAA-01', aprovado: true });
+    const iniciado = original.replace('status: "A fazer"', 'status: "Em andamento"');
+    assert.equal(readFileSync(arqDe(dir, 'Sistema A', 'AAA-01'), 'utf8'), iniciado);
+    await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'x' });
+    const parcial = readFileSync(arqDe(dir, 'Sistema A', 'AAA-01'), 'utf8');
+    assert.ok(parcial.startsWith(iniciado.replace('- [ ] c1', '- [x] c1').trimEnd()));
+    assert.equal(parcial.replace(/\r\n/g, '').includes('\n'), eol === '\n'); // não mistura fim de linha
+    await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+    assert.equal(readFileSync(arqDe(dir, 'Sistema A', 'AAA-01'), 'utf8'), parcial.replace('status: "Em andamento"', 'status: "Concluída"').replace('- [ ] c2', '- [x] c2'));
+  }
+});
+
+test('mudar_status_projeto e o fechamento preservam as propriedades externas do _projeto.md', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const arq = join(dir, 'Sistema A', '_projeto.md');
+  const original = comExternas(arq);
+  await ferramentas.mudar_status_projeto.fn({ projeto: 'AAA', status: 'Prompts entregues' });
+  assert.equal(readFileSync(arq, 'utf8'), original.replace('status: "Em análise"', 'status: "Prompts entregues"'));
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' });
+  const md = readFileSync(arq, 'utf8');
+  const novas = /progresso: "1 de 1"\natualizado_em: "\d{4}-\d\d-\d\d"\n/;
+  assert.match(md, novas);
+  assert.equal(md.replace(novas, ''), original.replace('status: "Em análise"', 'status: "Concluído"'));
+});
+
+test('chave controlada em formato ambíguo é recusada, citando arquivo e chave, sem alterar a nota', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const arq = arqDe(dir, 'Sistema A', 'AAA-01');
+  const original = readFileSync(arq, 'utf8');
+  const proj = join(dir, 'Sistema A', '_projeto.md');
+  const projeto = readFileSync(proj, 'utf8');
+  for (const ruim of ['status: >-\n  A fazer', 'status:\n- A fazer', 'status:\n\n  A fazer', 'status: "A\n  fazer"', 'status: [\n]', '"status": "A fazer"', 'status : A fazer', 'status: "Concluída"\nstatus: "A fazer"', 'status: A fazer # meu comentário']) {
+    const md = original.replace('status: "A fazer"', ruim);
+    writeFileSync(arq, md);
+    await assert.rejects(ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA' }), /AAA-01 - E1 · primeiro\.md: a propriedade "status"/, ruim);
+    assert.equal(readFileSync(arq, 'utf8'), md, ruim);
+    const mdProj = projeto.replace('status: "Em análise"', ruim);
+    writeFileSync(proj, mdProj);
+    await assert.rejects(ferramentas.mudar_status_projeto.fn({ projeto: 'AAA', status: 'Concluído' }), /_projeto\.md: a propriedade "status"/, ruim);
+    assert.equal(readFileSync(proj, 'utf8'), mdProj, ruim);
+  }
+});
+
+test('nota antiga com valor sem aspas, vazio ou com "#" entre aspas continua gravável', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const arq = arqDe(dir, 'Sistema A', 'AAA-01');
+  const original = readFileSync(arq, 'utf8');
+  for (const antigo of ['status: A fazer', 'status:', 'status: "x # y"']) {
+    writeFileSync(arq, original.replace('status: "A fazer"', antigo));
+    await cofre.setStatus(await cofre.findTask('AAA-01'), 'A fazer');
+    assert.equal(readFileSync(arq, 'utf8'), original, antigo);
+  }
+});
+
 test('o esqueleto da skill passa na exigência de títulos do criar_tarefa', () => {
   const skill = readFileSync(new URL('../skill/tarefas-projetos/SKILL.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   for (const sec of cofre.SECOES_PROMPT) assert.match(skill, new RegExp(`^${sec}\\s*$`, 'm'), sec);
