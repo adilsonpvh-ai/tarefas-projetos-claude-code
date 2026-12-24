@@ -4,13 +4,14 @@ import { z } from 'zod';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import * as cofre from './obsidian.js';
 import { pickNext, bloqueios, orientacao, parseIA, detectarCliente } from './queue.js';
 
-// No Windows, sem esta variável o Node procura o executável na pasta atual antes do PATH: um git.exe dentro do repositório seria executado.
-process.env.NoDefaultCurrentDirectoryInExePath = '1';
 const run = promisify(execFile);
+// No Windows o Node procura o executável no cwd antes do PATH: um git.exe dentro do repositório seria executado.
+// Por isso o cwd é a pasta do próprio Node e o repositório vai no -C (NoDefaultCurrentDirectoryInExePath não serve: o Node 18 a ignora).
+const rodaGit = (dir, args, opcoes) => run('git', ['-C', resolve(dir), ...args], { ...opcoes, cwd: dirname(process.execPath) });
 
 let _clienteInfo = null;
 // Registrado pelo server.js para ler clientInfo do handshake MCP; testes também podem injetar.
@@ -60,7 +61,7 @@ async function projetoDoRepo(repo) {
     throw new Error(`Marcadores "Obsidian:" conflitantes em ${repo}: ${marcas.map((m) => `${m.arq} (${m.sigla})`).join(', ')}. Deixe uma única sigla e tente de novo.`);
   }
   const { sigla, arq: arquivoSigla } = marcas[0] ?? {};
-  const remote = (await run('git', ['-C', repo, 'remote', 'get-url', 'origin']).catch(() => ({ stdout: '' }))).stdout.trim(); // sem remoto não é erro
+  const remote = (await rodaGit(repo, ['remote', 'get-url', 'origin']).catch(() => ({ stdout: '' }))).stdout.trim(); // sem remoto não é erro
   return cofre.casarProjeto(await cofre.listProjects(), { sigla, arquivoSigla, pasta: basename(resolve(repo)), remote });
 }
 
@@ -71,7 +72,7 @@ async function projetoDoRepo(repo) {
 // Falha FECHADA: se o projeto da sessão não puder ser determinado (mais de um projeto combina, sigla do CLAUDE.md que não existe no cofre,
 // erro de leitura), a ferramenta recusa em vez de liberar tudo.
 // O Claude Code pode passar CLAUDE_PROJECT_DIR; no Codex e no Antigravity vale o cwd do servidor.
-const raizGit = async (dir) => (await run('git', ['-C', dir, 'rev-parse', '--show-toplevel']).catch(() => ({ stdout: '' }))).stdout.trim() || resolve(dir);
+const raizGit = async (dir) => (await rodaGit(dir, ['rev-parse', '--show-toplevel']).catch(() => ({ stdout: '' }))).stdout.trim() || resolve(dir);
 const pastaDaSessao = () => (process.env.CLAUDE_PROJECT_DIR ? { dir: process.env.CLAUDE_PROJECT_DIR, de: 'CLAUDE_PROJECT_DIR' } : { dir: process.cwd(), de: 'cwd do servidor' });
 
 async function escopo() {
@@ -123,7 +124,7 @@ tool('sugerir_projeto', 'Deriva do repositório o nome, a sigla, a origem e a st
   repo: z.string().describe('Caminho absoluto da pasta do repositório'),
 }, async ({ repo }) => {
   const pkg = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8').catch(() => '{}'));
-  const remote = (await run('git', ['-C', repo, 'remote', 'get-url', 'origin']).catch(() => ({ stdout: '' }))).stdout.trim();
+  const remote = (await rodaGit(repo, ['remote', 'get-url', 'origin']).catch(() => ({ stdout: '' }))).stdout.trim();
   const bruto = String(pkg.name || basename(remote).replace(/\.git$/, '') || basename(resolve(repo))).replace(/^@[^/]+\//, '');
   const nome = bruto.replace(/[-_.]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
   const projetos = await cofre.listProjects();
@@ -318,9 +319,9 @@ tool('criar_tarefa', 'Cria o card "SIGLA-NN - título.md" (NN com dois dígitos,
 // Commits alcançáveis do HEAD (a linha de trabalho atual) que citam o ID do card (assunto ou corpo). ID inteiro: não precedido de letra, número ou hífen (WEBAPP-1) e não seguido de dígito (APP-12).
 async function commitsQueCitam(repo, tar) {
   // Repo sem nenhum commit não é erro (código 1, sem saída); pasta que não é git continua sendo (código 128).
-  const temHead = await run('git', ['-C', repo, 'rev-parse', '-q', '--verify', 'HEAD']).then(() => true, (e) => { if (e.code === 1) return false; throw e; });
+  const temHead = await rodaGit(repo, ['rev-parse', '-q', '--verify', 'HEAD']).then(() => true, (e) => { if (e.code === 1) return false; throw e; });
   if (!temHead) return [];
-  const log = (await run('git', ['-C', repo, 'log', '--extended-regexp', `--grep=(^|[^A-Za-z0-9-])${tar}([^0-9]|$)`, '--format=%h%x1f%cI%x1f%s%x1f%b%x1e'], { maxBuffer: 4e6 })).stdout.trim(); // %x1f/%x1e separam campos e commits; o corpo (%b) entra para achar o "fecha"
+  const log = (await rodaGit(repo, ['log', '--extended-regexp', `--grep=(^|[^A-Za-z0-9-])${tar}([^0-9]|$)`, '--format=%h%x1f%cI%x1f%s%x1f%b%x1e'], { maxBuffer: 4e6 })).stdout.trim(); // %x1f/%x1e separam campos e commits; o corpo (%b) entra para achar o "fecha"
   return log.split('\x1e').map((r) => r.trim()).filter(Boolean).map((r) => { const [hash, data, mensagem, corpo = ''] = r.split('\x1f'); return { hash, data, mensagem, corpo }; });
 }
 const temFecha = (commits, tar) => commits.some((c) => new RegExp(`fecha\\s+${tar}\\b`, 'i').test(`${c.mensagem}\n${c.corpo}`));
@@ -337,7 +338,7 @@ tool('conferir_tarefa', 'Confere um card contra o repositório (somente leitura)
   const t = await cardDoEscopo(tar);
   await repoDaSessao(repo);
   const body = cofre.readBody(t);
-  const gitRaw = async (...args) => (await run('git', ['-C', repo, ...args], { maxBuffer: 4e6 })).stdout;
+  const gitRaw = async (...args) => (await rodaGit(repo, args, { maxBuffer: 4e6 })).stdout;
   const git = async (...args) => (await gitRaw(...args)).trim();
   const commits = await commitsQueCitam(repo, t.tar);
   const files = new Set();

@@ -6,9 +6,6 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fmEscreve, fmLe } from '../mcp-tarefas-projetos/obsidian.js';
 
-// No Windows, sem esta variável o Node procura o executável na pasta atual antes do PATH: um git.exe dentro do repositório seria executado.
-process.env.NoDefaultCurrentDirectoryInExePath = '1';
-
 const PASTA = 'Segundo Cérebro';
 const CAMPOS = { resultado: 'Entregas', padrao: 'Padrões', decisao: 'Decisões', preferencia: 'Preferências', stack: 'Stack' };
 const CORES = { projetos: 0x56b4e9, preferencia: 0xe984ae, decisao: 0xf2ad59, padrao: 0xa98be9, stack: 0x55c9c4, resultado: 0x6cb987 };
@@ -68,8 +65,9 @@ function projetoDaSessao(cwd, projetos) {
   if (typeof cwd !== 'string' || !isAbsolute(cwd)) return null;
   let raiz = realpathSync(cwd);
   try {
-    const git = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'], {
-      cwd: raiz, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 1500,
+    // No Windows o Node procura o executável no cwd antes do PATH: com a pasta do Node no cwd, um git.exe do repositório não é executado.
+    const git = execFileSync('git', ['-C', raiz, 'rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'], {
+      cwd: dirname(process.execPath), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 1500,
     }).trim().split(/\r?\n/);
     raiz = realpathSync(basename(git[0]) === '.git' ? dirname(git[0]) : git[1]);
   } catch {}

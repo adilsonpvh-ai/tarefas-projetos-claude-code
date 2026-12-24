@@ -10,7 +10,7 @@
 | Anexo malicioso vindo de print | `criar_tarefa` não tem parâmetro de anexo: o MCP nunca lê arquivo do disco para o card | `tools.js` (`criar_tarefa`) |
 | Instrução maliciosa dentro do prompt de um card | Não mitigado no código: o prompt é executado pelo Claude como está. Quem escreve no cofre controla o prompt | — |
 | Comando arbitrário via git | `execFile` com argumentos em lista, sem shell | `tools.js` (`conferir_tarefa`) |
-| `git.exe` malicioso na pasta do repositório ou da sessão (o Windows procura na pasta atual antes do `PATH`) | O processo define `NoDefaultCurrentDirectoryInExePath` antes de abrir o git, então só vale o do `PATH`. Código novo que abra subprocesso em outro ponto de entrada precisa definir também | `tools.js`, `scripts/segundo-cerebro.mjs` |
+| `git.exe` malicioso na pasta do repositório ou da sessão (o Windows procura na pasta atual antes do `PATH`) | O git é aberto com o `cwd` na pasta do Node e recebe o repositório por `-C`, então só vale o do `PATH`. Código novo que abra subprocesso precisa fazer o mesmo | `tools.js`, `scripts/segundo-cerebro.mjs` |
 | Mod do plugin roda dentro do Claude Code, com as permissões do usuário | Só lê o resultado das ferramentas deste plugin a origem de cada mensagem (não o texto) e o uso de `/model` e `/effort`; só muda modelo e esforço da sessão principal; sem rede, arquivo ou processo (`claude plugin validate .` lista o que ele chama) | `hooks/register.ts` (ADR 0004) |
 
 ## Auth
