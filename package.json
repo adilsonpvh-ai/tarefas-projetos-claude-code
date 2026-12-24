@@ -7,7 +7,7 @@
     "mcp-tarefas-projetos": "mcp-tarefas-projetos/server.js"
   },
   "scripts": {
-    "test": "node --test mcp-tarefas-projetos/test.mjs",
+    "test": "node --test mcp-tarefas-projetos/test.mjs scripts/segundo-cerebro.test.mjs",
     "instalar-skill": "node scripts/instalar-skill.mjs"
   },
   "engines": {

@@ -168,6 +168,23 @@ Cada card traz uma IA recomendada (ex.: `Sonnet 5.5 · High`). Quando o Claude m
 - Outro roteador de modelos (ex.: AutoMode) pode passar por cima; o plugin avisa quando o modelo não confere.
 - No Codex a troca continua manual; no Antigravity a troca por card também é manual em `/model`, ou você pode usar o modo nativo `Orchestrator (Neon)` / `Orchestrator (Carbon)` (Planner + Executor).
 
+## Segundo Cérebro
+
+O Segundo Cérebro usa o mesmo cofre das tarefas. Ele consulta o índice do repositório e os aprendizados de outros projetos quando recebe uma solicitação, e registra decisões, padrões, preferências e stack ao concluir a entrega. A busca também inclui os títulos dos cards concluídos do plugin.
+
+Para configurar o cofre e os hooks pessoais do Codex e do Claude Code, informe o caminho do seu cofre:
+
+```powershell
+node scripts/segundo-cerebro.mjs instalar 'D:\cofre_projetos'
+```
+
+1. Abra uma nova sessão nos dois clientes. No Codex, use `/hooks` para revisar e confiar nos handlers `UserPromptSubmit` e `Stop` do Segundo Cérebro. O Codex exige essa aprovação inicial.
+2. No Obsidian, abra `Segundo Cérebro/Início.md`. No grafo, os grupos têm cores para projetos, entregas, decisões, padrões, preferências e stack.
+
+O primeiro uso em uma pasta de projeto cria o índice correspondente. Projetos já cadastrados no cofre aparecem desde a instalação. Para antecipar o índice de outro repositório, rode `node scripts/segundo-cerebro.mjs indexar <cofre> <projeto>`. O registro usa resumos da própria resposta, sem ler transcrições anteriores. A busca usa títulos, tópicos e resumos no cofre, e referências de `docs/INDEX.md` ou do README dos repositórios indexados.
+
+O instalador mantém as outras configurações e guarda os arquivos anteriores com o sufixo `.antes-segundo-cerebro.bak`. Para desativar a automação, remova os handlers com o caminho `segundo-cerebro/scripts/segundo-cerebro.mjs` de `~/.codex/hooks.json` e `~/.claude/settings.json`.
+
 ## Privacidade
 
 O plugin roda na sua máquina e só lê e grava arquivos na pasta do cofre que você configurou. Não usa rede, chave de API, telemetria nem servidor do autor. Quem escreve no cofre controla o prompt dos cards, que o Claude executa como está. `conferir_tarefa` só lê o git local. No Claude Code, o mod do plugin lê o resultado das ferramentas dele e a origem de cada mensagem (não o texto) para trocar modelo e nível.

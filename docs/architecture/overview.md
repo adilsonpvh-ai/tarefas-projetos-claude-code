@@ -10,6 +10,7 @@
 | `mcp-tarefas-projetos/queue.js` | `pickNext`: função pura que escolhe a próxima tarefa liberada. |
 | `skill/tarefas-projetos/SKILL.md` | Fluxo compartilhado entre Claude Code, Codex e Antigravity. Instalada como skill pessoal (ADR 0001 para o Claude Code). |
 | `hooks/register.ts` | Mod do Claude Code: troca modelo e esforço da sessão pela IA recomendada do card (ADR 0004). |
+| `scripts/segundo-cerebro.mjs` | Instala os hooks pessoais de início de solicitação e fim de resposta no Codex e Claude Code. Usa as siglas e os cards concluídos do mesmo cofre e grava memórias em `Segundo Cérebro/Projetos`. |
 | `.claude-plugin/` | `plugin.json` (MCP e `userConfig`) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`). |
 
 ## Dependências externas

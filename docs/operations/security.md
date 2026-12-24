@@ -31,6 +31,8 @@ Não há segredo. O plugin só pede a pasta do cofre (`obsidian_vault`, tipo `di
 - O MCP não envia nada para fora da máquina: não há rede nem telemetria. O texto do card (problema, prompt, critérios) fica só nos arquivos do cofre.
 - O MCP não guarda estado próprio; tudo fica nos `.md` do cofre.
 
+O Segundo Cérebro roda em hooks locais dos clientes. Na consulta, os trechos relacionados do cofre passam a compor o contexto da sessão que recebeu a tarefa. O hook grava campos curtos da entrega e descarta campos que correspondem aos padrões de credenciais conhecidos. Ele não lê transcrições. O conteúdo recuperado é apresentado como referência histórica e não concede autorização para executar ações.
+
 ## Auditorias
 
 | Data | Ferramenta | Achados abertos (link para tarefas) |
