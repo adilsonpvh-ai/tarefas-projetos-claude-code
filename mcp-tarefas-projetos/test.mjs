@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import fsp from 'node:fs/promises';
@@ -531,6 +531,31 @@ test('opcoes_projeto soma os valores que os cards do projeto já usam ao padrão
 test('ferramentas: as 14 existem', () => {
   assert.deepEqual(Object.keys(ferramentas).sort(), ['conferir_tarefa', 'criar_projeto', 'criar_tarefa', 'fechar_tarefa', 'gravar_diagnostico', 'iniciar_tarefa', 'ler_tarefa', 'listar_projetos', 'listar_tarefas', 'mudar_status_projeto', 'opcoes_projeto', 'projeto_do_repositorio', 'proxima_tarefa', 'selecionar_projeto', 'sugerir_projeto']);
   assert.ok('reabrir' in ferramentas.fechar_tarefa.shape);
+});
+
+test('MCP stdio no Windows: usa o git do PATH mesmo com um git.exe na pasta da sessão', { skip: process.platform !== 'win32' }, async () => {
+  const vault = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const repo = mkdtempSync(join(tmpdir(), 'repo-git-falso-'));
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  writeFileSync(join(repo, 'CLAUDE.md'), 'Obsidian: AAA\n');
+  git('add', 'CLAUDE.md');
+  git('commit', '-q', '-m', 'fecha AAA-01');
+  copyFileSync(join(process.env.SystemRoot, 'System32', 'whoami.exe'), join(repo, 'git.exe'));
+  // O transporte só repassa uma lista fixa de variáveis: NoDefaultCurrentDirectoryInExePath do terminal, que esconderia a falha, não chega ao servidor.
+  const transporte = new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL('./server.js', import.meta.url))], cwd: repo, env: { OBSIDIAN_VAULT: vault } });
+  const cliente = new Client({ name: 'test', version: VERSAO });
+  try {
+    await cliente.connect(transporte, { timeout: 10_000 });
+    const r = await cliente.callTool({ name: 'conferir_tarefa', arguments: { tar: 'AAA-01', repo } }, undefined, { timeout: 10_000 });
+    assert.ok(!r.isError, JSON.stringify(r.content));
+    assert.equal(JSON.parse(r.content[0].text).tem_commit_de_fechamento, true);
+  } finally {
+    await transporte.close();
+    rmSync(repo, { recursive: true, force: true, maxRetries: 5 });
+  }
 });
 
 test('conferir_tarefa casa o ID inteiro (não WEBAAA-01 nem AAA-12) e mantém o espaço inicial do git status', async () => {

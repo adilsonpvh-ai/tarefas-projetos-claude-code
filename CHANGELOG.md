@@ -1,5 +1,9 @@
 # Changelog
 
+## Em desenvolvimento
+
+- **`git.exe` da pasta do repositório não é mais executado.** No Windows, o servidor MCP e os hooks do Segundo Cérebro procuravam o `git` na pasta atual antes do `PATH`; um repositório com um `git.exe` próprio rodava esse arquivo ao abrir a sessão. Agora só vale o git do `PATH`. TPM-19.
+
 ## 4.14.0 · 2026-12-23
 
 - **Validação da distribuição.** A suíte do CI sobe o MCP por stdio, descobre as ferramentas e consulta uma fila vazia em cofre temporário. A documentação registra a validação por cliente e os passos de atualização e reversão. TPM-18.

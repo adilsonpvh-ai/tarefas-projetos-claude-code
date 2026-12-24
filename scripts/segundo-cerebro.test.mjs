@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -62,5 +62,27 @@ test('Segundo Cérebro instala os dois hooks e recupera uma decisão de outro pr
     assert.equal(existsSync(join(cofre, 'Segundo Cérebro', 'Início.md')), true);
   } finally {
     rmSync(raiz, { recursive: true, force: true });
+  }
+});
+
+test('hook no Windows: usa o git do PATH mesmo com um git.exe na pasta da sessão', { skip: process.platform !== 'win32' }, () => {
+  const raiz = mkdtempSync(join(tmpdir(), 'segundo-cerebro-git-'));
+  const cofre = join(raiz, 'cofre');
+  const repo = join(raiz, 'repo');
+  const sub = join(repo, 'sub');
+  try {
+    for (const pasta of [sub, join(cofre, 'Produto A')]) mkdirSync(pasta, { recursive: true });
+    writeFileSync(join(cofre, 'Produto A', '_projeto.md'), '---\nsigla: PROD\n---\n');
+    execFileSync('git', ['-C', repo, 'init', '-q']);
+    writeFileSync(join(repo, 'CLAUDE.md'), 'Obsidian: PROD\n');
+    copyFileSync(join(process.env.SystemRoot, 'System32', 'whoami.exe'), join(sub, 'git.exe'));
+    // O terminal pode já ter a variável, o que esconderia a falha.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'nodefaultcurrentdirectoryinexepath'));
+    const res = spawnSync(process.execPath, [instalador, 'hook', cofre, 'claude'], { cwd: sub, env, input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', cwd: sub, session_id: 's', prompt: 'teste' }), encoding: 'utf8', timeout: 10_000 });
+    assert.equal(res.status, 0, res.stderr);
+    // Só o git verdadeiro sobe de sub/ até a raiz do repositório, onde está a sigla.
+    assert.match(JSON.parse(res.stdout).hookSpecificOutput?.additionalContext ?? res.stdout, /Projeto: Produto A/);
+  } finally {
+    rmSync(raiz, { recursive: true, force: true, maxRetries: 5 });
   }
 });

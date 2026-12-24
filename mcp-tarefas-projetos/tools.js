@@ -8,6 +8,8 @@ import { basename, join, resolve } from 'node:path';
 import * as cofre from './obsidian.js';
 import { pickNext, bloqueios, orientacao, parseIA, detectarCliente } from './queue.js';
 
+// No Windows, sem esta variável o Node procura o executável na pasta atual antes do PATH: um git.exe dentro do repositório seria executado.
+process.env.NoDefaultCurrentDirectoryInExePath = '1';
 const run = promisify(execFile);
 
 let _clienteInfo = null;
