@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -45,13 +45,16 @@ test('Segundo Cérebro instala os dois hooks e recupera uma decisão de outro pr
     const primeira = hook('claude', 'UserPromptSubmit', origem, { prompt: 'validar stdio' }).hookSpecificOutput.additionalContext;
     assert.match(primeira, /PROD-01/);
     assert.doesNotMatch(primeira, /Prompt antigo e privado/);
-    const entrega = '<!-- segundo-cerebro {"titulo":"MCP stdio","resultado":"Teste de stdio aprovado","decisao":"Usar cofre fictício","topicos":"stdio Obsidian","padrao":"token=valor-secreto"} -->';
+    assert.doesNotMatch(primeira, /comentário HTML|<!--/);
+    const entrega = ['Teste de stdio aprovado no Obsidian. Usar cofre fictício. Contato pessoa@exemplo.com, CPF 123.456.789-09.', 'token=valor-secreto', 'Detalhe. '.repeat(40)].join('\n\n');
     assert.deepEqual(hook('claude', 'Stop', origem, { last_assistant_message: entrega }), {});
     assert.deepEqual(hook('claude', 'Stop', origem, { last_assistant_message: entrega }), {});
     const pasta = join(cofre, 'Segundo Cérebro', 'Projetos', 'PROD');
     const notas = readdirSync(pasta).filter((n) => n.startsWith('Registro-'));
     assert.equal(notas.length, 1);
-    assert.doesNotMatch(readFileSync(join(pasta, notas[0]), 'utf8'), /valor-secreto/);
+    const nota = readFileSync(join(pasta, notas[0]), 'utf8');
+    assert.match(nota, /Usar cofre fictício/);
+    assert.doesNotMatch(nota, /valor-secreto|pessoa@exemplo|123\.456/);
     const proxima = hook('codex', 'UserPromptSubmit', destino, { prompt: 'testar stdio no Obsidian em projeto novo' }).hookSpecificOutput.additionalContext;
     assert.match(proxima, /docs\/INDEX\.md/);
     assert.match(proxima, /Usar cofre fictício/);
@@ -59,8 +62,12 @@ test('Segundo Cérebro instala os dois hooks e recupera uma decisão de outro pr
     assert.doesNotMatch(solta, /Usar cofre fictício|PROD-01/);
     const historico = hook('codex', 'UserPromptSubmit', destino, { prompt: 'sincronização assíncrona' }).hookSpecificOutput.additionalContext;
     assert.match(historico, /Produto A · índice histórico README.md/);
-    assert.equal(hook('codex', 'Stop', destino, { last_assistant_message: 'Entrega pronta' }).decision, 'block');
-    assert.equal(hook('codex', 'Stop', destino, { last_assistant_message: 'Entrega pronta', stop_hook_active: true }).decision, undefined);
+    // Resposta curta é conversa e resumo com segredo é descartado: nenhum dos dois vira registro nem pede algo ao modelo.
+    const registros = () => readdirSync(join(cofre, 'Segundo Cérebro', 'Projetos'), { recursive: true }).filter((n) => n.includes('Registro-')).length;
+    for (const mensagem of ['Entrega pronta', `token=valor-secreto ${'x '.repeat(200)}`]) {
+      assert.deepEqual(hook('codex', 'Stop', destino, { last_assistant_message: mensagem }), {});
+    }
+    assert.equal(registros(), 1);
     assert.equal(existsSync(join(cofre, 'Segundo Cérebro', 'Início.md')), true);
   } finally {
     rmSync(raiz, { recursive: true, force: true });
@@ -101,12 +108,18 @@ test('Segundo Cérebro em cofre separado: lê os cards de um cofre e grava a mem
     writeFileSync(join(repo, 'CLAUDE.md'), 'Obsidian: PROD\n');
     const res = spawnSync(process.execPath, [instalador, 'instalar', cofre, raiz, memoria], { encoding: 'utf8' });
     assert.equal(res.status, 0, res.stderr);
-    const hook = (nome, campos) => JSON.parse(spawnSync(process.execPath, [instalador, 'hook', cofre, 'claude'], { input: JSON.stringify({ hook_event_name: nome, cwd: repo, session_id: 's', ...campos }), encoding: 'utf8', timeout: 10_000 }).stdout);
+    // O mapa de cofres fica no perfil: o hook roda com o perfil de teste como pasta pessoal.
+    const env = { ...process.env, HOME: raiz, USERPROFILE: raiz };
+    const hook = (nome, campos) => JSON.parse(spawnSync(process.execPath, [instalador, 'hook', cofre, 'claude'], { env, input: JSON.stringify({ hook_event_name: nome, cwd: repo, session_id: 's', ...campos }), encoding: 'utf8', timeout: 10_000 }).stdout);
+    const mapa = join(raiz, '.codex', 'segundo-cerebro', 'cofres.json');
+    const apontar = (alvo) => writeFileSync(mapa, JSON.stringify({ [realpathSync(cofre)]: alvo }));
 
+    // Um arquivo plantado no cofre das tarefas não redireciona a memória.
+    writeFileSync(join(cofre, '.obsidian', 'segundo-cerebro.json'), JSON.stringify({ cofre: repo }));
     const contexto = hook('UserPromptSubmit', { prompt: 'validar stdio' }).hookSpecificOutput.additionalContext;
     assert.match(contexto, /PROD-01/);
-    assert.match(contexto, /Cofre da memória: /);
-    assert.deepEqual(hook('Stop', { last_assistant_message: '<!-- segundo-cerebro {"resultado":"ok"} -->' }), {});
+    assert.match(contexto, /Cofre da memória: .*memoria/);
+    assert.deepEqual(hook('Stop', { last_assistant_message: `Entrega registrada no cofre separado. ${'Detalhe. '.repeat(40)}` }), {});
     const pasta = join(memoria, 'Segundo Cérebro', 'Projetos', 'PROD');
     assert.equal(readdirSync(pasta).filter((n) => n.startsWith('Registro-')).length, 1);
     assert.match(readFileSync(join(pasta, '_memoria.md'), 'utf8'), /obsidian:\/\/open\?path=/);
@@ -115,12 +128,12 @@ test('Segundo Cérebro em cofre separado: lê os cards de um cofre e grava a mem
 
     // Caminho de rede (aqui, a própria pasta escrita com prefixo duplo) e pasta que não é cofre são recusados.
     for (const alvo of [process.platform === 'win32' ? `\\\\?\\${memoria}` : `/${memoria}`, repo]) {
-      writeFileSync(join(cofre, '.obsidian', 'segundo-cerebro.json'), JSON.stringify({ cofre: alvo }));
+      apontar(alvo);
       assert.match(hook('UserPromptSubmit', { prompt: 'validar stdio' }).systemMessage ?? '', /falha local/, alvo);
     }
     assert.equal(existsSync(join(repo, 'Segundo Cérebro')), false);
-    writeFileSync(join(cofre, '.obsidian', 'segundo-cerebro.json'), JSON.stringify({ cofre: memoria }));
 
+    apontar(memoria);
     rmSync(memoria, { recursive: true, force: true });
     assert.match(hook('UserPromptSubmit', { prompt: 'validar stdio' }).systemMessage, /falha local/);
     assert.equal(existsSync(join(cofre, 'Segundo Cérebro')), false);

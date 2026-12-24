@@ -12,7 +12,8 @@ const CORES = { projetos: 0x56b4e9, preferencia: 0xe984ae, decisao: 0xf2ad59, pa
 const MARCADOR = 'segundo-cerebro';
 const MINIMO_OUTRO_PROJETO = 2; // uma palavra solta em comum trazia memória sem relação
 const REDE = /^[/\\]{2}/;
-const PEDIDO_STOP = 'Segundo Cérebro · finalize o registro automático.';
+// shortcut: o registro é o primeiro parágrafo da resposta e resposta curta conta como conversa; se entrar ruído, ajuste o mínimo.
+const MINIMO_ENTREGA = 300;
 const PALAVRAS_COMUNS = new Set('aqui como com das dos essa esse esta este fazer foi para pela pelo por projeto quando que quero sem sobre tarefa uma use usar the and for from this with'.split(' '));
 const id = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 const normal = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -46,13 +47,14 @@ function subpasta(raiz, ...partes) {
   return raiz;
 }
 
-// A memória pode ficar em outro cofre, apontado por <cofre>/.obsidian/segundo-cerebro.json; sem o arquivo, fica no das tarefas.
-const ponteiro = (cofre) => join(cofre, '.obsidian', `${MARCADOR}.json`);
+// A memória pode ficar em outro cofre. O mapa "cofre das tarefas -> cofre da memória" fica no perfil,
+// para que quem só escreve no cofre não consiga redirecionar a memória. Sem entrada, ela fica no cofre das tarefas.
+const ponteiros = (perfil) => join(perfil, '.codex', MARCADOR, 'cofres.json');
 
-function cofreDoCerebro(cofre) {
-  const texto = ler(ponteiro(cofre));
-  if (!texto) return cofre;
-  const destino = JSON.parse(texto).cofre;
+function cofreDoCerebro(cofre, perfil = homedir()) {
+  const texto = ler(ponteiros(perfil));
+  const destino = texto ? Object.entries(JSON.parse(texto)).find(([origem]) => caminhosIguais(origem, cofre))?.[1] : undefined;
+  if (destino === undefined) return cofre;
   // Caminho de rede é recusado antes de tocar no disco: no Windows, só consultar \\servidor já envia a credencial.
   // Destino sumido também é erro: cair no cofre das tarefas espalharia a memória nos dois.
   if (typeof destino !== 'string' || !isAbsolute(destino) || REDE.test(destino) || !estado(destino)?.isDirectory() || !estado(join(destino, '.obsidian'))?.isDirectory()) throw Error('Cofre do Segundo Cérebro inválido.');
@@ -154,16 +156,14 @@ function iniciarCofre(cofre) {
   return brain;
 }
 
-function interpretar(mensagem) {
-  const bloco = typeof mensagem === 'string' && mensagem.match(/<!-- segundo-cerebro\s+([^]*?)\s*-->\s*$/);
-  if (!bloco || bloco[1].length > 2400) return null;
-  try {
-    const dados = JSON.parse(bloco[1]);
-    if (dados.ignorar === true) return { ignorar: true };
-    const campos = Object.fromEntries(Object.keys(CAMPOS).map((campo) => [campo, textoSeguro(dados[campo])]).filter(([, valor]) => valor));
-    if (!campos.resultado) return null;
-    return { titulo: textoSeguro(dados.titulo, 100) || 'Entrega registrada', topicos: textoSeguro(dados.topicos, 130), escopo: dados.escopo === 'global' && campos.preferencia ? 'global' : 'projeto', ...campos };
-  } catch { return null; }
+// O resumo sai da própria resposta: nada é pedido ao modelo, então nada extra aparece na tela.
+function resumir(mensagem) {
+  if (typeof mensagem !== 'string') return '';
+  const texto = mensagem.replace(/<!--[^]*?-->|```[^]*?```/g, '').trim();
+  if (texto.length < MINIMO_ENTREGA) return '';
+  const paragrafo = texto.split(/\r?\n\s*\r?\n/).map((p) => p.trim()).find((p) => /^[\p{L}\p{N}]/u.test(p)) ?? '';
+  // E-mail e CPF não vão para a memória; segredo conhecido descarta o parágrafo inteiro (textoSeguro).
+  return textoSeguro(paragrafo.replace(/[^\s@]+@[^\s@]+\.\w+|\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '…'));
 }
 
 function pastaDoProjeto(brain, cofre, { chave, nome, cadastrado }, local = {}) {
@@ -187,7 +187,7 @@ export function evento(cofre, cliente, dados) {
   const destino = cofreDoCerebro(cofre);
   const brain = iniciarCofre(destino);
   if (dados.hook_event_name === 'UserPromptSubmit') {
-    if (typeof dados.prompt !== 'string' || dados.prompt.startsWith(PEDIDO_STOP)) return {};
+    if (typeof dados.prompt !== 'string') return {};
     const local = contextoLocal(projeto);
     pastaDoProjeto(brain, cofre, projeto, local);
     const achados = buscar(brain, cofre, projetos, projeto, dados.prompt.slice(0, 4000));
@@ -199,20 +199,13 @@ export function evento(cofre, cliente, dados) {
         local.stack && `Stack cadastrada: ${local.stack}`,
         destino !== cofre && `Cofre da memória: ${destino}`,
         achados.length && `Memórias relacionadas:\n${achados.join('\n')}`,
-        'Ao concluir esta resposta, acrescente ao fim um comentário HTML invisível para o registro local: <!-- segundo-cerebro {"titulo":"entrega","resultado":"o que foi validado e o resultado","topicos":"termos de busca","padrao":"lição reutilizável","decisao":"decisão e motivo","preferencia":"preferência explícita","stack":"stack confirmada"} -->. Use JSON em uma linha. Omita campos sem evidência. Use escopo "global" só para preferência explicitamente geral. Exclua credenciais, dados pessoais, transcrições e conteúdo privado de clientes. Para conversa ou confirmação sem entrega, use <!-- segundo-cerebro {"ignorar":true} -->.',
       ].filter(Boolean).join('\n\n'),
     } };
   }
 
-  let memoria = interpretar(dados.last_assistant_message);
-  if (memoria?.ignorar) return {};
-  if (!memoria && !dados.stop_hook_active && dados.last_assistant_message) {
-    return { decision: 'block', reason: `${PEDIDO_STOP} Preserve a resposta e acrescente ao final o comentário HTML <!-- segundo-cerebro {"titulo":"entrega","resultado":"resultado confirmado","topicos":"termos de busca"} -->. Inclua padrao, decisao, preferencia e stack apenas quando comprovados. Não inclua segredos nem dados pessoais. Para conversa sem entrega, use <!-- segundo-cerebro {"ignorar":true} -->.` };
-  }
-  if (!memoria) {
-    if (!dados.last_assistant_message) return {};
-    memoria = { titulo: 'Execução sem resumo', resultado: 'Turno encerrado sem aprendizado estruturado.', escopo: 'projeto' };
-  }
+  const resultado = resumir(dados.last_assistant_message);
+  if (!resultado) return {};
+  const memoria = { titulo: textoSeguro(resultado, 100), resultado, escopo: 'projeto' };
   const pasta = pastaDoProjeto(brain, cofre, projeto);
   const registro = { ...memoria, projeto: projeto.nome, cliente, registrado: new Date().toISOString(), tags: Object.keys(CAMPOS).filter((campo) => memoria[campo]).map((campo) => `${MARCADOR}/${campo}`) };
   const chave = id(JSON.stringify([cliente, dados.session_id, dados.turn_id ?? id(dados.last_assistant_message), memoria]));
@@ -252,8 +245,13 @@ function instalar(cofre, perfil, cerebro) {
     const fonte = readFileSync(origem, 'utf8').replace("from '../mcp-tarefas-projetos/obsidian.js'", "from '../mcp-tarefas-projetos/obsidian.mjs'");
     writeFileSync(alvo, fonte, { mode: 0o600 });
   }
-  if (cerebro) atualizarJson(ponteiro(cofre), (cfg) => { cfg.cofre = cerebro; });
-  const destinoDoCerebro = cofreDoCerebro(cofre);
+  if (cerebro) {
+    atualizarJson(ponteiros(perfil), (cfg) => {
+      for (const origem of Object.keys(cfg)) if (caminhosIguais(origem, cofre)) delete cfg[origem];
+      cfg[cofre] = cerebro;
+    });
+  }
+  const destinoDoCerebro = cofreDoCerebro(cofre, perfil);
   const brain = iniciarCofre(destinoDoCerebro);
   for (const p of catalogo(cofre)) {
     const projeto = { chave: p.sigla, nome: textoSeguro(p.nome ?? p.pasta, 80), cadastrado: p };
