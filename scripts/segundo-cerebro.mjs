@@ -11,6 +11,7 @@ const CAMPOS = { resultado: 'Entregas', padrao: 'Padrões', decisao: 'Decisões'
 const CORES = { projetos: 0x56b4e9, preferencia: 0xe984ae, decisao: 0xf2ad59, padrao: 0xa98be9, stack: 0x55c9c4, resultado: 0x6cb987 };
 const MARCADOR = 'segundo-cerebro';
 const MINIMO_OUTRO_PROJETO = 2; // uma palavra solta em comum trazia memória sem relação
+const REDE = /^[/\\]{2}/;
 const PEDIDO_STOP = 'Segundo Cérebro · finalize o registro automático.';
 const PALAVRAS_COMUNS = new Set('aqui como com das dos essa esse esta este fazer foi para pela pelo por projeto quando que quero sem sobre tarefa uma use usar the and for from this with'.split(' '));
 const id = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16);
@@ -52,9 +53,12 @@ function cofreDoCerebro(cofre) {
   const texto = ler(ponteiro(cofre));
   if (!texto) return cofre;
   const destino = JSON.parse(texto).cofre;
-  // Destino sumido é erro: cair no cofre das tarefas espalharia a memória nos dois.
-  if (typeof destino !== 'string' || !isAbsolute(destino) || !estado(destino)?.isDirectory()) throw Error('Cofre do Segundo Cérebro inválido.');
-  return realpathSync(destino);
+  // Caminho de rede é recusado antes de tocar no disco: no Windows, só consultar \\servidor já envia a credencial.
+  // Destino sumido também é erro: cair no cofre das tarefas espalharia a memória nos dois.
+  if (typeof destino !== 'string' || !isAbsolute(destino) || REDE.test(destino) || !estado(destino)?.isDirectory() || !estado(join(destino, '.obsidian'))?.isDirectory()) throw Error('Cofre do Segundo Cérebro inválido.');
+  const real = realpathSync(destino);
+  if (REDE.test(real)) throw Error('Cofre do Segundo Cérebro inválido.');
+  return real;
 }
 
 function criarNota(arquivo, texto) {
@@ -234,6 +238,8 @@ function atualizarJson(arquivo, alterar) {
 
 function instalar(cofre, perfil, cerebro) {
   if ([cofre, cerebro].some((pasta) => pasta && !estado(join(pasta, '.obsidian'))?.isDirectory())) throw Error('Selecione a pasta de um cofre Obsidian existente.');
+  // Antes de gravar o ponteiro: um destino recusado faria todo hook falhar.
+  if (cerebro && REDE.test(cerebro)) throw Error('Cofre da memória em caminho de rede não é aceito.');
   const codex = subpasta(perfil, '.codex');
   const claude = subpasta(perfil, '.claude');
   const destino = subpasta(codex, MARCADOR);
@@ -251,7 +257,7 @@ function instalar(cofre, perfil, cerebro) {
   const brain = iniciarCofre(destinoDoCerebro);
   for (const p of catalogo(cofre)) {
     const projeto = { chave: p.sigla, nome: textoSeguro(p.nome ?? p.pasta, 80), cadastrado: p };
-    const local = typeof p.origem === 'string' && isAbsolute(p.origem) && !/^[/\\]{2}/.test(p.origem) && estado(p.origem)?.isDirectory()
+    const local = typeof p.origem === 'string' && isAbsolute(p.origem) && !REDE.test(p.origem) && estado(p.origem)?.isDirectory()
       ? contextoLocal({ ...projeto, raiz: p.origem })
       : { stack: textoSeguro(p.stack, 150) };
     pastaDoProjeto(brain, cofre, projeto, local);

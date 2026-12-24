@@ -113,6 +113,14 @@ test('Segundo Cérebro em cofre separado: lê os cards de um cofre e grava a mem
     assert.equal(existsSync(join(memoria, '.obsidian', 'graph.json')), true);
     assert.equal(existsSync(join(cofre, 'Segundo Cérebro')), false);
 
+    // Caminho de rede (aqui, a própria pasta escrita com prefixo duplo) e pasta que não é cofre são recusados.
+    for (const alvo of [process.platform === 'win32' ? `\\\\?\\${memoria}` : `/${memoria}`, repo]) {
+      writeFileSync(join(cofre, '.obsidian', 'segundo-cerebro.json'), JSON.stringify({ cofre: alvo }));
+      assert.match(hook('UserPromptSubmit', { prompt: 'validar stdio' }).systemMessage ?? '', /falha local/, alvo);
+    }
+    assert.equal(existsSync(join(repo, 'Segundo Cérebro')), false);
+    writeFileSync(join(cofre, '.obsidian', 'segundo-cerebro.json'), JSON.stringify({ cofre: memoria }));
+
     rmSync(memoria, { recursive: true, force: true });
     assert.match(hook('UserPromptSubmit', { prompt: 'validar stdio' }).systemMessage, /falha local/);
     assert.equal(existsSync(join(cofre, 'Segundo Cérebro')), false);
