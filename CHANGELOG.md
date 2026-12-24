@@ -1,6 +1,6 @@
 # Changelog
 
-## Em desenvolvimento
+## 4.14.0 · 2026-12-23
 
 - **Validação da distribuição.** A suíte do CI sobe o MCP por stdio, descobre as ferramentas e consulta uma fila vazia em cofre temporário. A documentação registra a validação por cliente e os passos de atualização e reversão. TPM-18.
 - **Falha no meio não estraga o cofre.** Cada nota é gravada de uma vez (temporário e troca), a mudança de status move antes de gravar e desfaz o movimento se a gravação falhar, e um arquivo preso no Windows é tentado de novo. `criar_tarefa` passa a atualizar o progresso e tira o projeto de "Concluído" quando há card pendente; se o resumo falhar, o card fica e `mudar_status_projeto` recalcula o andamento. TPM-17.
@@ -10,7 +10,6 @@
 - **Consultas não mexem no cofre.** Listar, ler, consultar a próxima tarefa e calcular o progresso não movem mais notas nem criam pastas; só a transição de status move o card. Nota fora da pasta do status continua visível e pode ser arrastada à mão. Substitui a organização automática da 4.6.0. TPM-13.
 - **Propriedades do Obsidian preservadas.** Iniciar ou fechar card e mudar o status do projeto trocam só as linhas das propriedades do MCP: `tags` em lista, campos próprios e comentários não somem mais. Propriedade do MCP em formato ambíguo é recusada, com arquivo e chave, antes de gravar. TPM-12.
 - **ID de card exclusivo entre processos.** `criar_tarefa` reserva o número em `<projeto>/.reservas/` antes de gravar o card: criações simultâneas não repetem ID, e criação interrompida só deixa um número pulado. Número de card apagado à mão não é reaproveitado. ID que já está em dois arquivos é recusado, com os nomes deles, antes de qualquer alteração. TPM-11.
-- **4.13.0 · modelo e nível automáticos no Claude Code.** Um mod do plugin aplica a IA recomendada do card quando a pessoa responde "ok" e solta ao fechar; `/model` e `/effort` vencem. O esqueleto de prompt da skill perdeu os parênteses nos títulos, que o `criar_tarefa` recusava.
 - O Codex local usa o MCP existente por repositório, com a mesma skill e recomendações de modelo e esforço da família GPT. O README descreve a descoberta com `find-skills` e a instalação a partir de um clone autorizado.
 - Suporte ao Antigravity: `parseIA` e `orientacao` aceitam modelos Gemini (`Gemini 4 Hydrogen/Carbon/Neon`, `Gemini 2.5 Pro`, etc.), `Orchestrator (Neon)/(Carbon)` e `ia_recomendada` multi-cliente (`Sonnet 5.5 · High | GPT-6.2 Sol · High | Gemini 4 Neon · High`), filtrando a exibição automaticamente para mostrar somente a recomendação do cliente em uso (via handshake MCP `clientInfo` ou `TAREFAS_CLIENTE`, com equivalência automática em cards antigos de um único cliente); `projeto_do_repositorio` e o escopo da sessão leem `Obsidian: SIGLA` também em `GEMINI.md`, `scripts/instalar-skill.mjs` ganha `--antigravity` (`~/.agents/skills/tarefas-projetos/`, mesmo destino do Skills CLI), a skill cobre o fluxo Planner → Executor do Orchestrator e o README documenta `mcp_config.json`, `find-skills` e `npx skills ... -a antigravity`.
 
