@@ -2,6 +2,7 @@
 
 ## Em desenvolvimento
 
+- **Validação da distribuição.** A suíte do CI sobe o MCP por stdio, descobre as ferramentas e consulta uma fila vazia em cofre temporário. A documentação registra a validação por cliente e os passos de atualização e reversão. TPM-18.
 - **Falha no meio não estraga o cofre.** Cada nota é gravada de uma vez (temporário e troca), a mudança de status move antes de gravar e desfaz o movimento se a gravação falhar, e um arquivo preso no Windows é tentado de novo. `criar_tarefa` passa a atualizar o progresso e tira o projeto de "Concluído" quando há card pendente; se o resumo falhar, o card fica e `mudar_status_projeto` recalcula o andamento. TPM-17.
 - **Gravar exige saber de qual projeto é.** Marcadores `Obsidian:` diferentes em `CLAUDE.md`, `AGENTS.md` e `GEMINI.md` recusam ler e gravar. Sessão sem projeto próprio passa a gravar só no projeto escolhido pela ferramenta nova `selecionar_projeto` (`confirmado: true`), e `iniciar_tarefa` exige sessão vinculada ao projeto do card. TPM-16.
 - **Concluída só com evidência no git.** `fechar_tarefa` com CONCLUIDA agora exige `repo` e um commit alcançável do HEAD com `fecha SIGLA-N`, ou `sem_commit: true`; antes, sem `repo` fechava com aviso, e commit de outra branch ou simples menção ao ID bastava. `conferir_tarefa` passa a listar só os commits do HEAD. TPM-15.

@@ -8,6 +8,9 @@ import fsp from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { pickNext, orientacao, parseIA, detectarCliente } from './queue.js';
 import * as cofre from './obsidian.js';
 import { ferramentas, definirCliente } from './tools.js';
@@ -45,6 +48,39 @@ const arqDe = (dir, pasta, id) => {
 // As sessões de teste não têm projeto próprio: gravar exige selecionar o projeto antes.
 const seleciona = (projeto) => ferramentas.selecionar_projeto.fn({ projeto, confirmado: true });
 const criaCard = async (projeto, o) => { await seleciona(projeto); return ferramentas.criar_tarefa.fn({ projeto, ...dadosCard(o) }); };
+
+test('MCP stdio: descobre ferramentas e consulta uma fila vazia no cofre temporário', async () => {
+  const vault = mkdtempSync(join(tmpdir(), 'cofre-stdio-'));
+  const cliente = new Client({ name: 'test', version: VERSAO });
+  const transporte = new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL('./server.js', import.meta.url))],
+    cwd: vault,
+    env: { OBSIDIAN_VAULT: vault },
+  });
+  const opcoes = { timeout: 10_000 };
+  try {
+    await cliente.connect(transporte, opcoes);
+    assert.deepEqual(cliente.getServerVersion(), { name: 'tarefas-projetos', version: VERSAO });
+    const { tools } = await cliente.listTools({}, opcoes);
+    assert.deepEqual(tools.map(({ name }) => name).sort(), Object.keys(ferramentas).sort());
+    const projeto = join(vault, 'Projeto stdio');
+    mkdirSync(projeto);
+    writeFileSync(join(projeto, '_projeto.md'), '---\nsigla: STDIO\n---\n');
+    const resultado = await cliente.callTool({ name: 'proxima_tarefa', arguments: { projeto: 'STDIO' } }, undefined, opcoes);
+    assert.ok(!resultado.isError, JSON.stringify(resultado.content));
+    const fila = JSON.parse(resultado.content[0].text);
+    assert.equal(fila.projeto, 'Projeto stdio');
+    assert.equal(fila.proxima, null);
+    assert.equal(fila.progresso, '0 de 0');
+  } finally {
+    try {
+      await transporte.close();
+    } finally {
+      rmSync(vault, { recursive: true, force: true });
+    }
+  }
+});
 
 test('parseDeps e parseTar leem o ID do card', () => {
   assert.deepEqual(cofre.parseDeps('Depende de: APP-14 e APP-15. Não muda o banco.\n# x\nDepende de: APP-14 (barra)'), ['APP-14', 'APP-15']);
