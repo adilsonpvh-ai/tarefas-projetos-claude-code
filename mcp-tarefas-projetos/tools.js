@@ -35,7 +35,7 @@ const tool = (name, description, shape, fn) => tool0(name, description, shape, !
 const avisoIgnoradas = (ids) => (ids.length ? { dependencias_ignoradas: ids } : {});
 
 const iaShape = z.string(); // formato "<Modelo> · <Nível>" (um cliente ou vários separados por " | "), conferido por exigeIA
-const formatoIA = 'Use "<Modelo> · <Nível>" para um cliente ou os três separados por " | ", ex.: "Sonnet 5.5 · High | GPT-6.2 Sol · High | Gemini 4 Neon · High" (famílias Claude, GPT e Gemini; nível: Low, Medium, High, XHigh ou Max).';
+const formatoIA = 'Use "<Modelo> · <Nível>" para um cliente ou os três separados por " | ", ex.: "Sonnet 5.5 · High | GPT-6.2 Sol · High | Gemini 4 Neon · High" (famílias Claude, GPT e Gemini/Orchestrator; nível: Low, Medium, High, XHigh ou Max).';
 const exigeIA = (v) => { if (!parseIA(v).ok) throw new Error(`IA recomendada inválida ("${v ?? ''}"). ${formatoIA}`); };
 
 // Portão: o prompt de um card "A fazer" só sai de iniciar_tarefa (depois do ok do usuário); ler_tarefa e proxima_tarefa devolvem só a orientação.

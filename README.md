@@ -148,7 +148,7 @@ Faça a configuração do MCP do cliente em seguida (passo 4 no Codex ou passo 5
 
    `OBSIDIAN_VAULT` pode ficar em branco se o cofre estiver aberto no Obsidian. `TAREFAS_CLIENTE` é opcional (o servidor tenta identificar o cliente pelo handshake MCP `initialize`, mas defini-lo como `"antigravity"` garante que a ficha exiba sempre apenas a recomendação Gemini). Em configuração global, o escopo da sessão depende da pasta de trabalho (`cwd`) em que o Antigravity inicia o servidor MCP; confirme `pasta_da_sessao` ao rodar `projeto_do_repositorio`. Sem vínculo com o repositório, `iniciar_tarefa` é recusado e as gravações exigem `selecionar_projeto`; para vincular, configure o servidor por workspace com `cwd` na raiz do repositório.
 3. Opcional: para redação de prompts dos cards com `prompt-master`, instale a cópia empacotada no repositório com `npx skills add ./skills/prompt-master --skill prompt-master -a antigravity -g`.
-4. Abra uma nova sessão no repositório do sistema e peça: "qual é a próxima tarefa?". Para vincular explicitamente o repositório ao projeto do cofre, adicione uma linha `Obsidian: SIGLA` ao `GEMINI.md` ou `AGENTS.md` da raiz do projeto.
+4. Abra uma nova sessão no repositório do sistema e peça: "qual é a próxima tarefa?". Para vincular explicitamente o repositório ao projeto do cofre, adicione uma linha `Obsidian: SIGLA` ao `GEMINI.md` ou `AGENTS.md` da raiz do projeto. Quem usa o modo nativo `Orchestrator (Neon)` ou `Orchestrator (Carbon)` (Planner + Executor) pode manter a sessão nele em cards leves e médios sem precisar trocar o modelo em `/model`.
 
 ## Usar
 
@@ -166,7 +166,7 @@ Cada card traz uma IA recomendada (ex.: `Sonnet 5.5 · High`). Quando o Claude m
 - Se você responder outra coisa que não "ok", só essa resposta roda no modelo do card.
 - Trocar de modelo no meio da sessão regrava o cache do prompt, o que tem custo.
 - Outro roteador de modelos (ex.: AutoMode) pode passar por cima; o plugin avisa quando o modelo não confere.
-- No Codex e no Antigravity a troca continua manual.
+- No Codex a troca continua manual; no Antigravity a troca por card também é manual em `/model`, ou você pode usar o modo nativo `Orchestrator (Neon)` / `Orchestrator (Carbon)` (Planner + Executor).
 
 ## Privacidade
 

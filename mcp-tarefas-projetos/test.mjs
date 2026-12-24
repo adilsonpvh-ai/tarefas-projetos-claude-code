@@ -157,6 +157,10 @@ test('parseIA exige modelo conhecido e nível válido', () => {
   assert.equal(parseIA('Gemini 4 Carbon · Medium').ok, true);
   assert.equal(parseIA('Gemini 4 Hydrogen · Low').ok, true);
   assert.equal(parseIA('Gemini 2.5 Pro · High').ok, true);
+  assert.equal(parseIA('Orchestrator (Neon) · High').cliente, 'antigravity');
+  assert.equal(parseIA('Orchestrator (Carbon) · Medium').cliente, 'antigravity');
+  assert.equal(parseIA('Orchestrator (Neon) · High', 'claude').texto, 'Opus 5.6 · High');
+  assert.equal(parseIA('Orchestrator (Carbon) · Medium', 'claude').texto, 'Sonnet 5.5 · Medium');
   const codex = orientacao({ tar: 'APP-01', nome: 'Card Codex', ia_recomendada: 'GPT-6 · High' });
   assert.deepEqual(codex.comandos_para_trocar, ['/model']);
   assert.match(codex.apresentar, /seletor do Codex/);
@@ -165,7 +169,7 @@ test('parseIA exige modelo conhecido e nível válido', () => {
   assert.deepEqual(agy.comandos_para_trocar, ['/model']);
   assert.match(agy.apresentar, /seletor do Antigravity/);
   assert.doesNotMatch(agy.apresentar, /\/effort/);
-  for (const v of ['Opus', 'Sonnet 5.5 · alto', 'GPT · High', 'Gemini · High', 'Gemini 4 Neon · forte', 'Sonnet 5.5 · High | invalido', '', null]) assert.equal(parseIA(v).ok, false, String(v));
+  for (const v of ['Opus', 'Sonnet 5.5 · alto', 'GPT · High', 'Gemini · High', 'Orchestrator · High', 'Gemini 4 Neon · forte', 'Sonnet 5.5 · High | invalido', '', null]) assert.equal(parseIA(v).ok, false, String(v));
 });
 
 test('ia_recomendada multi-cliente e cards antigos exibem somente a recomendação do cliente atual', async () => {

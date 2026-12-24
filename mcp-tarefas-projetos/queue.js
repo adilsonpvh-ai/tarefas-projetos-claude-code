@@ -88,7 +88,7 @@ function parseUmaIA(entrada) {
   const n = nivel.toLowerCase();
   const claude = MODELOS.includes(m);
   const codex = /^gpt-\d+(?:\.\d+)*(?:-[a-z0-9]+)*$/.test(m);
-  const antigravity = /^gemini(?:\s+\d+(?:\.\d+)*)?(?:\s+[a-z0-9-]+)+$/i.test(modelo);
+  const antigravity = /^(?:gemini(?:\s+\d+(?:\.\d+)*)?(?:\s+[a-z0-9-]+)+|orchestrator(?:\s*\((?:neon|carbon)\)|\s+(?:neon|carbon)))$/i.test(modelo);
   const ok = (claude || codex || antigravity) && NIVEIS.includes(n);
   const cliente = !ok ? null : claude ? 'claude' : codex ? 'codex' : 'antigravity';
   return { ok, cliente, modelo, nivel, texto: ok ? `${modelo} · ${nivel}` : '', comandos: ok ? comandosPara(cliente, modelo, nivel) : [] };
