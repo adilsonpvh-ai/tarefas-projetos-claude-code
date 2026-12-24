@@ -6,12 +6,12 @@
 |---|---|---|
 | Prints por card | não suportado; `criar_tarefa` não tem o parâmetro `prints` (anexe à mão no Obsidian) | `tools.js` (`criar_tarefa`) |
 | Prompt do card | mínimo 200 caracteres e as 9 seções do esqueleto | `tools.js` (`criar_tarefa`) |
-| Corpo do card | um arquivo `SIGLA-NN - Título.md`, gravado com um `writeFile` só | `obsidian.js` (`buildBody`, `reescreve`) |
+| Corpo do card | um arquivo `SIGLA-NN - Título.md`, gravado de uma vez | `obsidian.js` (`buildBody`, `criaNota`, `gravaNota`) |
 | Número do card | maior número entre os cards e as reservas + 1, reservado de forma exclusiva em `.reservas/<número>`; reserva de criação interrompida deixa o número pulado | `obsidian.js` (`reservaNumero`) |
 | Sigla do projeto | 2 a 12 letras ou números maiúsculos, começando por letra | `obsidian.js` (`createProject`) |
 | Saída do git lida | até 4 MB | `tools.js` (`conferir_tarefa`) |
 
-Não há requisito de latência ou volume definido. Não há rede: nenhum tempo limite nem retentativa.
+Não há requisito de latência ou volume definido. Não há rede nem tempo limite. A única retentativa é a de renomear arquivo preso por outro programa (`EPERM`, `EACCES`, `EBUSY`): até 5 tentativas, 750 ms de espera somada (`renomeia` em `obsidian.js`).
 
 ## Contratos de fronteira
 
@@ -35,7 +35,9 @@ Cada projeto é uma pasta com o nome do sistema; `\ / : * ? " < > |` no nome vir
 
 **Nota fora da pasta do status** (status mudado à mão no Obsidian, ou card de versão antiga na raiz): o MCP acha o card na raiz e nas 4 subpastas, usa o status do frontmatter e nenhuma consulta move ou reescreve nada. Para corrigir, arraste a nota no Obsidian para a pasta do status; a próxima transição feita pelo MCP (`iniciar_tarefa`, `fechar_tarefa`) também a move.
 
-**`_projeto.md`:** frontmatter com `nome`, `sigla`, `status` (`Em análise`, `Prompts entregues`, `Em correção`, `Concluído`), `origem`, `stack`, `ferramenta_destino`, `analisado_em`. Não há ferramenta que mude o status do projeto: edita-se à mão no Obsidian.
+**`_projeto.md`:** frontmatter com `nome`, `sigla`, `status` (`Em análise`, `Prompts entregues`, `Em correção`, `Concluído`), `origem`, `stack`, `ferramenta_destino`, `analisado_em`. `criar_tarefa` e `fechar_tarefa` acertam `status`, `progresso` e `atualizado_em` pelos cards; `mudar_status_projeto` grava o status escolhido (regras em `fluxos.md`).
+
+**Gravação atômica:** cada nota é escrita num temporário na mesma pasta (`<nota>.<8 hex>.tmp`) e só então publicada: `rename` ao regravar, `link` ao criar. Em sistema de arquivos sem hard link, a criação grava direto no destino com `wx` e apaga o que ficar pela metade; nesse caso, encerrar o processo no meio pode deixar um card incompleto.
 
 **`SIGLA-NN - Título.md` (card):** frontmatter com `nome`, `status` (um dos 4 de `fluxos.md`), `severidade`, `area`, `especialista`, `prompt_tipo`, `ia_recomendada` (um cliente ou os três separados por ` | `; o MCP devolve e apresenta somente a recomendação do cliente atual da sessão, com equivalência automática em cards antigos), `onde`. Corpo, nesta ordem:
 
@@ -71,8 +73,10 @@ Card sem lista de critérios legível: `fechar_tarefa` recusa CONCLUIDA.
 | `selecionar_projeto` | não; guarda a escolha na memória do processo do servidor (uma por sessão do cliente); exige `confirmado: true` |
 | `iniciar_tarefa` | sim, status no frontmatter do card (e `ia_recomendada`, se o card não tinha); exige `aprovado: true` e devolve o prompt |
 | `criar_projeto` | sim, pasta nova e `_projeto.md` |
-| `criar_tarefa` | sim, `SIGLA-NN - Título.md` novo e a reserva do número em `.reservas/` |
-| `fechar_tarefa` | sim, critérios marcados, nota "O que falta" e status, numa escrita só |
+| `criar_tarefa` | sim, `SIGLA-NN - Título.md` novo, a reserva do número em `.reservas/` e o andamento no `_projeto.md` e no `SIGLA-00` |
+| `fechar_tarefa` | sim, critérios marcados, nota "O que falta" e status, numa escrita só; depois o andamento no `_projeto.md` e no `SIGLA-00` |
+| `gravar_diagnostico` | sim, seção datada no `SIGLA-00` |
+| `mudar_status_projeto` | sim, `status`, `progresso` e `atualizado_em` no `_projeto.md` e o andamento no `SIGLA-00` (projeto sem card: só o `status`) |
 
 Em sessão sem projeto próprio, `criar_tarefa`, `gravar_diagnostico`, `mudar_status_projeto` e `fechar_tarefa` só gravam no projeto selecionado, e `iniciar_tarefa` é recusado (exige sessão vinculada). `criar_projeto` continua permitido e não seleciona o projeto criado.
 

@@ -4,6 +4,8 @@ import { once } from 'node:events';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import fsp from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { pickNext, orientacao, parseIA, detectarCliente } from './queue.js';
@@ -960,9 +962,10 @@ test('mudar_status_projeto e o fechamento preservam as propriedades externas do 
   assert.equal(readFileSync(arq, 'utf8'), original.replace('status: "Em análise"', 'status: "Prompts entregues"'));
   await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
   const md = readFileSync(arq, 'utf8');
-  const novas = /progresso: "1 de 1"\natualizado_em: "\d{4}-\d\d-\d\d"\n/;
-  assert.match(md, novas);
-  assert.equal(md.replace(novas, ''), original.replace('status: "Em análise"', 'status: "Concluído"'));
+  const resumo = /progresso: "\d+ de \d+"\natualizado_em: "\d{4}-\d\d-\d\d"\n/;
+  assert.match(original, /progresso: "0 de 1"/);
+  assert.match(md, /progresso: "1 de 1"/);
+  assert.equal(md.replace(resumo, ''), original.replace(resumo, '').replace('status: "Em análise"', 'status: "Concluído"'));
 });
 
 test('chave controlada em formato ambíguo é recusada, citando arquivo e chave, sem alterar a nota', async () => {
@@ -1163,6 +1166,88 @@ test('sessão sem projeto próprio só grava no projeto selecionado e confirmado
     await assert.rejects(seleciona('BBB'), /Esta sessão é do projeto/);
     assert.ok((await iniciar({ tar: 'AAA-01', aprovado: true })).prompt);
   });
+});
+
+// Troca uma função de fs/promises só durante fn: simula falha no meio de uma gravação ou de uma movimentação.
+const comFalha = async (nome, falha, fn) => {
+  const real = fsp[nome];
+  fsp[nome] = falha(real);
+  syncBuiltinESMExports();
+  try { return await fn(); } finally { fsp[nome] = real; syncBuiltinESMExports(); }
+};
+const erroSimulado = () => Object.assign(new Error('falha simulada'), { code: 'EIO' });
+// Grava só o começo e falha, como disco cheio ou processo morto no meio; só nas notas cujo caminho casa.
+const meiaEscrita = (alvo) => (real) => async (arq, dados, opcoes) => {
+  if (!alvo.test(String(arq))) return real(arq, dados, opcoes);
+  await real(arq, String(dados).slice(0, 20), opcoes);
+  throw erroSimulado();
+};
+const NOTA_DE_CARD = /AAA-\d+ - (?!Diagnóstico)/;
+
+test('gravação ou movimentação interrompida mantém a nota íntegra, e repetir não duplica nada', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const inicia = () => iniciar({ tar: 'AAA-01', aprovado: true });
+  const fecha = () => ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'PARCIAL', criterios_atendidos: [1], o_que_falta: 'o c2' });
+  const conclui = () => ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
+  // falha ao mover; falha ao gravar sem mover (PARCIAL); falha ao gravar depois de mover (a nota volta)
+  for (const [nome, falha, operacao] of [['rename', () => async () => { throw erroSimulado(); }, inicia], ['writeFile', meiaEscrita(NOTA_DE_CARD), fecha], ['writeFile', meiaEscrita(NOTA_DE_CARD), conclui]]) {
+    const antes = fotoDoCofre(dir);
+    await assert.rejects(comFalha(nome, falha, operacao), /falha simulada/, nome);
+    assert.deepEqual(fotoDoCofre(dir), antes, nome); // mesma pasta, mesmo conteúdo e nenhum temporário
+    await operacao();
+  }
+  const md = readFileSync(arqDe(dir, 'Sistema A', 'AAA-01'), 'utf8');
+  assert.equal(md.match(/## O que falta/g).length, 1);
+  assert.equal(md.match(/- \[[x ]\] c\d/g).length, 2);
+
+  const semCard = fotoDoCofre(dir).filter(([c]) => !c.includes('.reservas'));
+  await assert.rejects(comFalha('writeFile', meiaEscrita(NOTA_DE_CARD), () => criaCard('AAA', { nome: 'E2 · b' })), /falha simulada/);
+  assert.deepEqual(fotoDoCofre(dir).filter(([c]) => !c.includes('.reservas')), semCard); // nem card pela metade
+
+  const diagnostico = () => readFileSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'), 'utf8');
+  const historico = diagnostico();
+  await assert.rejects(comFalha('writeFile', meiaEscrita(/Diagnóstico/), () => ferramentas.gravar_diagnostico.fn({ projeto: 'AAA', texto: 'novo' })), /falha simulada/);
+  assert.equal(diagnostico(), historico);
+});
+
+test('card novo reabre o projeto Concluído; se o resumo falhar, o card fica e mudar_status_projeto recalcula', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const proj = () => readFileSync(join(dir, 'Sistema A', '_projeto.md'), 'utf8');
+  const diag = () => readFileSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'), 'utf8');
+  await ferramentas.fechar_tarefa.fn({ tar: 'AAA-01', veredito: 'CONCLUIDA', sem_commit: true });
+  assert.match(proj(), /status: "Concluído"/);
+
+  const r = await comFalha('writeFile', meiaEscrita(/_projeto\.md/), () => criaCard('AAA', { nome: 'E2 · b' }));
+  assert.equal(r.tar, 'AAA-02');
+  assert.match(r.aviso, /mudar_status_projeto\("AAA", "Em correção"\)/);
+  assert.match(proj(), /status: "Concluído"/); // o resumo ficou na versão anterior, inteira
+  const card = readFileSync(arqDe(dir, 'Sistema A', 'AAA-02'), 'utf8');
+
+  for (let vez = 0; vez < 2; vez++) await ferramentas.mudar_status_projeto.fn({ projeto: 'AAA', status: 'Em correção' });
+  assert.match(proj(), /status: "Em correção"/);
+  assert.match(proj(), /progresso: "1 de 2"/);
+  assert.match(diag(), /\| AAA-02 \| E2 · b \| A fazer \|/);
+  assert.equal(diag().split('<!-- andamento:inicio -->').length, 2);
+  assert.equal(readFileSync(arqDe(dir, 'Sistema A', 'AAA-02'), 'utf8'), card);
+  assert.equal((await cofre.tasksOfProject('Sistema A')).length, 2);
+});
+
+test('card novo atualiza o andamento e tira o projeto de Concluído mesmo quando só há card Arquivado', async () => {
+  const dir = novoCofre();
+  await criaProjeto();
+  await criaCard('AAA');
+  const arq = arqDe(dir, 'Sistema A', 'AAA-01');
+  writeFileSync(arq, readFileSync(arq, 'utf8').replace('status: "A fazer"', 'status: "Arquivada"'));
+  await ferramentas.mudar_status_projeto.fn({ projeto: 'AAA', status: 'Concluído' });
+  await criaCard('AAA', { nome: 'E2 · b' });
+  const md = readFileSync(join(dir, 'Sistema A', '_projeto.md'), 'utf8');
+  assert.match(md, /status: "Em correção"/);
+  assert.match(md, /progresso: "1 de 2"/);
+  assert.match(readFileSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'), 'utf8'), /\| AAA-02 \| E2 · b \| A fazer \|/);
 });
 
 test('o esqueleto da skill passa na exigência de títulos do criar_tarefa', () => {

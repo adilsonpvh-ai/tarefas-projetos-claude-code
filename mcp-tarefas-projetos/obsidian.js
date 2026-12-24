@@ -1,8 +1,10 @@
 // Acesso ao cofre do Obsidian: arquivos .md, sem API nem rede. Precisa de OBSIDIAN_VAULT (a pasta do cofre).
 // Um projeto por sistema = uma pasta com o nome dele, com `_projeto.md` (sigla, status, origem...) e um `SIGLA-N.md` por etapa.
-import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
+import { setTimeout as espera } from 'node:timers/promises';
 
 export const STATUSES = ['A fazer', 'Em andamento', 'Concluída', 'Arquivada'];
 
@@ -35,6 +37,42 @@ const SIGLA_VALIDA = /^[A-Z][A-Z0-9]{1,11}$/;
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const lerSeExiste = (p) => readFile(p, 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return null; });
 const uri = (p) => `obsidian://open?path=${encodeURIComponent(p)}`;
+
+// ---------- gravação ----------
+
+// No Windows, o Obsidian ou o antivírus podem segurar um arquivo por instantes: tenta de novo antes de desistir.
+async function renomeia(de, para) {
+  for (let i = 0; ; i++) {
+    try { return await rename(de, para); }
+    catch (e) { if (i >= 4 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; await espera(50 * 2 ** i); }
+  }
+}
+// Temporário na mesma pasta, sem terminar em ".md" (não vira card nem aparece no Obsidian).
+async function comTemporario(arq, conteudo, publica) {
+  const tmp = `${arq}.${randomUUID().slice(0, 8)}.tmp`;
+  try {
+    await writeFile(tmp, conteudo, { flag: 'wx' });
+    await publica(tmp);
+  } finally {
+    await rm(tmp, { force: true });
+  }
+}
+// Substitui a nota inteira de uma vez: interrupção nunca a deixa pela metade.
+const gravaNota = (arq, conteudo) => comTemporario(arq, conteudo, (tmp) => renomeia(tmp, arq));
+// Nota nova, sem sobrescrever (EEXIST se já existe). Sem hard link no sistema de arquivos, cai na criação direta e apaga o que ficar pela metade.
+const criaNota = (arq, conteudo) => comTemporario(arq, conteudo, (tmp) => link(tmp, arq).catch(async (e) => {
+  if (e.code === 'EEXIST') throw e;
+  try { await writeFile(arq, conteudo, { flag: 'wx' }); }
+  catch (e2) { if (e2.code !== 'EEXIST') await rm(arq, { force: true }); throw e2; }
+}));
+
+// _projeto.md e SIGLA-00 são lidos e regravados inteiros: uma gravação por vez dentro deste processo, para uma não apagar a outra.
+let fila = Promise.resolve();
+const emFila = (fn) => (...args) => {
+  const vez = fila.then(() => fn(...args));
+  fila = vez.catch(() => {}); // o erro chega a quem chamou por "vez"; a fila segue
+  return vez;
+};
 
 // ---------- frontmatter ----------
 // Cada linha é `chave: valor` com o valor em JSON (aspas, número): é YAML válido e o Obsidian mostra como propriedade.
@@ -178,8 +216,8 @@ export async function createProject({ nome, sigla, origem, stack, ferramenta_des
   const pasta = join(await vault(), pastaNome);
   await mkdir(pasta, { recursive: true });
   const arq = join(pasta, '_projeto.md');
-  await writeFile(arq, `${fmEscreve({ nome: name, sigla: id, status: 'Em análise', origem, stack, ferramenta_destino, analisado_em: hoje })}\n# ${name}\n`, { flag: 'wx' });
-  await writeFile(arqDiagnostico({ pasta, sigla: id }), `# Diagnóstico — ${name}\n`, { flag: 'wx' });
+  await criaNota(arq, `${fmEscreve({ nome: name, sigla: id, status: 'Em análise', origem, stack, ferramenta_destino, analisado_em: hoje })}\n# ${name}\n`);
+  await criaNota(arqDiagnostico({ pasta, sigla: id }), `# Diagnóstico — ${name}\n`);
   for (const d of Object.values(PASTA_DO_STATUS)) await mkdir(join(pasta, d), { recursive: true });
   return { projeto: name, sigla: id, id: pastaNome, url: uri(arq) };
 }
@@ -187,25 +225,25 @@ export async function createProject({ nome, sigla, origem, stack, ferramenta_des
 export const STATUS_PROJETO = ['Em análise', 'Prompts entregues', 'Em correção', 'Concluído'];
 
 // Status do sistema no frontmatter do _projeto.md (o resto do arquivo fica como está).
-export async function setProjectStatus(projectId, status) {
+export const setProjectStatus = emFila(async (projectId, status) => {
   if (!STATUS_PROJETO.includes(status)) throw new Error(`Status de projeto inválido: "${status}". Use um de: ${STATUS_PROJETO.join(' | ')}.`);
   const p = await projectById(projectId);
   const arq = join(p.pasta, '_projeto.md');
-  await writeFile(arq, fmTroca(await readFile(arq, 'utf8'), { status }, arq));
+  await gravaNota(arq, fmTroca(await readFile(arq, 'utf8'), { status }, arq));
   return { projeto: p.nome, sigla: p.sigla, status };
-}
+});
 
 // Nota Diagnostico.md do projeto: resumo, cobertura e tabela. Reanálise acrescenta uma seção datada; nunca apaga o que já está.
-export async function writeDiagnostico(projectId, texto, hoje = new Date().toISOString().slice(0, 10)) {
+export const writeDiagnostico = emFila(async (projectId, texto, hoje = new Date().toISOString().slice(0, 10)) => {
   const conteudo = String(texto ?? '').trim();
   if (!conteudo) throw new Error('Informe o texto do diagnóstico.');
   const p = await projectById(projectId);
   const arq = arqDiagnostico(p);
   const atual = await lerSeExiste(arq);
   const secao = `## ${hoje}\n\n${conteudo}\n`;
-  await writeFile(arq, atual == null ? `# Diagnóstico — ${p.nome}\n\n${secao}` : `${atual.replace(/\s+$/, '')}\n\n${secao}`);
+  await gravaNota(arq, atual == null ? `# Diagnóstico — ${p.nome}\n\n${secao}` : `${atual.replace(/\s+$/, '')}\n\n${secao}`);
   return { projeto: p.nome, sigla: p.sigla, arquivo: `${p.id}/${basename(arq)}`, url: uri(arq), secao: hoje, nova: atual == null };
-}
+});
 
 // ---------- opções de card ----------
 
@@ -421,11 +459,19 @@ async function reescreve(task, status, corpo, extra = {}) {
   const destino = join(pastaDoCard(task.item.projeto, status), basename(task.item.arquivo));
   // Nada é gravado com o ID duplicado. Cobre também o arquivo de mesmo nome no destino, que o rename sobrescreveria.
   await arquivoDoCard(task.item.projeto, task.tar);
-  await writeFile(task.item.arquivo, md);
-  // Move o arquivo para a pasta do status (cria a pasta se for nova).
-  if (destino !== task.item.arquivo) {
+  // Move antes de gravar: se um dos passos falhar, a nota fica íntegra com o status anterior, e repetir a operação funciona.
+  const origem = task.item.arquivo;
+  if (destino !== origem) {
     await mkdir(pastaDoCard(task.item.projeto, status), { recursive: true });
-    await rename(task.item.arquivo, destino);
+    await renomeia(origem, destino);
+  }
+  try {
+    await gravaNota(destino, md);
+  } catch (e) {
+    if (destino !== origem) await renomeia(destino, origem).catch((volta) => { e.message += ` (a nota ficou em "${destino}" com o status anterior: ${volta.message})`; });
+    throw e;
+  }
+  if (destino !== origem) {
     task.item.arquivo = destino;
     task.arquivo = `${task.item.projeto.id}/${relative(task.item.projeto.pasta, destino).split('\\').join('/')}`;
     task.url = uri(destino);
@@ -455,7 +501,7 @@ export async function createTask({ projectId, nome, severidade, area, especialis
   })}`;
   await mkdir(pastaDoCard(projeto, 'A fazer'), { recursive: true });
   const arq = arqCard(pastaDoCard(projeto, 'A fazer'), projeto.sigla, numero, nome);
-  await writeFile(arq, md, { flag: 'wx' });
+  await criaNota(arq, md);
   return { tar, url: uri(arq), arquivo: `${projeto.id}/${basename(arq)}` };
 }
 
@@ -487,24 +533,35 @@ export async function progressoDoProjeto(projectId) {
   return { feitos, total: tasks.length, texto: `${feitos} de ${tasks.length}`, tasks };
 }
 
-// Depois de fechar um card: acerta status, progresso e data no _projeto.md e reescreve o bloco "Andamento" do SIGLA-00 (o resto da nota fica como está).
-export async function atualizaProjeto(projectId, hoje = new Date().toISOString().slice(0, 10)) {
+// Status que o sistema deve ter pelos cards. "Concluído" não sobrevive a card pendente.
+function statusPelosCards(tasks, atual) {
+  if (tasks.length && tasks.every((t) => t.status === 'Concluída' || t.status === 'Arquivada')) return 'Concluído';
+  if (atual === 'Concluído' || tasks.some((t) => t.status === 'Em andamento' || t.status === 'Concluída')) return 'Em correção';
+  return atual;
+}
+export async function statusDoProjeto(projectId) {
+  const p = await projectById(projectId);
+  return statusPelosCards(await tasksOfProject(projectId), fmLe(await readFile(join(p.pasta, '_projeto.md'), 'utf8')).fm.status);
+}
+
+// Depois de criar ou fechar um card: acerta status, progresso e data no _projeto.md e reescreve o bloco "Andamento" do SIGLA-00 (o resto da nota fica
+// como está). Recompõe tudo a partir dos cards, então repetir não duplica nada. statusFixo mantém o status que o usuário acabou de escolher.
+export const atualizaProjeto = emFila(async (projectId, statusFixo, hoje = new Date().toISOString().slice(0, 10)) => {
   const p = await projectById(projectId);
   const { feitos, total, texto, tasks } = await progressoDoProjeto(projectId);
   const arq = join(p.pasta, '_projeto.md');
   const md = await readFile(arq, 'utf8');
-  let { status } = fmLe(md).fm;
-  if (total && feitos === total) status = 'Concluído';
-  else if (tasks.some((t) => t.status === 'Em andamento' || t.status === 'Concluída')) status = 'Em correção';
-  await writeFile(arq, fmTroca(md, { status, progresso: texto, atualizado_em: hoje }, arq));
+  const status = statusFixo ?? statusPelosCards(tasks, fmLe(md).fm.status);
+  if (!total) return { status, progresso: texto }; // sem card não há andamento a mostrar
+  await gravaNota(arq, fmTroca(md, { status, progresso: texto, atualizado_em: hoje }, arq));
   const linhas = tasks.map((t) => `| ${t.tar} | ${String(t.nome ?? '').replace(/\|/g, '\\|')} | ${t.status} |`);
   const bloco = `${MARCA_INI}\n## Andamento\n\n${texto} etapas feitas · atualizado em ${hoje}\n\n| ID | Etapa | Status |\n| --- | --- | --- |\n${linhas.join('\n')}\n${MARCA_FIM}`;
   const diag = arqDiagnostico(p);
   const atual = (await lerSeExiste(diag)) ?? `# Diagnóstico — ${p.nome}\n`;
   const i = atual.indexOf(MARCA_INI), f = atual.indexOf(MARCA_FIM);
-  await writeFile(diag, i >= 0 && f > i ? `${atual.slice(0, i)}${bloco}${atual.slice(f + MARCA_FIM.length)}` : `${atual.replace(/\s+$/, '')}\n\n${bloco}\n`);
+  await gravaNota(diag, i >= 0 && f > i ? `${atual.slice(0, i)}${bloco}${atual.slice(f + MARCA_FIM.length)}` : `${atual.replace(/\s+$/, '')}\n\n${bloco}\n`);
   return { status, progresso: texto };
-}
+});
 
 // Sigla sugerida: iniciais das palavras do nome (2+ palavras) ou 3 primeiras letras; sufixo numérico se já existe.
 export function siglaSugerida(nome, usadas = new Set()) {

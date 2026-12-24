@@ -141,6 +141,17 @@ tool('criar_projeto', 'Cria o projeto de um sistema novo no cofre do Obsidian: u
   ferramenta_destino: z.string().optional().describe('Onde os prompts vão rodar, ex.: "Claude Code", "Codex", "Antigravity", "Lovable"'),
 }, (a) => cofre.createProject(a));
 
+// O resumo (_projeto.md e Andamento) vem depois do card: se falhar, o card fica como está e a resposta diz como recalcular.
+async function recalculaAndamento(p, feito) {
+  try {
+    await cofre.atualizaProjeto(p.id);
+    return '';
+  } catch (e) {
+    const status = await cofre.statusDoProjeto(p.id).catch(() => 'o status atual do projeto');
+    return `${feito}, mas não consegui atualizar o projeto: ${e.message}. Corrija a causa e chame mudar_status_projeto("${p.sigla}", "${status}"): ele recalcula o andamento pelos cards, sem recriar nem mudar nenhum.`;
+  }
+}
+
 tool('selecionar_projeto', 'Escolhe, em sessão sem projeto próprio (pasta de análise), o único projeto do cofre em que se pode gravar card, diagnóstico e status. Mostre nome e sigla ao usuário e espere o ok antes de chamar. Vale até outra seleção ou o fim da sessão. Sessão vinculada a um projeto não precisa dela.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
   confirmado: z.boolean().describe('true só depois que o usuário confirmou este projeto; sem isso a ferramenta recusa.'),
@@ -151,10 +162,19 @@ tool('selecionar_projeto', 'Escolhe, em sessão sem projeto próprio (pasta de a
   return { projeto: p.nome, sigla: p.sigla, gravacoes: `Liberadas só para ${p.sigla} nesta sessão.` };
 });
 
-tool('mudar_status_projeto', 'Muda o status do sistema no _projeto.md do projeto: Em análise, Prompts entregues, Em correção ou Concluído. Não mexe nos cards.', {
+tool('mudar_status_projeto', 'Muda o status do sistema no _projeto.md do projeto: Em análise, Prompts entregues, Em correção ou Concluído, e recalcula o progresso e o bloco Andamento do SIGLA-00 pelos cards (use também para recompor o andamento depois de uma falha). Não mexe nos cards.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
   status: z.enum(cofre.STATUS_PROJETO),
-}, async ({ projeto, status }) => cofre.setProjectStatus((await projetoParaGravar(projeto)).id, status));
+}, async ({ projeto, status }) => {
+  const p = await projetoParaGravar(projeto);
+  const r = await cofre.setProjectStatus(p.id, status);
+  try {
+    await cofre.atualizaProjeto(p.id, status);
+    return r;
+  } catch (e) {
+    return { ...r, aviso: `O status mudou, mas não consegui atualizar o andamento: ${e.message}. Corrija a causa e chame de novo.` };
+  }
+});
 
 tool('gravar_diagnostico', 'Grava o diagnóstico do sistema na nota SIGLA-00 - Diagnóstico.md do projeto (criada junto com o projeto) (resumo, cobertura e tabela de diagnóstico, em markdown). A primeira vez cria a nota; reanálise acrescenta uma seção datada e não apaga o que já está.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
@@ -289,7 +309,8 @@ tool('criar_tarefa', 'Cria o card "SIGLA-NN - título.md" (NN com dois dígitos,
   const outros = deps.filter((id) => !id.startsWith(`${p.sigla}-`));
   const r = await cofre.createTask({ projectId: p.id, nome: a.nome, severidade: a.severidade, area: a.area, especialista: a.especialista, prompt_tipo: a.prompt_tipo, onde: a.onde, ia_recomendada: a.ia_recomendada,
     corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao } });
-  return { projeto: p.nome, ...r, status: 'A fazer', ...(outros.length ? { aviso_dependencia: `${outros.join(', ')} é de outro projeto: não conferi se existe.` } : {}) };
+  const aviso = await recalculaAndamento(p, 'O card foi criado');
+  return { projeto: p.nome, ...r, status: 'A fazer', ...(aviso && { aviso }), ...(outros.length ? { aviso_dependencia: `${outros.join(', ')} é de outro projeto: não conferi se existe.` } : {}) };
 });
 
 // Commits alcançáveis do HEAD (a linha de trabalho atual) que citam o ID do card (assunto ou corpo). ID inteiro: não precedido de letra, número ou hífen (WEBAPP-1) e não seguido de dígito (APP-12).
@@ -353,6 +374,7 @@ tool('fechar_tarefa', 'Registra o veredito da conferência no card. CONCLUIDA: m
     if (!temFecha(await commitsQueCitam(repo, t.tar), t.tar)) throw new Error(`Nenhum commit do HEAD em ${repo} tem "fecha ${t.tar}": não fecho como Concluída sem evidência no git. Commite com "fecha ${t.tar}" na branch atual (menção ao ID ou commit só em outra branch não valem), ou, se o card não gera código e o usuário confirmou, use sem_commit: true.`);
   }
   const status = await cofre.closeTask(t, body.criterios, { veredito, atendidos: criterios_atendidos, oQueFalta: o_que_falta });
-  try { await cofre.atualizaProjeto(t.projetoCompleto.id); } catch (e) { aviso += ` (aviso: o card fechou, mas não consegui atualizar o projeto: ${e.message})`; }
+  const semResumo = await recalculaAndamento(t.item.projeto, 'o card fechou');
+  if (semResumo) aviso += ` (aviso: ${semResumo})`;
   return `${t.tar} → ${status}${aviso}`;
 });
