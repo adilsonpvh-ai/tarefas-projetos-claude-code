@@ -12,6 +12,8 @@ const CORES = { projetos: 0x56b4e9, preferencia: 0xe984ae, decisao: 0xf2ad59, pa
 const MARCADOR = 'segundo-cerebro';
 const MINIMO_OUTRO_PROJETO = 2; // uma palavra solta em comum trazia memória sem relação
 const REDE = /^[/\\]{2}/;
+// E-mail, CNPJ, CPF e telefone, nesta ordem: do mais longo ao mais curto para um não cortar o outro.
+const PESSOAIS = /[^\s@]+@[^\s@]+\.\w+|\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b|\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b|(?:\+55\s?)?(?:\(\d{2}\)\s?|\b\d{2}[\s-]?)9?\d{4}[\s-]?\d{4}\b/g;
 // shortcut: o registro é o primeiro parágrafo da resposta e resposta curta conta como conversa; se entrar ruído, ajuste o mínimo.
 const MINIMO_ENTREGA = 300;
 const PALAVRAS_COMUNS = new Set('aqui como com das dos essa esse esta este fazer foi para pela pelo por projeto quando que quero sem sobre tarefa uma use usar the and for from this with'.split(' '));
@@ -162,8 +164,9 @@ function resumir(mensagem) {
   const texto = mensagem.replace(/<!--[^]*?-->|```[^]*?```/g, '').trim();
   if (texto.length < MINIMO_ENTREGA) return '';
   const paragrafo = texto.split(/\r?\n\s*\r?\n/).map((p) => p.trim()).find((p) => /^[\p{L}\p{N}]/u.test(p)) ?? '';
-  // E-mail e CPF não vão para a memória; segredo conhecido descarta o parágrafo inteiro (textoSeguro).
-  return textoSeguro(paragrafo.replace(/[^\s@]+@[^\s@]+\.\w+|\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '…'));
+  // Segredo é procurado no texto original: mascarar antes pode quebrar o padrão e deixar o resto passar.
+  if (!textoSeguro(paragrafo)) return '';
+  return textoSeguro(paragrafo.replace(PESSOAIS, '…'));
 }
 
 function pastaDoProjeto(brain, cofre, { chave, nome, cadastrado }, local = {}) {

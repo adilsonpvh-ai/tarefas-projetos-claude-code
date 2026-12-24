@@ -46,7 +46,7 @@ test('Segundo Cérebro instala os dois hooks e recupera uma decisão de outro pr
     assert.match(primeira, /PROD-01/);
     assert.doesNotMatch(primeira, /Prompt antigo e privado/);
     assert.doesNotMatch(primeira, /comentário HTML|<!--/);
-    const entrega = ['Teste de stdio aprovado no Obsidian. Usar cofre fictício. Contato pessoa@exemplo.com, CPF 123.456.789-09.', 'token=valor-secreto', 'Detalhe. '.repeat(40)].join('\n\n');
+    const entrega = ['Teste de stdio aprovado no Obsidian. Usar cofre fictício. Contato pessoa@exemplo.com, CPF 123.456.789-09, CNPJ 12.345.678/0001-90, telefone (11) 98765-4321.', 'token=valor-secreto', 'Detalhe. '.repeat(40)].join('\n\n');
     assert.deepEqual(hook('claude', 'Stop', origem, { last_assistant_message: entrega }), {});
     assert.deepEqual(hook('claude', 'Stop', origem, { last_assistant_message: entrega }), {});
     const pasta = join(cofre, 'Segundo Cérebro', 'Projetos', 'PROD');
@@ -54,7 +54,7 @@ test('Segundo Cérebro instala os dois hooks e recupera uma decisão de outro pr
     assert.equal(notas.length, 1);
     const nota = readFileSync(join(pasta, notas[0]), 'utf8');
     assert.match(nota, /Usar cofre fictício/);
-    assert.doesNotMatch(nota, /valor-secreto|pessoa@exemplo|123\.456/);
+    assert.doesNotMatch(nota, /valor-secreto|pessoa@exemplo|123\.456|12\.345\.678|98765/);
     const proxima = hook('codex', 'UserPromptSubmit', destino, { prompt: 'testar stdio no Obsidian em projeto novo' }).hookSpecificOutput.additionalContext;
     assert.match(proxima, /docs\/INDEX\.md/);
     assert.match(proxima, /Usar cofre fictício/);
@@ -64,7 +64,8 @@ test('Segundo Cérebro instala os dois hooks e recupera uma decisão de outro pr
     assert.match(historico, /Produto A · índice histórico README.md/);
     // Resposta curta é conversa e resumo com segredo é descartado: nenhum dos dois vira registro nem pede algo ao modelo.
     const registros = () => readdirSync(join(cofre, 'Segundo Cérebro', 'Projetos'), { recursive: true }).filter((n) => n.includes('Registro-')).length;
-    for (const mensagem of ['Entrega pronta', `token=valor-secreto ${'x '.repeat(200)}`]) {
+    // A última chave (fictícia) tem um trecho com cara de CPF: mascarar antes de procurar o segredo a deixaria passar.
+    for (const mensagem of ['Entrega pronta', `token=valor-secreto ${'x '.repeat(200)}`, `Chave sk-12345678909-abcdefghijkl ${'x '.repeat(200)}`]) {
       assert.deepEqual(hook('codex', 'Stop', destino, { last_assistant_message: mensagem }), {});
     }
     assert.equal(registros(), 1);
