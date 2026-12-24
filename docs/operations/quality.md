@@ -22,6 +22,14 @@ O Claude Code recusou adicionar o marketplace local porque a CLI não conseguiu 
 
 Para repetir os casos nativos, use perfil e cofre descartáveis, siga os passos de instalação e atualização do [README](../../README.md) e de reversão do [runbook](runbooks/release.md). Em cada versão, consulte um projeto sem cards, conclua o primeiro de dois cards fictícios e confira se a fila oferece o segundo. No Claude Code, use `/model` com um card ativo e confira se o próximo turno respeita o modelo escolhido. No Codex e no Antigravity, confira a seleção manual no seletor de modelo do cliente.
 
+### Revalidação do TPM-18
+
+A revalidação partiu de uma cópia isolada do commit `54f3f31`, em Windows. Os três instaladores da skill voltaram a passar por instalação limpa, atualização e reversão com conteúdo conferido por hash. A suíte, incluindo o MCP por stdio, passou com 71 testes em cada versão do Node.js: 18.20.8, 22.24.0 e 26.13.1. No Node.js 18, dois testes de subprocessos receberam `EPERM` do sandbox ao resolver o diretório temporário; a suíte completa passou na mesma cópia fora do sandbox.
+
+- **Claude Code 2.1.357.** Em perfil e cofre descartáveis, fora do sandbox, o marketplace local registrou e instalou o plugin. Em um clone local separado, o CLI confirmou a instalação da versão 4.12.0, a atualização para 4.13.0 e a versão 4.12.0 após reverter a fonte. `claude plugin validate .` passou com um aviso sobre o `CLAUDE.md` da raiz, e `claude plugin test .` passou os sete testes. `claude mcp list` encontrou o servidor configurado e deixou a conexão sem checagem porque a pasta descartável não tinha sido marcada como confiável. A reversão do plugin publicado segue pendente.
+- **Codex CLI 0.180.0.** `codex mcp get` reconheceu a configuração stdio e o caminho do cofre fictício fornecidos por parâmetro. A chamada ao MCP pelo cliente e a seleção manual de modelo na interface continuam pendentes.
+- **Antigravity.** O instalador da skill passou com `--antigravity`. O cliente continua indisponível no terminal para validação nativa.
+
 ## Cobertura e linters
 
 Sem medição de cobertura e sem linter configurados. Checagem mínima: `node --check mcp-tarefas-projetos/server.js`.
