@@ -170,13 +170,21 @@ Cada card traz uma IA recomendada (ex.: `Sonnet 5.5 · High`). Quando o Claude m
 
 ## Segundo Cérebro
 
-O Segundo Cérebro usa o mesmo cofre das tarefas. Ele consulta o índice do repositório e os aprendizados de outros projetos quando recebe uma solicitação, e registra decisões, padrões, preferências e stack ao concluir a entrega. A busca também inclui os títulos dos cards concluídos do plugin.
+Por padrão, o Segundo Cérebro usa o mesmo cofre das tarefas; a memória pode ficar em outro. Ele consulta o índice do repositório e os aprendizados de outros projetos quando recebe uma solicitação, e registra decisões, padrões, preferências e stack ao concluir a entrega. A busca também inclui os títulos dos cards concluídos do plugin. De outro projeto, só entra o que tem pelo menos duas palavras em comum com a solicitação (preferências globais entram sempre).
 
 Para configurar o cofre e os hooks pessoais do Codex e do Claude Code, informe o caminho do seu cofre:
 
 ```powershell
 node scripts/segundo-cerebro.mjs instalar 'D:\cofre_projetos'
 ```
+
+Para guardar a memória em outro cofre, informe também o perfil e o segundo cofre (que já deve ter sido aberto no Obsidian):
+
+```powershell
+node scripts/segundo-cerebro.mjs instalar 'D:\cofre_projetos' $HOME 'D:\Obsidian\Projetos_IA'
+```
+
+O caminho fica em `<cofre das tarefas>/.obsidian/segundo-cerebro.json` e o comando dos hooks não muda. O instalador não move memórias já gravadas: mova a pasta `Segundo Cérebro` para o novo cofre antes. Com dois cofres, informe a pasta do cofre das tarefas na configuração do plugin; em branco, o MCP usa o cofre aberto.
 
 1. Abra uma nova sessão nos dois clientes. No Codex, use `/hooks` para revisar e confiar nos handlers `UserPromptSubmit` e `Stop` do Segundo Cérebro. O Codex exige essa aprovação inicial.
 2. No Obsidian, abra `Segundo Cérebro/Início.md`. No grafo, os grupos têm cores para projetos, entregas, decisões, padrões, preferências e stack.
