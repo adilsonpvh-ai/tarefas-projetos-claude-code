@@ -14,7 +14,7 @@ Fonte: código do MCP e skill na versão 4.0.0. Este doc é normativo: mudar uma
 5. Um card = uma etapa, com título `<código> · <tarefa>`.
 6. O prompt segue o esqueleto da skill e precisa das seções PAPEL, CONTEXTO, OBJETIVO, TAREFAS, ESCOPO E PARADA, CRITÉRIOS DE ACEITE, VALIDAÇÃO, COMMITS e AVISO NO CHAT; pelo menos 200 caracteres e 1 critério.
 7. O marcador `TAR-N` no prompt, problema, critérios e validação é trocado pelo ID real (`SIGLA-N`) ao criar.
-8. Um projeto por sistema. Em sessão vinculada (raiz do git, `Obsidian: SIGLA`, Origem), card só nasce, é lido ou alterado no projeto do próprio repositório; para trabalhar noutro sistema, abra o cliente na pasta dele. Sessão sem projeto próprio (pasta de análise) consulta qualquer projeto, mas só grava card, diagnóstico e status no projeto escolhido por `selecionar_projeto`, com a confirmação do usuário; `iniciar_tarefa` exige sessão vinculada. Marcadores `Obsidian:` diferentes na mesma pasta recusam ler e gravar. Sistema sem projeto: a skill propõe nome, sigla e Origem, espera o ok e cria com `criar_projeto`; nunca usa o projeto de outro sistema.
+8. Um projeto por sistema. Em sessão vinculada (raiz do git, `Obsidian: SIGLA`, Origem), card só nasce, é lido ou alterado no projeto do próprio repositório; para trabalhar noutro sistema, abra o cliente na pasta dele. Sessão sem projeto próprio (pasta de análise) consulta qualquer projeto, mas só grava card, diagnóstico e status no projeto escolhido por `selecionar_projeto`, com a confirmação do usuário; `iniciar_tarefa` exige sessão vinculada. Exceção: `enviar_plane` sem `projeto` lê os cards abertos de todos os projetos para copiá-los ao Plane, sem gravar nos de fora da sessão. Marcadores `Obsidian:` diferentes na mesma pasta recusam ler e gravar. Sistema sem projeto: a skill propõe nome, sigla e Origem, espera o ok e cria com `criar_projeto`; nunca usa o projeto de outro sistema.
 9. Área, Especialista e Tipo de prompt do card são o padrão (`OPCOES_PADRAO`) mais os valores que os cards do próprio projeto já usam (`opcoes_projeto`); valor novo é aceito (texto livre). `prints` não é suportado e é recusado.
 10. Só etapa confirmada pelo usuário vira card; nome repetido no projeto não é duplicado (skill).
 
@@ -22,12 +22,19 @@ Fonte: código do MCP e skill na versão 4.0.0. Este doc é normativo: mudar uma
 
 11. Antes de executar qualquer card, o Claude mostra a ficha (modelo e nível recomendados, para o usuário trocar com `/model` e `/effort`, skills e MCP, escopo e critérios) e espera o ok. O prompt de card "A fazer" só é liberado por `iniciar_tarefa` com `aprovado: true`, que põe o card em "Em andamento". Todo card precisa de IA recomendada válida (`<Modelo> · <Nível>`): `criar_tarefa` exige, `iniciar_tarefa` recusa sem ela. **Garantido só pela skill:** o servidor não prova que o usuário deu o ok.
 12. Commits citam o card: `SIGLA-N descrição` ao começar e `fecha SIGLA-N` ao terminar; `conferir_tarefa` lê os commits alcançáveis do HEAD.
-13. Ao terminar, a conferência e o fechamento acontecem na mesma resposta. Concluída só com evidência de todos os critérios; na dúvida, PARCIAL. PARCIAL exige ao menos um critério atendido (nenhum atendido é NAO_CONCLUIDA); número de critério inexistente é recusado antes de gravar. `fechar_tarefa` só aceita CONCLUIDA com o `repo` da sessão e um commit alcançável do HEAD com `fecha SIGLA-N`; card sem código usa `sem_commit: true`, com a confirmação do usuário. O commit não substitui a conferência de cada critério.
+13. Ao terminar, a conferência e o fechamento acontecem na mesma resposta. Concluída só com evidência de todos os critérios; na dúvida, PARCIAL. PARCIAL exige ao menos um critério atendido (nenhum atendido é NAO_CONCLUIDA); número de critério inexistente é recusado antes de gravar. `fechar_tarefa` só aceita CONCLUIDA com o `repo` da sessão e um commit alcançável do HEAD com `fecha SIGLA-N`; card sem código usa `sem_commit: true`, com a confirmação do usuário. O commit não substitui a conferência de cada critério. Exceção: card concluído no Plane é fechado no cofre sem commit (regra 17).
 14. Card "Concluída" ou "Arquivada" não é alterado sem pedido explícito do usuário.
+
+## Plane (cópia opcional, ADR 0005)
+
+15. Só com a chave, a URL e o workspace do Plane preenchidos. O cofre é a fonte: o Plane recebe os cards e só devolve o status. Falha do Plane não impede operação no cofre.
+16. O envio cria só o que falta; item que já existe no Plane não é reescrito, e item apagado lá não é recriado. `enviar_plane` mostra a prévia e só envia com o ok do usuário (`confirmado: true`).
+17. O Plane ganha no status: "In Progress" e "Em revisão" valem "Em andamento"; "Done" vale "Concluída" sem commit nem conferência, com registro no card; "Cancelled" vale "Arquivada". Status que só mudou no cofre é empurrado para o Plane.
+18. Card dividido em partes não repete arquivo entre partes abertas da mesma onda. As restrições do orquestrador (sem commit, push ou PR, sem segredos, parar após 2 falhas) vão em todo item enviado.
 
 ## Permissões
 
-Não há papéis nem credencial. O alcance é o do usuário do sistema operacional sobre a pasta do cofre (`OBSIDIAN_VAULT`); a regra 8 limita a sessão vinculada ao projeto do próprio repositório; sem vínculo, ela só grava no projeto selecionado.
+Não há papéis. Sem o Plane, não há credencial. O alcance é o do usuário do sistema operacional sobre a pasta do cofre (`OBSIDIAN_VAULT`); a regra 8 limita a sessão vinculada ao projeto do próprio repositório; sem vínculo, ela só grava no projeto selecionado.
 
 ## Glossário
 

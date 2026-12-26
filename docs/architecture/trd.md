@@ -11,7 +11,7 @@
 | Sigla do projeto | 2 a 12 letras ou números maiúsculos, começando por letra | `obsidian.js` (`createProject`) |
 | Saída do git lida | até 4 MB | `tools.js` (`conferir_tarefa`) |
 
-Não há requisito de latência ou volume definido. Não há rede nem tempo limite. A única retentativa é a de renomear arquivo preso por outro programa (`EPERM`, `EACCES`, `EBUSY`): até 5 tentativas, 750 ms de espera somada (`renomeia` em `obsidian.js`).
+Não há requisito de latência ou volume definido. Só o Plane usa rede: 10 s por chamada, sem repetição em falha de rede; resposta 429 é repetida até 2 vezes, esperando o `retry-after` (teto de 60 s). No cofre, a única retentativa é a de renomear arquivo preso por outro programa (`EPERM`, `EACCES`, `EBUSY`): até 5 tentativas, 750 ms de espera somada (`renomeia` em `obsidian.js`).
 
 ## Contratos de fronteira
 
@@ -19,8 +19,9 @@ Não há requisito de latência ou volume definido. Não há rede nem tempo limi
 |---|---|---|---|---|---|---|
 | Ferramentas MCP (stdio) | entrada | Claude Code, Codex ou Antigravity | processo local | schemas `zod` em `tools.js` | segue `version` do `package.json` | leituras idempotentes; `criar_tarefa` recusa nome já existente no projeto (comparação normalizada); sem retentativa |
 | Cofre do Obsidian | saída | pasta `OBSIDIAN_VAULT` (arquivos `.md`) | permissão do sistema de arquivos | layout e frontmatter abaixo | formato próprio, sem versão | mudar status é idempotente; criar card não é, mas reserva o número com `wx` antes de gravar, então processos simultâneos no mesmo cofre local não repetem ID; dois arquivos com o mesmo ID são recusados em toda leitura ou gravação pelo ID |
+| Plane (opcional) | saída e entrada (só status) | API REST `/api/v1` da instância (`work-items`) | `X-API-Key` | `plane.js`; itens achados por `external_source`/`external_id` | instância self-hosted sem relações nem PQL | envio cria só o que falta; falha vira `aviso_plane` |
 | git | saída | repositório local informado em `repo` | — | `git log --grep`, `git show --name-only`, `git status --short` | qualquer git com essas opções | somente leitura |
-| Configuração | entrada | Claude Code, Codex ou Antigravity | — | `userConfig.obsidian_vault` no plugin, `mcp_servers.tarefas-projetos` no `.codex/config.toml` (Codex) ou `mcpServers.tarefas-projetos` no `mcp_config.json` (Antigravity) | — | — |
+| Configuração | entrada | Claude Code, Codex ou Antigravity | — | `userConfig.obsidian_vault`, `plane_api_key`, `plane_base_url` e `plane_workspace` (os três últimos opcionais; viram `PLANE_API_KEY`, `PLANE_BASE_URL` e `PLANE_WORKSPACE`) no plugin, `mcp_servers.tarefas-projetos` no `.codex/config.toml` (Codex) ou `mcpServers.tarefas-projetos` no `mcp_config.json` (Antigravity) | — | — |
 
 ## Formato dos arquivos no cofre
 
@@ -47,7 +48,11 @@ Cada projeto é uma pasta com o nome do sistema; `\ / : * ? " < > |` no nome vir
 4. `## Prompt`, com o prompt num bloco cercado; a cerca é de crases em número maior que qualquer sequência de crases do prompt (`cercaPara`)
 5. `## Critérios de aceite`, lista `- [ ]` / `- [x]`
 6. `## Validação`
-7. `## O que falta (AAAA-MM-DD)`, acrescentado por `fechar_tarefa` nos vereditos PARCIAL e NAO_CONCLUIDA
+7. `## Partes para o Orca`, só com `agente`, `onda` ou `partes` em `criar_tarefa`: um bloco cercado `json`, que fica fora do texto lido (dependências, ficha)
+8. `## O que falta (AAAA-MM-DD)`, acrescentado por `fechar_tarefa` nos vereditos PARCIAL e NAO_CONCLUIDA
+9. `## Status vindo do Plane (AAAA-MM-DD)`, acrescentado quando o status do card vem do Plane
+
+Com o Plane, o frontmatter ganha `plane_status` (`status do pai|status efetivo` vistos lá) e `plane_partes` (IDs dos sub-itens já enviados, para não recriar o que foi apagado lá).
 
 **Frontmatter:** o código grava cada valor em JSON (`chave: "valor"`), que é YAML válido e vira propriedade no Obsidian. Valor escrito à mão sem aspas (`status: A fazer`) também é lido (`fmLe`). Ao atualizar uma nota, só mudam as linhas das chaves gravadas na operação (`status` e `ia_recomendada` no card; `status`, `progresso` e `atualizado_em` no `_projeto.md`); `tags`, campos próprios, comentários e fim de linha ficam como estavam (`fmTroca`). Se uma dessas chaves estiver em várias linhas, repetida, com o nome entre aspas ou com comentário na linha, a gravação é recusada citando arquivo e chave, sem alterar a nota.
 
@@ -69,7 +74,8 @@ Card sem lista de critérios legível: `fechar_tarefa` recusa CONCLUIDA.
 | Ferramenta | Grava no cofre? |
 |---|---|
 | `listar_projetos`, `listar_tarefas`, `projeto_do_repositorio`, `opcoes_projeto`, `conferir_tarefa` | não |
-| `proxima_tarefa`, `ler_tarefa` | não (card "A fazer" sai sem o prompt) |
+| `proxima_tarefa`, `ler_tarefa` | não (card "A fazer" sai sem o prompt); com o Plane, `listar_tarefas`, `proxima_tarefa` e `ler_tarefa` podem gravar o status vindo de lá |
+| `enviar_plane` | só `plane_status`, no projeto da sessão; sem `confirmado: true` não envia nem grava |
 | `selecionar_projeto` | não; guarda a escolha na memória do processo do servidor (uma por sessão do cliente); exige `confirmado: true` |
 | `iniciar_tarefa` | sim, status no frontmatter do card (e `ia_recomendada`, se o card não tinha); exige `aprovado: true` e devolve o prompt |
 | `criar_projeto` | sim, pasta nova e `_projeto.md` |

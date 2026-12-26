@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import * as cofre from './obsidian.js';
+import * as plane from './plane.js';
 import { pickNext, bloqueios, orientacao, parseIA, detectarCliente } from './queue.js';
 
 const run = promisify(execFile);
@@ -105,6 +106,38 @@ async function exigeSelecao(p) {
 }
 const projetoParaGravar = async (nome) => { const p = await projetoDoEscopo(nome); await exigeSelecao(p); return p; };
 
+// Cópia no Plane (opcional). O status que vem de lá só é gravado no projeto da sessão (ou no selecionado).
+async function podeGravar(p) {
+  const { projeto } = await escopo();
+  return projeto ? projeto.sigla === p.sigla : pastaSelecionada === p.pasta;
+}
+async function sincroniza(p) {
+  if (!plane.configurado()) return plane.avisoDeConfiguracao();
+  if (!(await podeGravar(p))) return `Status do Plane não conferido: esta sessão não tem projeto próprio (selecionar_projeto("${p.sigla}", confirmado: true)).`;
+  return plane.sincronizar(p);
+}
+const comPlane = (r, aviso) => (aviso ? { ...r, aviso_plane: aviso } : r);
+
+// Arquivo não pode se repetir entre partes abertas da mesma onda: agentes em paralelo escreveriam um por cima do outro.
+// shortcut: compara o caminho exato; pasta ou glob que englobe o arquivo não é detectado.
+async function recusaConflitoDeArquivos(p, partes) {
+  if (!partes.length) return;
+  const ocupado = new Map();
+  for (const t of await cofre.tasksOfProject(p.id)) {
+    if (t.status !== 'A fazer' && t.status !== 'Em andamento') continue;
+    let orca;
+    try { orca = cofre.orcaDoCard(t); } catch (e) { throw new Error(`${t.tar}: ${e.message}`); }
+    for (const x of orca?.partes ?? []) for (const a of x.arquivos) ocupado.set(`${x.onda}|${a}`, `${t.tar}-${x.tipo}`);
+  }
+  for (const x of partes) {
+    for (const a of x.arquivos) {
+      const chave = `${x.onda}|${a}`;
+      if (ocupado.has(chave)) throw new Error(`A parte ${x.tipo} usa "${a}", que já é de ${ocupado.get(chave)} na onda ${x.onda}: mude a onda ou o arquivo.`);
+      ocupado.set(chave, `este card (${x.tipo})`);
+    }
+  }
+}
+
 // Iniciar libera o prompt para execução: só na sessão do próprio repositório, mesmo com projeto selecionado.
 async function exigeVinculo(p) {
   const { projeto, raiz, de } = await escopo();
@@ -142,7 +175,15 @@ tool('criar_projeto', 'Cria o projeto de um sistema novo no cofre do Obsidian: u
   origem: z.string().describe('Caminho absoluto da pasta do repositório (ou URL do remoto): é por ela que projeto_do_repositorio acha o projeto depois'),
   stack: z.string().optional(),
   ferramenta_destino: z.string().optional().describe('Onde os prompts vão rodar, ex.: "Claude Code", "Codex", "Antigravity", "Lovable"'),
-}, (a) => cofre.createProject(a));
+}, async (a) => {
+  const r = await cofre.createProject(a);
+  if (!plane.configurado()) return comPlane(r, plane.avisoDeConfiguracao());
+  try {
+    return { ...r, ...(await plane.criarProjeto(await cofre.projectById(r.id))) };
+  } catch (e) {
+    return comPlane(r, `O projeto foi criado no cofre, mas não no Plane: ${e.message}. O envio do primeiro card tenta de novo.`);
+  }
+});
 
 // O resumo (_projeto.md e Andamento) vem depois do card: se falhar, o card fica como está e a resposta diz como recalcular.
 async function recalculaAndamento(p, feito) {
@@ -189,9 +230,10 @@ tool('listar_tarefas', 'Lista os cards de um projeto, com o ID (SIGLA-N), status
   status: z.enum(cofre.STATUSES).optional().describe('Filtra por status'),
 }, async ({ projeto, status }) => {
   const p = await projetoDoEscopo(projeto);
+  const aviso = await sincroniza(p);
   const tasks = (await cofre.tasksOfProject(p.id)).filter((t) => !status || t.status === status);
   tasks.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true }));
-  return { projeto: p.nome, sigla: p.sigla, total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) };
+  return comPlane({ projeto: p.nome, sigla: p.sigla, total: tasks.length, tarefas: tasks.map(({ tar, nome, status: s, severidade, url }) => ({ tar, nome, status: s, severidade, url })) }, aviso);
 });
 
 // Lê as dependências de um card do corpo da nota; o próprio ID não conta.
@@ -219,6 +261,7 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o sta
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
 }, async ({ projeto }) => {
   const p = await projetoDoEscopo(projeto);
+  const aviso = await sincroniza(p);
   const tasks = await cofre.tasksOfProject(p.id);
   const todo = tasks.filter((t) => t.status === 'A fazer');
   const bodies = new Map();
@@ -227,12 +270,12 @@ tool('proxima_tarefa', 'Devolve a próxima tarefa de um projeto, sem mudar o sta
   const ignoradasDe = (t, deps) => cofre.parseDeps(bodies.get(t.tar).texto).filter((id) => id !== t.tar && !deps.includes(id));
   const { next, retomada, blocked } = pickNext(tasks, depsOf);
   const progresso = `${tasks.filter((t) => t.status === 'Concluída' || t.status === 'Arquivada').length} de ${tasks.length}`;
-  if (!next) return { projeto: p.nome, progresso, proxima: null, motivo: todo.length ? 'Todas as tarefas "A fazer" esperam dependências.' : 'Nenhuma tarefa "A fazer".', bloqueadas: blocked };
+  if (!next) return comPlane({ projeto: p.nome, progresso, proxima: null, motivo: todo.length ? 'Todas as tarefas "A fazer" esperam dependências.' : 'Nenhuma tarefa "A fazer".', bloqueadas: blocked }, aviso);
   const body = bodies.get(next.tar);
   const retomar = retomada ? 'Card já estava "Em andamento" (interrompido ou PARCIAL): rode conferir_tarefa para ver o que já foi feito e continue só o que falta. ' : '';
   const executar = 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.';
-  return { projeto: p.nome, progresso, retomada, proxima: { ...next, ia_recomendada: iaDaSessao(next.ia_recomendada), depende_de: depsOf(next), ...avisoIgnoradas(ignoradasDe(next, depsOf(next))), ...conteudoDoCard(next, body), criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
-    antes_de_executar: orientacao(next, body.prompt, { texto: body.texto, deps: depsOf(next), cliente: clienteDaSessao() }), como_seguir: comoSeguirSemIniciar(next, retomar + executar) };
+  return comPlane({ projeto: p.nome, progresso, retomada, proxima: { ...next, ia_recomendada: iaDaSessao(next.ia_recomendada), depende_de: depsOf(next), ...avisoIgnoradas(ignoradasDe(next, depsOf(next))), ...conteudoDoCard(next, body), criterios: body.criterios.map((c) => c.texto) }, bloqueadas: blocked,
+    antes_de_executar: orientacao(next, body.prompt, { texto: body.texto, deps: depsOf(next), cliente: clienteDaSessao() }), como_seguir: comoSeguirSemIniciar(next, retomar + executar) }, aviso);
 });
 
 // Leitura sem iniciar: o card só começa depois do ok do usuário à orientação.
@@ -244,12 +287,14 @@ function comoSeguirSemIniciar(t, depois) {
 tool('ler_tarefa', 'Lê um card pelo ID (SIGLA-N): propriedades, critérios de aceite e o prompt completo, menos o de card "A fazer": esse só sai de iniciar_tarefa, depois do ok do usuário. Para card "A fazer" ou "Em andamento" traz antes_de_executar (modelo, nível, skills e MCP), a mostrar ao usuário antes de executar. Não muda o status.', {
   tar: z.string().describe('Ex.: "APP-12"'),
 }, async ({ tar }) => {
-  const t = await cardDoEscopo(tar);
+  const { item } = await cardDoEscopo(tar);
+  const aviso = await sincroniza(item.projeto);
+  const t = await cofre.findTask(tar); // relê: o Plane pode ter mudado o status
   const body = cofre.readBody(t);
   const aberto = (t.status === 'A fazer' || t.status === 'Em andamento');
   const deps = cofre.parseDeps(body.texto, await cofre.siglasDoCofre()).filter((id) => id !== t.tar);
-  return { ...t, ia_recomendada: iaDaSessao(t.ia_recomendada), depende_de: deps, ...avisoIgnoradas(cofre.parseDeps(body.texto).filter((id) => id !== t.tar && !deps.includes(id))), ...conteudoDoCard(t, body), criterios: body.criterios.map(({ texto, feito }) => ({ texto, feito })),
-    ...(aberto && { antes_de_executar: orientacao(t, body.prompt ?? body.texto, { texto: body.texto, deps, cliente: clienteDaSessao() }), como_seguir: comoSeguirSemIniciar(t, 'siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.') }) };
+  return comPlane({ ...t, ia_recomendada: iaDaSessao(t.ia_recomendada), depende_de: deps, ...avisoIgnoradas(cofre.parseDeps(body.texto).filter((id) => id !== t.tar && !deps.includes(id))), ...conteudoDoCard(t, body), criterios: body.criterios.map(({ texto, feito }) => ({ texto, feito })),
+    ...(aberto && { antes_de_executar: orientacao(t, body.prompt ?? body.texto, { texto: body.texto, deps, cliente: clienteDaSessao() }), como_seguir: comoSeguirSemIniciar(t, 'siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa.') }) }, aviso);
 });
 
 tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o prompt, que nenhuma outra ferramenta libera num card "A fazer". Só aceita card "A fazer", em sessão vinculada ao projeto do card, com aprovado: true (o usuário viu antes_de_executar e deu o ok), com as dependências "Concluída" ou "Arquivada" e com IA recomendada válida (modelo · nível).', {
@@ -259,15 +304,34 @@ tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o
 }, async ({ tar, aprovado, ia_recomendada }) => {
   if (aprovado !== true) throw new Error('Sem aprovado: true não inicio. Mostre antes_de_executar.apresentar ao usuário e espere o ok.');
   if (ia_recomendada) exigeIA(ia_recomendada);
-  const t = await cardDoEscopo(tar);
-  await exigeVinculo(t.item.projeto);
+  const { item } = await cardDoEscopo(tar);
+  await exigeVinculo(item.projeto);
+  await sincroniza(item.projeto); // card que o Orca já pegou no Plane não é iniciado de novo
+  const t = await cofre.findTask(tar);
   if (t.status !== 'A fazer') throw new Error(`${t.tar} está "${t.status}"; só inicio card "A fazer".`);
   if (!parseIA(t.ia_recomendada).ok && !ia_recomendada) throw new Error(`${t.tar} não tem IA recomendada válida (modelo · nível). Defina uma pela tabela da skill, mostre ao usuário e passe em ia_recomendada.`);
   await exigePronto(t);
   const body = cofre.readBody(t);
   await cofre.setStatus(t, 'Em andamento', ia_recomendada ? { ia_recomendada } : {});
-  return { tar: t.tar, status: 'Em andamento', ia_recomendada: iaDaSessao(t.ia_recomendada), prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }), criterios: body.criterios.map((c) => c.texto),
-    como_seguir: 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.' };
+  const aviso = await sincroniza(item.projeto);
+  return comPlane({ tar: t.tar, status: 'Em andamento', ia_recomendada: iaDaSessao(t.ia_recomendada), prompt: body.prompt, ...(body.promptCompleto ? {} : { corpo: body.texto }), criterios: body.criterios.map((c) => c.texto),
+    como_seguir: 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.' }, aviso);
+});
+
+const parteShape = z.object({
+  tipo: z.string().regex(/^[A-Z0-9]{2,10}$/).describe('Sufixo curto da parte, ex.: "API" ou "TELA"'),
+  titulo: z.string().optional().describe('Título da parte; em branco, o do card'),
+  agente: z.enum(plane.AGENTES),
+  onda: z.number().int().min(1),
+  branch: z.string().min(1).describe('ex.: "feat/login-api"'),
+  contexto: z.string(),
+  objetivo: z.string(),
+  tarefas: z.array(z.string()).min(1),
+  arquivos: z.array(z.string()).min(1).describe('Arquivos que a parte pode mudar'),
+  depende_de: z.string().optional(),
+  restricoes: z.array(z.string()).optional().describe('Só as extras: as do orquestrador o servidor já acrescenta'),
+  criterios: z.array(z.string()).min(1),
+  validacao: z.string(),
 });
 
 const corpoShape = {
@@ -278,7 +342,27 @@ const corpoShape = {
   validacao: z.string().describe('Comandos ou checagens de validação'),
 };
 
-tool('opcoes_projeto', 'Mostra o que o projeto aceita num card novo e o contexto dele: descrição do projeto (Origem, Stack, Ferramenta de destino) e os valores de Área, Especialista e Tipo de prompt (o padrão mais os que os cards do próprio projeto já usam). Chame antes de criar_tarefa.', {
+tool('enviar_plane', 'Copia para o Plane (fila do Orca) os cards abertos, "A fazer" e "Em andamento", que ainda não estão lá; o que já está não é reescrito. Sem confirmado: true só mostra o que iria. Sem projeto, vale para todos os projetos do cofre.', {
+  projeto: z.string().optional().describe('Nome, parte do nome ou sigla; em branco, todos'),
+  confirmado: z.boolean().optional().describe('true só depois que o usuário viu a prévia e deu o ok'),
+}, async ({ projeto, confirmado }) => {
+  if (!plane.configurado()) throw new Error(plane.avisoDeConfiguracao() || 'Plane não configurado: informe a chave, a URL e o workspace em /plugin.');
+  const projetos = projeto ? [await projetoDoEscopo(projeto)] : await cofre.listProjects();
+  const out = [];
+  for (const p of projetos) {
+    const abertos = (await cofre.tasksOfProject(p.id)).filter((t) => t.status === 'A fazer' || t.status === 'Em andamento');
+    if (!abertos.length) continue;
+    const base = { projeto: p.nome, sigla: p.sigla, abertos: abertos.length };
+    try {
+      out.push(confirmado === true
+        ? { ...base, ...(await plane.enviar(p, { gravar: await podeGravar(p) })) }
+        : { ...base, projeto_no_plane: (await plane.projetoNoPlane(p)) ?? 'será criado' });
+    } catch (e) { out.push({ ...base, erro: e.message }); }
+  }
+  return { enviado: confirmado === true, projetos: out };
+});
+
+tool('opcoes_projeto','Mostra o que o projeto aceita num card novo e o contexto dele: descrição do projeto (Origem, Stack, Ferramenta de destino) e os valores de Área, Especialista e Tipo de prompt (o padrão mais os que os cards do próprio projeto já usam). Chame antes de criar_tarefa.', {
   projeto: z.string().describe('Nome, parte do nome ou sigla do projeto'),
 }, async ({ projeto }) => {
   const p = await projetoDoEscopo(projeto);
@@ -295,6 +379,9 @@ tool('criar_tarefa', 'Cria o card "SIGLA-NN - título.md" (NN com dois dígitos,
   prompt_tipo: z.string().describe('Um dos tipos de prompt do projeto (veja opcoes_projeto), ex.: "Prompt 2 - Código"'),
   onde: z.string().describe('Arquivos e linhas, ou telas'),
   ia_recomendada: iaShape.describe(`Modelo e nível de esforço para executar a tarefa. ${formatoIA} Vai nas propriedades do card.`),
+  agente: z.enum(plane.AGENTES).optional().describe('Agente do Orca para o card sem partes (tabela de roteamento do /orquestrar)'),
+  onda: z.number().int().min(1).optional().describe('Onda do Orca para o card sem partes'),
+  partes: z.array(parteShape).optional().describe('Divisão do card para o Orca: uma parte por agente/worktree (ex.: API e TELA), sem arquivo repetido na mesma onda. Cada uma vira sub-item no Plane.'),
   ...corpoShape,
 }, async (a) => {
   exigeIA(a.ia_recomendada);
@@ -310,10 +397,15 @@ tool('criar_tarefa', 'Cria o card "SIGLA-NN - título.md" (NN com dois dígitos,
   const faltam = deps.filter((id) => id.startsWith(`${p.sigla}-`) && !existentes.has(id));
   if (faltam.length) throw new Error(`depende_de cita ${faltam.join(', ')}, que não existe no projeto ${p.nome}. Crie os cards na ordem (a dependência primeiro) ou corrija o ID.`);
   const outros = deps.filter((id) => !id.startsWith(`${p.sigla}-`));
+  const partes = a.partes ?? [];
+  if (new Set(partes.map((x) => x.tipo)).size !== partes.length) throw new Error('Cada parte precisa de um "tipo" diferente.');
+  await recusaConflitoDeArquivos(p, partes);
+  const orca = a.agente || a.onda || partes.length ? { agente: a.agente, onda: a.onda, partes } : undefined;
   const r = await cofre.createTask({ projectId: p.id, nome: a.nome, severidade: a.severidade, area: a.area, especialista: a.especialista, prompt_tipo: a.prompt_tipo, onde: a.onde, ia_recomendada: a.ia_recomendada,
-    corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao } });
+    corpo: { problema: a.problema, depende_de: a.depende_de, prompt: a.prompt, criterios: a.criterios, validacao: a.validacao, orca } });
   const aviso = await recalculaAndamento(p, 'O card foi criado');
-  return { projeto: p.nome, ...r, status: 'A fazer', ...(aviso && { aviso }), ...(outros.length ? { aviso_dependencia: `${outros.join(', ')} é de outro projeto: não conferi se existe.` } : {}) };
+  const noPlane = plane.configurado() ? await plane.enviar(p, { tars: [r.tar] }).catch((e) => ({ erros: [e.message] })) : undefined;
+  return comPlane({ projeto: p.nome, ...r, status: 'A fazer', ...(noPlane && { plane: noPlane }), ...(aviso && { aviso }), ...(outros.length ? { aviso_dependencia: `${outros.join(', ')} é de outro projeto: não conferi se existe.` } : {}) }, plane.avisoDeConfiguracao());
 });
 
 // Commits alcançáveis do HEAD (a linha de trabalho atual) que citam o ID do card (assunto ou corpo). ID inteiro: não precedido de letra, número ou hífen (WEBAPP-1) e não seguido de dígito (APP-12).
@@ -365,8 +457,10 @@ tool('fechar_tarefa', 'Registra o veredito da conferência no card. CONCLUIDA: m
   repo: z.string().optional().describe('Caminho absoluto do repositório git. Obrigatório em CONCLUIDA sem sem_commit: recuso se nenhum commit do HEAD tiver "fecha SIGLA-N".'),
   sem_commit: z.boolean().optional().describe('true só quando o card não gera código e o usuário confirmou; dispensa repo e a checagem do git.'),
 }, async ({ tar, veredito, criterios_atendidos = [], o_que_falta, reabrir = false, repo, sem_commit = false }) => {
-  const t = await cardDoEscopo(tar);
-  await exigeSelecao(t.item.projeto);
+  const { item } = await cardDoEscopo(tar);
+  await exigeSelecao(item.projeto);
+  await sincroniza(item.projeto);
+  const t = await cofre.findTask(tar);
   if (t.status === 'Arquivada') throw new Error(`${t.tar} está Arquivada; não altero.`);
   if (t.status === 'Concluída' && !reabrir) throw new Error(`${t.tar} já está Concluída; só reabro com reabrir: true, a pedido explícito do usuário.`);
   const body = cofre.readBody(t);
@@ -379,5 +473,7 @@ tool('fechar_tarefa', 'Registra o veredito da conferência no card. CONCLUIDA: m
   const status = await cofre.closeTask(t, body.criterios, { veredito, atendidos: criterios_atendidos, oQueFalta: o_que_falta });
   const semResumo = await recalculaAndamento(t.item.projeto, 'o card fechou');
   if (semResumo) aviso += ` (aviso: ${semResumo})`;
+  const doPlane = await sincroniza(item.projeto);
+  if (doPlane) aviso += ` (aviso: ${doPlane})`;
   return `${t.tar} → ${status}${aviso}`;
 });

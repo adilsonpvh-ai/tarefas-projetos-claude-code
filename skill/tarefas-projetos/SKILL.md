@@ -5,7 +5,7 @@ description: Fila de tarefas dos projetos no cofre do Obsidian, no Claude Code, 
 
 # Tarefas de projetos
 
-Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `projeto_do_repositorio`, `sugerir_projeto`, `criar_projeto`, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `opcoes_projeto`, `criar_tarefa`, `conferir_tarefa`, `fechar_tarefa`, `mudar_status_projeto`, `gravar_diagnostico`, `selecionar_projeto`). Se elas não estiverem disponíveis, avise e pare: não use outro caminho (nem editar os arquivos do cofre à mão para criar card) para gravar.
+Usa as ferramentas do MCP `tarefas-projetos` (`listar_projetos`, `projeto_do_repositorio`, `sugerir_projeto`, `criar_projeto`, `listar_tarefas`, `proxima_tarefa`, `ler_tarefa`, `iniciar_tarefa`, `opcoes_projeto`, `criar_tarefa`, `conferir_tarefa`, `fechar_tarefa`, `mudar_status_projeto`, `gravar_diagnostico`, `selecionar_projeto`; e `enviar_plane`, nas versões com Plane). Se elas não estiverem disponíveis, avise e pare: não use outro caminho (nem editar os arquivos do cofre à mão para criar card) para gravar.
 
 O identificador do card é `SIGLA-NN` (ex.: `APP-12`, `APP-01`), único por projeto; o `SIGLA-00` é o diagnóstico do projeto, não um card. Cite sempre o ID completo; não existe numeração global.
 
@@ -81,6 +81,15 @@ Status automático depois do ok: card "A fazer" vira "Em andamento" quando o usu
 
    O prompt roda em outra ferramenta (Lovable, Cursor): ela pode não ter a skill ou o MCP. Nesse caso, escreva a orientação como instrução dentro do prompt e avise o usuário do que ele precisa instalar ou conectar.
 4. No fim, mostre a tabela `Ordem | ID | Etapa | Depende de | Status` com os links.
+5. **Plane e Orca** (só se o MCP estiver com o Plane configurado; a resposta de `criar_tarefa` traz `plane`). Monte o card como o `/orquestrar` delega:
+   - Card com backend e tela: passe `partes`, uma por agente (`API` e `TELA`), cada uma com `agente`, `onda`, `branch`, `contexto`, `objetivo`, `tarefas`, `arquivos` (lista fechada), `criterios` e `validacao`. Card de um agente só: `agente` e `onda`.
+   - Roteamento: `claude` para backend crítico, segurança e banco; `cursor` para backend comum, APIs, CRUD e testes; `antigravity` só para tela (nunca backend, banco ou rota de API); `codex` para 1 ou 2 arquivos.
+   - Onda: partes da mesma onda não compartilham arquivo (o servidor recusa o caminho repetido; pasta ou glob é com você). A API vem uma onda antes da tela que a consome.
+   - Não repita nas `restricoes` o que o servidor já põe (sem commit, push ou PR, sem segredos, parar após 2 falhas).
+   - Avise o usuário: depois do merge, ele move a próxima onda de Backlog para Todo no Plane; nada é promovido sozinho.
+   - `aviso_plane` na resposta: o card está no cofre; mostre o aviso e siga.
+   - Cards que já existiam: `enviar_plane` sem `confirmado` mostra o que iria; mostre ao usuário e só então chame com `confirmado: true`.
+   - Status mudado no Plane vale no cofre, inclusive "Done" sem commit: diga isso se um card aparecer concluído sem conferência.
 
 ### Esqueleto do prompt
 

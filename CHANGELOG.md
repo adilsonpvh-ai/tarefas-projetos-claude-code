@@ -2,6 +2,9 @@
 
 ## Em desenvolvimento
 
+## 4.15.0 · 2026-12-26
+
+- **Cópia opcional no Plane, para o Orca.** Com chave, URL e workspace preenchidos, projeto e cards vão para o Plane (card dividido em partes vira sub-itens com agente, onda, branch, arquivos permitidos e restrições do orquestrador), a ferramenta nova `enviar_plane` manda os cards já abertos e o status volta do Plane. Sem a chave, nada muda. ADR 0005.
 - **`git.exe` da pasta do repositório não é mais executado.** No Windows, o servidor MCP e os hooks do Segundo Cérebro procuravam o `git` na pasta atual antes do `PATH`; um repositório com um `git.exe` próprio rodava esse arquivo ao abrir a sessão. Agora só vale o git do `PATH`. TPM-19.
 
 ## 4.14.0 · 2026-12-23

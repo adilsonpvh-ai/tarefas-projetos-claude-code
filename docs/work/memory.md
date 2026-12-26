@@ -15,7 +15,11 @@
 - `server.js` não tem teste unitário (conecta ao stdio ao importar): valide com o `tools/list` de `operations/quality.md`.
 - Com inspeção HTTPS na máquina, `npm ci` precisa de `NODE_OPTIONS=--use-system-ca`.
 
+- Cópia no Plane (ADR 0005, `plane.js`): os testes usam um Plane falso em `plane.test.mjs`; a suíte apaga `PLANE_*` do ambiente, mantenha isso em teste novo. O Plane falso não prova o formato da API real.
+
 ## Histórico do Plane (não vale mais)
+
+[2026-12-26] O Plane voltou só como cópia opcional (ADR 0005); o que segue é do backend antigo.
 
 [superado em 2026-12-22 pelo cofre do Obsidian, ADR 0003] Tudo desta seção descreve o backend Plane, removido na v4.0.0 (ADR 0003). Fica só como registro: o código atual não tem HTML, states, labels nem fixtures.
 

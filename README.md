@@ -150,6 +150,15 @@ Faça a configuração do MCP do cliente em seguida (passo 4 no Codex ou passo 5
 3. Opcional: para redação de prompts dos cards com `prompt-master`, instale a cópia empacotada no repositório com `npx skills add ./skills/prompt-master --skill prompt-master -a antigravity -g`.
 4. Abra uma nova sessão no repositório do sistema e peça: "qual é a próxima tarefa?". Para vincular explicitamente o repositório ao projeto do cofre, adicione uma linha `Obsidian: SIGLA` ao `GEMINI.md` ou `AGENTS.md` da raiz do projeto. Quem usa o modo nativo `Orchestrator (Neon)` ou `Orchestrator (Carbon)` (Planner + Executor) pode manter a sessão nele em cards leves e médios sem precisar trocar o modelo em `/model`.
 
+## Plane e Orca (opcional)
+
+Para orquestrar os cards no Orca a partir de um Plane, preencha no `/plugin` a chave da API, a URL (https) e o slug do workspace. No Codex e no Antigravity, use as variáveis `PLANE_API_KEY`, `PLANE_BASE_URL` e `PLANE_WORKSPACE` na configuração do MCP. Sem os três, nada muda.
+
+- Card novo vai para o Plane; dividido em partes, vira um sub-item por agente, com a onda no título.
+- Peça "envie os cards abertos para o Plane": `enviar_plane` mostra a prévia e envia depois do seu ok.
+- O status volta do Plane, e ele ganha. "Done" lá fecha o card no cofre sem `fecha SIGLA-N`.
+- Fica em Todo só a primeira onda sem dependência pendente. Mova as próximas depois do merge.
+
 ## Usar
 
 No repositório do sistema, peça ao Claude Code, ao Codex ou ao Antigravity:

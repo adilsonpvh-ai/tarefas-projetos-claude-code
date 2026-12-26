@@ -1,13 +1,13 @@
 {
   "name": "mcp-tarefas-projetos",
-  "version": "4.14.0",
+  "version": "4.15.0",
   "description": "MCP da fila de tarefas de projetos no cofre do Obsidian para Claude Code, Codex e Antigravity",
   "type": "module",
   "bin": {
     "mcp-tarefas-projetos": "mcp-tarefas-projetos/server.js"
   },
   "scripts": {
-    "test": "node --test mcp-tarefas-projetos/test.mjs scripts/segundo-cerebro.test.mjs",
+    "test": "node --test mcp-tarefas-projetos/test.mjs mcp-tarefas-projetos/plane.test.mjs scripts/segundo-cerebro.test.mjs",
     "instalar-skill": "node scripts/instalar-skill.mjs"
   },
   "engines": {

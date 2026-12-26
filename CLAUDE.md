@@ -26,5 +26,5 @@ neste repositório pode editar arquivos, instalar dependências, commitar e dar 
 
 ## Regras
 - Cards no cofre: criar sempre de cima para baixo, na sequência de execução (etapa 1 primeiro): o número do card segue a ordem de criação. Card de teste por último.
-- Sem segredo no código: o MCP só lê `OBSIDIAN_VAULT` e não usa rede. Não commite o cofre nem `.env`.
+- Sem segredo no código: o MCP lê `OBSIDIAN_VAULT` e só usa rede se o Plane estiver configurado (`PLANE_API_KEY`, `PLANE_BASE_URL`, `PLANE_WORKSPACE`, ADR 0005). Não commite o cofre nem `.env`.
 - Cópia de uso do MCP: `C:\Users\adils\mcp\tarefas-projetos-claude-code`. Depois de push, atualize-a com `git pull` + `npm ci` (na raiz).

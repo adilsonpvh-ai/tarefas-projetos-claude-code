@@ -5,8 +5,9 @@
 | Bloco | Papel |
 |---|---|
 | `mcp-tarefas-projetos/server.js` | Só registra as ferramentas de `tools.js` no SDK MCP (com o tratamento de erro) e conecta no stdio. |
-| `mcp-tarefas-projetos/tools.js` | As 14 ferramentas MCP (schemas `zod` e handlers): aplicam as regras de status e chamam `obsidian.js` e `git`. Sem efeito ao importar, por isso os testes as chamam direto. |
+| `mcp-tarefas-projetos/tools.js` | As ferramentas MCP (schemas `zod` e handlers): aplicam as regras de status e chamam `obsidian.js` e `git`. Sem efeito ao importar, por isso os testes as chamam direto. |
 | `mcp-tarefas-projetos/obsidian.js` | Acesso ao cofre (arquivos `.md`, sem rede): lista e cria projetos (`_projeto.md`), lê e grava cards (`SIGLA-NN - Título.md`, frontmatter e corpo markdown), numera o card novo, troca status e critérios. |
+| `mcp-tarefas-projetos/plane.js` | Cópia opcional dos cards no Plane e sincronização de status (ADR 0005). |
 | `mcp-tarefas-projetos/queue.js` | `pickNext`: função pura que escolhe a próxima tarefa liberada. |
 | `skill/tarefas-projetos/SKILL.md` | Fluxo compartilhado entre Claude Code, Codex e Antigravity. Instalada como skill pessoal (ADR 0001 para o Claude Code). |
 | `hooks/register.ts` | Mod do Claude Code: troca modelo e esforço da sessão pela IA recomendada do card (ADR 0004). |
@@ -18,6 +19,7 @@
 | Dependência | Crítica? | O que para se cair |
 |---|---|---|
 | Pasta do cofre (`OBSIDIAN_VAULT`) | sim | Todas as ferramentas, exceto a parte de git do `conferir_tarefa`. |
+| Plane (instância do usuário) | não | Só a cópia e o status; o cofre segue funcionando. |
 | git local | não | `conferir_tarefa`. |
 | Pacotes npm `@modelcontextprotocol/sdk` e `zod` | sim | O servidor não sobe sem eles. |
 
@@ -34,4 +36,4 @@
 - **Erros:** `server.js` captura toda exceção das ferramentas e devolve `isError` com `Erro: <mensagem>`; as mensagens dizem o que fazer (ex.: `OBSIDIAN_VAULT` não definido).
 - **Datas:** a nota "O que falta" é datada com `toISOString().slice(0, 10)`, ou seja, data em UTC.
 - **Idioma:** mensagens e textos gravados em português do Brasil.
-- **Auth:** nenhuma. O acesso é o do usuário do sistema operacional sobre a pasta do cofre (ver `operations/security.md`).
+- **Auth:** no cofre, o acesso do usuário do sistema operacional; no Plane, a chave da API (ver `operations/security.md`).

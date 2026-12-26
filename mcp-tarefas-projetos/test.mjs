@@ -16,6 +16,9 @@ import * as cofre from './obsidian.js';
 import { ferramentas, definirCliente } from './tools.js';
 import { VERSAO } from './versao.js';
 
+// Nenhum teste pode alcançar um Plane de verdade, mesmo com a chave no ambiente de quem roda.
+for (const k of ['PLANE_API_KEY', 'PLANE_BASE_URL', 'PLANE_WORKSPACE']) delete process.env[k];
+
 // Iniciar exige sessão vinculada: na sessão vazia padrão, vincula ao projeto do card só para esta chamada.
 const iniciar = async (args) => {
   if (!basename(process.env.CLAUDE_PROJECT_DIR ?? '').startsWith('sessao-vazia-')) return ferramentas.iniciar_tarefa.fn(args);
@@ -28,7 +31,7 @@ const novoCofre = () => {
   const d = mkdtempSync(join(tmpdir(), 'cofre-'));
   process.env.OBSIDIAN_VAULT = d;
   process.env.CLAUDE_PROJECT_DIR = mkdtempSync(join(tmpdir(), 'sessao-vazia-'));
-  for (const k of ['TAREFAS_CLIENTE', 'ANTIGRAVITY_CLI', 'ANTIGRAVITY_AGENT', 'GEMINI_CLI', 'CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_CI', 'CLAUDECODE']) delete process.env[k];
+  for (const k of ['TAREFAS_CLIENTE', 'ANTIGRAVITY_CLI', 'ANTIGRAVITY_AGENT', 'GEMINI_CLI', 'CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_CI', 'CLAUDECODE', 'PLANE_API_KEY', 'PLANE_BASE_URL', 'PLANE_WORKSPACE']) delete process.env[k];
   definirCliente(null);
   return d;
 };
@@ -528,8 +531,8 @@ test('opcoes_projeto soma os valores que os cards do projeto já usam ao padrão
   assert.match(o.descricao, /Origem: D:\\x\\sistema-a/);
 });
 
-test('ferramentas: as 14 existem', () => {
-  assert.deepEqual(Object.keys(ferramentas).sort(), ['conferir_tarefa', 'criar_projeto', 'criar_tarefa', 'fechar_tarefa', 'gravar_diagnostico', 'iniciar_tarefa', 'ler_tarefa', 'listar_projetos', 'listar_tarefas', 'mudar_status_projeto', 'opcoes_projeto', 'projeto_do_repositorio', 'proxima_tarefa', 'selecionar_projeto', 'sugerir_projeto']);
+test('ferramentas: os nomes esperados existem', () => {
+  assert.deepEqual(Object.keys(ferramentas).sort(), ['conferir_tarefa', 'criar_projeto', 'criar_tarefa', 'enviar_plane', 'fechar_tarefa', 'gravar_diagnostico', 'iniciar_tarefa', 'ler_tarefa', 'listar_projetos', 'listar_tarefas', 'mudar_status_projeto', 'opcoes_projeto', 'projeto_do_repositorio', 'proxima_tarefa', 'selecionar_projeto', 'sugerir_projeto']);
   assert.ok('reabrir' in ferramentas.fechar_tarefa.shape);
 });
 
@@ -593,10 +596,12 @@ test('a versão é uma só: package.json = plugin.json, e o servidor não a repe
   assert.doesNotMatch(readFileSync(new URL('./server.js', import.meta.url), 'utf8'), /version: '\d/, 'versão fixa no server.js');
 });
 
-test('o plugin só pede o cofre: nada de chave, URL ou workspace', () => {
+test('o plugin pede o cofre e, opcionalmente, o Plane, com a chave no keychain', () => {
   const p = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8'));
-  assert.deepEqual(Object.keys(p.userConfig), ['obsidian_vault']);
-  assert.deepEqual(Object.keys(p.mcpServers['tarefas-projetos'].env), ['OBSIDIAN_VAULT']);
+  assert.deepEqual(Object.keys(p.userConfig), ['obsidian_vault', 'plane_api_key', 'plane_base_url', 'plane_workspace']);
+  assert.ok(Object.values(p.userConfig).every((c) => c.required === false), 'nada é obrigatório');
+  assert.equal(p.userConfig.plane_api_key.sensitive, true);
+  assert.deepEqual(Object.keys(p.mcpServers['tarefas-projetos'].env), ['OBSIDIAN_VAULT', 'PLANE_API_KEY', 'PLANE_BASE_URL', 'PLANE_WORKSPACE']);
 });
 
 test('com escopo do repositório, nenhuma ferramenta lê nem grava card de outro projeto', async () => {

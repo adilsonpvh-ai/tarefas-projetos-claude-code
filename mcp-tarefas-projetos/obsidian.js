@@ -289,6 +289,20 @@ function secao(linhas, titulo) {
   return k < 0 ? null : { ini: hs[k].i, fim: hs[k + 1]?.i ?? linhas.length };
 }
 
+// Texto de uma seção "## Título" do corpo, sem o título.
+export function textoDaSecao(corpo, titulo) {
+  const linhas = String(corpo || '').split(/\r?\n/);
+  const s = secao(linhas, titulo);
+  return s ? linhas.slice(s.ini + 1, s.fim).join("\n").trim() : "";
+}
+
+// Ondas e partes para o Orca, guardadas no card como um bloco JSON (é daqui que o envio ao Plane lê).
+const SECAO_ORCA = "Partes para o Orca";
+function lerOrca(corpo) {
+  const json = textoDaSecao(corpo, SECAO_ORCA).match(/^(`{3,})json\n([\s\S]*?)\n\1$/m)?.[2];
+  try { return json ? JSON.parse(json) : null; } catch { throw new Error(`A seção "${SECAO_ORCA}" do card não é um JSON válido: corrija a nota.`); }
+}
+
 const cercaPara = (texto) => '`'.repeat(Math.max(3, ...[...String(texto).matchAll(/`+/g)].map((m) => m[0].length + 1)));
 
 export function lePrompt(corpo) {
@@ -329,7 +343,7 @@ export function appendNote(corpo, titulo, texto) {
   return `${String(corpo || '').replace(/\s+$/, '')}\n\n## ${titulo}\n\n${itens.map((l) => `- ${l}`).join('\n')}\n`;
 }
 
-export function buildBody({ nome, problema, depende_de, prompt, criterios, validacao }) {
+export function buildBody({ nome, problema, depende_de, prompt, criterios, validacao, orca }) {
   const p = String(prompt).replace(/\r\n/g, '\n').replace(/\s+$/, '');
   const c = cercaPara(p);
   return [
@@ -339,6 +353,7 @@ export function buildBody({ nome, problema, depende_de, prompt, criterios, valid
     '## Prompt', '', c, p, c, '',
     '## Critérios de aceite', '', criteriosMd(criterios.map((texto) => ({ texto, feito: false }))), '',
     '## Validação', '', String(validacao).trim(), '',
+    ...(orca ? (() => { const json = JSON.stringify(orca, null, 2); const cerca = cercaPara(json); return [`## ${SECAO_ORCA}`, '', `${cerca}json`, json, cerca, '']; })() : []),
   ].join('\n');
 }
 
@@ -437,10 +452,16 @@ export async function findTask(tar) {
 // Seções que o esqueleto do prompt exige; criar_tarefa recusa o que não tiver, e ler_tarefa desconfia do que voltar sem elas.
 export const SECOES_PROMPT = ['# PAPEL', '# CONTEXTO', '# OBJETIVO', '# TAREFAS', '# ESCOPO E PARADA', '# CRITÉRIOS DE ACEITE', '# VALIDAÇÃO', '# COMMITS', '# AVISO NO CHAT'];
 
+export const orcaDoCard = (task) => lerOrca(fmLe(task.item.md).corpo);
+
 export function readBody(task) {
   const { corpo } = fmLe(task.item.md);
   const prompt = lePrompt(corpo);
-  return { texto: corpo, prompt, promptCompleto: prompt != null && SECOES_PROMPT.every((s) => prompt.includes(s)), criterios: parseCriterios(corpo) };
+  // As partes do Orca ficam fora do texto: não contam como "Depende de:" nem vazam o conteúdo de card ainda não aprovado.
+  const linhas = corpo.split(/\r?\n/);
+  const s = secao(linhas, SECAO_ORCA);
+  const texto = s ? [...linhas.slice(0, s.ini), ...linhas.slice(s.fim)].join('\n') : corpo;
+  return { texto, prompt, promptCompleto: prompt != null && SECOES_PROMPT.every((s) => prompt.includes(s)), criterios: parseCriterios(corpo) };
 }
 
 // "Depende de: APP-1 e APP-2" → ['APP-1', 'APP-2']. Lê o cabeçalho do corpo e o do prompt.
@@ -487,6 +508,23 @@ export async function setStatus(task, status, extra = {}) {
   return status;
 }
 
+// Grava só propriedades do frontmatter, sem mover a nota; não regrava o que já está igual.
+export async function gravaCampos(task, campos) {
+  // Relê agora: quem chama pode ter esperado a rede, e a nota pode ter sido editada nesse meio.
+  const atual = await readFile(task.item.arquivo, 'utf8');
+  const { fm } = fmLe(atual);
+  if (Object.entries(campos).every(([k, v]) => v == null || fm[k] === v)) return;
+  const md = fmTroca(atual, campos, task.item.arquivo);
+  await gravaNota(task.item.arquivo, md);
+  task.item.md = md;
+}
+
+// Status mudado no Plane: vale no cofre sem o "fecha SIGLA-N", e fica registrado no card de onde veio.
+export async function aplicaStatusDoPlane(task, status, hoje = new Date().toISOString().slice(0, 10)) {
+  const corpo = appendNote(fmLe(task.item.md).corpo, `Status vindo do Plane (${hoje})`, `${task.status} → ${status}`);
+  await reescreve(task, status, corpo);
+}
+
 export async function createTask({ projectId, nome, severidade, area, especialista, prompt_tipo, onde, ia_recomendada, corpo }) {
   const projeto = await projectById(projectId);
   // Card Arquivada não conta: o nome pode ser reaproveitado.
@@ -497,7 +535,7 @@ export async function createTask({ projectId, nome, severidade, area, especialis
   // O SIGLA-N só existe depois de reservado o número: troca o marcador "TAR-N" do prompt pelo ID real.
   const fix = (s) => String(s).replace(/\bTAR-N\b/g, tar);
   const md = `${fmEscreve({ nome, status: 'A fazer', severidade, area, especialista, prompt_tipo, ia_recomendada, onde })}\n${buildBody({
-    nome, problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt), criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao),
+    nome, problema: fix(corpo.problema), depende_de: corpo.depende_de, prompt: fix(corpo.prompt), criterios: corpo.criterios.map(fix), validacao: fix(corpo.validacao), orca: corpo.orca && JSON.parse(fix(JSON.stringify(corpo.orca))),
   })}`;
   await mkdir(pastaDoCard(projeto, 'A fazer'), { recursive: true });
   const arq = arqCard(pastaDoCard(projeto, 'A fazer'), projeto.sigla, numero, nome);
