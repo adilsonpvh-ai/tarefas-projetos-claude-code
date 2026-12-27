@@ -1,6 +1,6 @@
 // Cópia no Plane contra um Plane de mentira em memória: nenhuma chamada sai da máquina.
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -312,4 +312,13 @@ test('sem a chave, nada vai para o Plane e enviar_plane explica', async () => {
     await assert.rejects(ferramentas.enviar_plane.fn({}), /PLANE_API_KEY/);
     assert.equal(db.chamadas.length, 0);
   } finally { process.env.PLANE_API_KEY = chave; }
+});
+
+test('JSON das partes editado à mão com campo inválido não vai para o Plane', async () => {
+  const { db, projeto, card } = await cenario();
+  const { arquivo } = (await card()).item;
+  writeFileSync(arquivo, readFileSync(arquivo, 'utf8').replace('"agente": "claude"', '"agente": "<img src=x onerror=alert(1)>"'));
+  const r = await plane.enviar(projeto);
+  assert.match(r.erros.join(), /AAA-01: .*partes\.0\.agente/);
+  assert.doesNotMatch(JSON.stringify(db.projects), /<img/);
 });

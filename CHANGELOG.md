@@ -2,6 +2,10 @@
 
 ## Em desenvolvimento
 
+## 4.15.1 · 2026-12-26
+
+- **Partes para o Orca conferidas antes de ir para o Plane.** O bloco JSON do card, que pode ser editado à mão, agora é validado (agente, onda e partes) e os valores entram escapados no HTML. Card inválido não é enviado e o motivo aparece na resposta.
+
 ## 4.15.0 · 2026-12-26
 
 - **Cópia opcional no Plane, para o Orca.** Com chave, URL e workspace preenchidos, projeto e cards vão para o Plane (card dividido em partes vira sub-itens com agente, onda, branch, arquivos permitidos e restrições do orquestrador), a ferramenta nova `enviar_plane` manda os cards já abertos e o status volta do Plane. Sem a chave, nada muda. ADR 0005.

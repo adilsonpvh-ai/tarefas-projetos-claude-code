@@ -1,10 +1,37 @@
 // Cópia opcional dos cards no Plane, para o Orca (ADR 0005). O cofre segue sendo a fonte; do Plane só volta o status.
 // Sem PLANE_API_KEY, PLANE_BASE_URL e PLANE_WORKSPACE nada daqui roda. Itens são achados por external_source/external_id,
 // então repetir um envio cria só o que falta e nunca reescreve o que já está lá.
+import { z } from 'zod';
 import * as cofre from './obsidian.js';
 
 const FONTE = 'obsidian';
 export const AGENTES = ['claude', 'cursor', 'antigravity', 'codex'];
+
+export const parteShape = z.object({
+  tipo: z.string().regex(/^[A-Z0-9]{2,10}$/).describe('Sufixo curto da parte, ex.: "API" ou "TELA"'),
+  titulo: z.string().optional().describe('Título da parte; em branco, o do card'),
+  agente: z.enum(AGENTES),
+  onda: z.number().int().min(1),
+  branch: z.string().min(1).describe('ex.: "feat/login-api"'),
+  contexto: z.string(),
+  objetivo: z.string(),
+  tarefas: z.array(z.string()).min(1),
+  arquivos: z.array(z.string()).min(1).describe('Arquivos que a parte pode mudar'),
+  depende_de: z.string().optional(),
+  restricoes: z.array(z.string()).optional().describe('Só as extras: as do orquestrador o servidor já acrescenta'),
+  criterios: z.array(z.string()).min(1),
+  validacao: z.string(),
+});
+
+// O bloco JSON do card pode ser editado à mão: só passa adiante o que tem o formato que criar_tarefa grava.
+const orcaShape = z.object({ agente: z.enum(AGENTES).optional(), onda: z.number().int().min(1).optional(), partes: z.array(parteShape).optional() });
+export function orcaDoCard(t) {
+  const orca = cofre.orcaDoCard(t);
+  if (!orca) return null;
+  const r = orcaShape.safeParse(orca);
+  if (!r.success) throw new Error(`A seção "Partes para o Orca" do card tem campo inválido (${r.error.issues[0].path.join('.')}): corrija a nota.`);
+  return r.data;
+}
 const STATUS_DO_GRUPO = { backlog: 'A fazer', unstarted: 'A fazer', started: 'Em andamento', completed: 'Concluída', cancelled: 'Arquivada' };
 const GRUPOS = { backlog: ['backlog', 'unstarted'], todo: ['unstarted', 'backlog'], 'Em andamento': ['started'], 'Concluída': ['completed'], Arquivada: ['cancelled'] };
 const PRIORIDADE = { 'Crítico': 'urgent', Alto: 'high', 'Médio': 'medium', Baixo: 'low' };
@@ -159,7 +186,7 @@ function descricaoDoCard(t, body, orca) {
   // O editor do Plane corta o bloco de código na primeira linha em branco: não grave nenhuma.
   const prompt = String(body.prompt ?? '').split('\n').filter((l) => l.trim()).join('\n');
   return [
-    `<p><strong>Origem:</strong> ${esc(t.tar)} · <strong>IA recomendada:</strong> ${esc(t.ia_recomendada ?? '-')}${orca?.agente ? ` · <strong>Agente:</strong> ${orca.agente}` : ''}</p>`,
+    `<p><strong>Origem:</strong> ${esc(t.tar)} · <strong>IA recomendada:</strong> ${esc(t.ia_recomendada ?? '-')}${orca?.agente ? ` · <strong>Agente:</strong> ${esc(orca.agente)}` : ''}</p>`,
     t.onde ? `<p><strong>Onde:</strong> ${esc(t.onde)}</p>` : '',
     `<p><strong>Depende de:</strong> ${esc(dependencia(body.texto))}</p>`,
     orca?.partes?.length ? '<p>Execute pelos sub-itens; aqui fica o texto completo do card.</p>' : h3('Restrições no Orca', lista(RESTRICOES)),
@@ -172,7 +199,7 @@ function descricaoDoCard(t, body, orca) {
 
 function descricaoDaParte(t, body, parte) {
   return [
-    `<p><strong>Agente:</strong> ${parte.agente} · <strong>Onda:</strong> ${parte.onda} · <strong>Branch:</strong> ${esc(parte.branch)} · <strong>Origem:</strong> ${esc(t.tar)} (texto completo no card-pai)</p>`,
+    `<p><strong>Agente:</strong> ${esc(parte.agente)} · <strong>Onda:</strong> ${esc(parte.onda)} · <strong>Branch:</strong> ${esc(parte.branch)} · <strong>Origem:</strong> ${esc(t.tar)} (texto completo no card-pai)</p>`,
     `<p><strong>Depende de:</strong> ${esc(parte.depende_de || dependencia(body.texto))}</p>`,
     h3('Contexto', paragrafos(parte.contexto)),
     h3('Objetivo', paragrafos(parte.objetivo)),
@@ -205,7 +232,7 @@ export async function enviar(p, { tars, gravar = true } = {}) {
     try {
       // Já esteve no Plane e não está mais (apagado ou arquivado lá): não recria.
       if (!q.porId.has(t.tar) && cofre.fmLe(t.item.md).fm.plane_status) { sumiram.push(t.tar); continue; }
-      lote.push({ t, body: cofre.readBody(t), orca: cofre.orcaDoCard(t) });
+      lote.push({ t, body: cofre.readBody(t), orca: orcaDoCard(t) });
     } catch (e) { erros.push(`${t.tar}: ${e.message}`); }
   }
   const ondasAbertas = q.itens.filter((i) => !fechado(q.statusDe(i))).map((i) => Number(i.name?.match(/^Onda (\d+)/)?.[1]));
@@ -262,7 +289,7 @@ async function sincronizaCard(q, t) {
   if (!doPai() || !t.status) return false;
   const partes = q.partesDe(pai);
   // Parte declarada no card e ausente no Plane (envio pela metade) conta como aberta.
-  const faltam = (cofre.orcaDoCard(t)?.partes ?? []).filter((x) => !q.porId.has(`${t.tar}-${x.tipo}`)).map(() => 'A fazer');
+  const faltam = (orcaDoCard(t)?.partes ?? []).filter((x) => !q.porId.has(`${t.tar}-${x.tipo}`)).map(() => 'A fazer');
   const geral = () => efetivo(doPai(), [...partes.map(q.statusDe).filter(Boolean), ...faltam]);
   const visto = cofre.fmLe(t.item.md).fm.plane_status;
   // Pai reaberto no Plane vale mais que as partes fechadas.
@@ -274,7 +301,7 @@ async function sincronizaCard(q, t) {
       await cofre.aplicaStatusDoPlane(t, noPlane);
       mudou = true;
     } else if (doPai() !== t.status) {
-      await q.mover(pai, t.status !== 'A fazer' ? t.status : !partes.length && cofre.orcaDoCard(t)?.onda ? 'todo' : 'backlog');
+      await q.mover(pai, t.status !== 'A fazer' ? t.status : !partes.length && orcaDoCard(t)?.onda ? 'todo' : 'backlog');
     }
   }
   // Card recém-fechado não pode deixar pai nem parte na fila do Orca. Reabrir uma parte depois disso é respeitado.

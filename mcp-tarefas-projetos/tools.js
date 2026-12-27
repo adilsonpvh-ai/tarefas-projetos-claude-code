@@ -126,7 +126,7 @@ async function recusaConflitoDeArquivos(p, partes) {
   for (const t of await cofre.tasksOfProject(p.id)) {
     if (t.status !== 'A fazer' && t.status !== 'Em andamento') continue;
     let orca;
-    try { orca = cofre.orcaDoCard(t); } catch (e) { throw new Error(`${t.tar}: ${e.message}`); }
+    try { orca = plane.orcaDoCard(t); } catch (e) { throw new Error(`${t.tar}: ${e.message}`); }
     for (const x of orca?.partes ?? []) for (const a of x.arquivos) ocupado.set(`${x.onda}|${a}`, `${t.tar}-${x.tipo}`);
   }
   for (const x of partes) {
@@ -318,22 +318,6 @@ tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o
     como_seguir: 'Siga o prompt; ao terminar chame conferir_tarefa e depois fechar_tarefa, sem esperar pedido do usuário.' }, aviso);
 });
 
-const parteShape = z.object({
-  tipo: z.string().regex(/^[A-Z0-9]{2,10}$/).describe('Sufixo curto da parte, ex.: "API" ou "TELA"'),
-  titulo: z.string().optional().describe('Título da parte; em branco, o do card'),
-  agente: z.enum(plane.AGENTES),
-  onda: z.number().int().min(1),
-  branch: z.string().min(1).describe('ex.: "feat/login-api"'),
-  contexto: z.string(),
-  objetivo: z.string(),
-  tarefas: z.array(z.string()).min(1),
-  arquivos: z.array(z.string()).min(1).describe('Arquivos que a parte pode mudar'),
-  depende_de: z.string().optional(),
-  restricoes: z.array(z.string()).optional().describe('Só as extras: as do orquestrador o servidor já acrescenta'),
-  criterios: z.array(z.string()).min(1),
-  validacao: z.string(),
-});
-
 const corpoShape = {
   problema: z.string().describe('Problema e impacto, com evidência (arquivo:linha ou tela)'),
   depende_de: z.string().optional().describe('IDs das etapas anteriores, ex.: "APP-10 e APP-11", ou vazio'),
@@ -381,7 +365,7 @@ tool('criar_tarefa', 'Cria o card "SIGLA-NN - título.md" (NN com dois dígitos,
   ia_recomendada: iaShape.describe(`Modelo e nível de esforço para executar a tarefa. ${formatoIA} Vai nas propriedades do card.`),
   agente: z.enum(plane.AGENTES).optional().describe('Agente do Orca para o card sem partes (tabela de roteamento do /orquestrar)'),
   onda: z.number().int().min(1).optional().describe('Onda do Orca para o card sem partes'),
-  partes: z.array(parteShape).optional().describe('Divisão do card para o Orca: uma parte por agente/worktree (ex.: API e TELA), sem arquivo repetido na mesma onda. Cada uma vira sub-item no Plane.'),
+  partes: z.array(plane.parteShape).optional().describe('Divisão do card para o Orca: uma parte por agente/worktree (ex.: API e TELA), sem arquivo repetido na mesma onda. Cada uma vira sub-item no Plane.'),
   ...corpoShape,
 }, async (a) => {
   exigeIA(a.ia_recomendada);
