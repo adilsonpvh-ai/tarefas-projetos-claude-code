@@ -1,5 +1,5 @@
 # 0003 · Trocar o Plane pelo cofre do Obsidian
-Status: Aceito
+Status: Substituído por 0007
 Data: 2026-12-22
 Escopo: global
 

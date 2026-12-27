@@ -33,8 +33,8 @@ console.log(VERSAO);
 4. Atualize a cópia local da skill seguindo os comandos abaixo.
 
 ### Verificar
-- `/mcp` mostra `tarefas-projetos` conectado.
-- Pedir "lista os projetos": `listar_projetos` responde sem erro.
+- `/mcp` mostra `plane-projetos-ia` conectado e nenhum servidor do plugin.
+- Pedir "qual é a próxima tarefa?": a skill é carregada, lê o Plane e não grava nada sem ok.
 - O menu `/` mostra `/tarefas-projetos` e não mostra `/tarefas-projetos:tarefas-projetos`.
 
 ## Atualizar os clones e a skill
@@ -53,9 +53,9 @@ O marketplace instala o que está no `main`: não há como apontar para uma vers
 2. Aumente `version` de novo (ex.: 2.2.1): o número publicado não é reutilizado, para o Claude Code oferecer a atualização.
 3. Siga "Publicar" a partir do passo 1.
 
-Para ensaiar a reversão do Codex ou do Antigravity, use um clone e um cofre descartáveis. Rode `git switch --detach <commit-validado>` e `npm ci`, instale a skill daquele commit com o comando do cliente apontando `SKILLS_DIR` para um destino temporário e configure o cliente de teste para o clone restaurado. Repita os casos da [matriz](../quality.md#matriz-de-clientes). Para voltar à revisão mais recente no clone descartável, use `git switch -`, reinstale as dependências e rode o instalador correspondente.
+Para ensaiar a reversão do Codex ou do Antigravity, use um clone descartável e um projeto de teste no Plane. Rode `git switch --detach <commit-validado>` e `npm ci`, instale a skill daquele commit com o comando do cliente apontando `SKILLS_DIR` para um destino temporário e configure o cliente de teste para o clone restaurado. Repita os casos da [matriz](../quality.md#matriz-de-clientes). Para voltar à revisão mais recente no clone descartável, use `git switch -`, reinstale as dependências e rode o instalador correspondente.
 
 ### O que NÃO é revertido
-- Arquivos criados ou alterados no cofre pela versão com defeito (cards novos, status, critérios marcados, notas "O que falta"): confira no Obsidian ou no git do cofre, se houver.
+- Itens criados ou alterados no Plane pela versão com defeito: confira no histórico do item.
 - A skill pessoal já copiada: no Claude Code o hook a recopia na próxima sessão com o plugin revertido (versões anteriores à 4.16.0 não têm o hook: copie à mão). Nos outros clientes, copie de novo.
 - A cópia de uso, até o próximo `git pull`.

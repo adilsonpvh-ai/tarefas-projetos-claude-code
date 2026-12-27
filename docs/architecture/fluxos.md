@@ -1,5 +1,7 @@
 # Fluxos
 
+> Até "O que nunca pode acontecer", é o MCP legado, fora do plugin (ADR 0007). O fluxo da skill no Plane está em "Execução de uma tarefa (skill)".
+
 ## Ciclo do card
 
 Estados: `A fazer`, `Em andamento`, `Concluída`, `Arquivada` (`STATUSES` em `obsidian.js`), gravados no campo `status` do frontmatter do card.
@@ -61,8 +63,11 @@ A fila que ordena as gravações de `_projeto.md` e `SIGLA-00` vale dentro de um
 
 ## Execução de uma tarefa (skill)
 
-1. `proxima_tarefa` ou `ler_tarefa`, sem iniciar: o Claude mostra `antes_de_executar.apresentar` (ficha: modelo e nível com `/model` e `/effort`, problema, escopo, critérios e a pergunta final), sem o prompt, e espera o ok. O usuário pode trocar modelo e nível antes. Regra também nas `instructions` do servidor MCP.
-2. Depois do ok: `iniciar_tarefa(aprovado: true)` põe o card em Em andamento e devolve o prompt. Se `proxima_tarefa` veio com `retomada: true`, o card já estava Em andamento: `conferir_tarefa` mostra o que já foi feito e só o resto é executado.
-3. O Claude executa o prompt do card; commits `SIGLA-N descrição` e `fecha SIGLA-N` (ex.: `APP-12`).
-4. `conferir_tarefa` lê os commits; o Claude confere cada critério.
-5. `fechar_tarefa` na mesma resposta, sem pedir confirmação: tudo com evidência → Concluída; pendência → PARCIAL.
+Estados no Plane: Backlog (aguardando), Todo (fila), In Progress, Em revisão (orquestração), Done, Cancelled.
+
+1. A skill confere o workspace, acha o projeto do repositório e lê o card sem mudar nada.
+2. Mostra a ficha (o que fazer, escopo, risco, IA recomendada) e espera o ok.
+3. Depois do ok: move para In Progress e executa o prompt.
+4. Confere cada critério no código e no git.
+5. Tudo com evidência e commit `fecha <ID>`: Done. Falta algo: fica In Progress, com comentário. Card do `/puxar-plane`: Em revisão até o merge.
+6. Mostra a ficha do próximo card, sem iniciar.

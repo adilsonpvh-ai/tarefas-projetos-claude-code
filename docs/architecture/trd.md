@@ -1,5 +1,7 @@
 # Requisitos técnicos e contratos
 
+> Contratos do MCP legado, fora do plugin desde a 5.0.0 (ADR 0007). O plugin não tem contrato próprio: a skill usa o MCP do Plane, no formato de `skill/tarefas-projetos/references/esqueleto-prompt.md`.
+
 ## Limites com número (do código)
 
 | Limite | Valor | Onde |

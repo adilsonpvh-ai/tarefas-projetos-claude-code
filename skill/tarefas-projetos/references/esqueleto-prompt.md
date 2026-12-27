@@ -4,7 +4,7 @@ Use esta referência ao criar card (seção 2 da skill).
 
 ## Esqueleto do prompt
 
-`TAR-N` é só o ID do próprio card (COMMITS e AVISO NO CHAT): a ferramenta troca todo `TAR-N` do texto pelo ID real. Em "Depende de" use o ID real da etapa anterior (ex.: `APP-11`), nunca `TAR-N`.
+`TAR-N` é só o ID do próprio card (COMMITS e AVISO NO CHAT): depois de criar o item, troque todo `TAR-N` pelo ID que o Plane devolveu. Em "Depende de" use o ID real da etapa anterior (ex.: `APP-11`), nunca `TAR-N`.
 
 ```
 # ETAPA [código] · [tarefa]
@@ -48,6 +48,19 @@ Em seguida, em até 6 linhas: o que foi feito, quais testes rodaram e o resultad
 Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendências.
 ```
 
+## Formato do card no Plane (`description_html`)
+
+```html
+<p><strong>Problema:</strong> [problema, impacto e evidência]</p>
+<p><strong>Depende de:</strong> [IDs ou nenhuma]</p>
+<p><strong>IA recomendada:</strong> [Modelo · Nível]</p>
+<pre><code>[prompt no esqueleto acima, com &lt; &gt; &amp; escapados]</code></pre>
+<h3>Critérios de aceite</h3>
+<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>[critério]</p></li></ul>
+```
+
+Não deixe linha em branco dentro do `<pre>`: ao salvar o card pela interface, o editor do Plane corta o bloco na primeira.
+
 ## Redação do conteúdo
 
 Cada seção é redigida com a skill `prompt-master` (ver seção 2 da skill). Ela só entra no conteúdo: o esqueleto, a ordem das 9 seções e o marcador `TAR-N` são fixos. O aviso "COM PENDÊNCIA" e o "Pare e pergunte" existem para o executor não seguir em frente com lacuna escondida.
@@ -62,7 +75,7 @@ Formato `<Modelo> · <Nível>`, um cliente ou os três separados por ` | `, nest
 - Segurança, banco, migração ou severidade Crítico: `Opus 5.6 · High | GPT-6.2 Sol · High | Gemini 4 Neon · High`
 - Refatoração ampla ou bug complexo sem causa conhecida: `Opus 5.6 · Max | GPT-6.2 Sol · XHigh | Gemini 4 Neon · XHigh`
 
-Na dúvida entre níveis, suba se a severidade for Alto ou Crítico e o modelo oferecer o nível. Ao mostrar `ler_tarefa` ou `proxima_tarefa`, mostre só a IA recomendada do cliente atual (o servidor já filtra).
+Na dúvida entre níveis, suba se a severidade for Alto ou Crítico e o modelo oferecer o nível. Na ficha, mostre só a IA recomendada do cliente atual.
 
 ## Skills e MCP no prompt
 

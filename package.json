@@ -1,6 +1,6 @@
 {
   "name": "mcp-tarefas-projetos",
-  "version": "4.16.0",
+  "version": "5.0.0",
   "description": "MCP da fila de tarefas de projetos no cofre do Obsidian para Claude Code, Codex e Antigravity",
   "type": "module",
   "bin": {

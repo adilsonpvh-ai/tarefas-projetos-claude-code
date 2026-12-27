@@ -1,5 +1,5 @@
 # 0005 · Cópia opcional dos cards no Plane, para o Orca
-Status: Aceito
+Status: Substituído por 0007
 Data: 2026-12-26
 Escopo: global
 

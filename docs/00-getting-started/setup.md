@@ -4,7 +4,8 @@
 
 - Node.js 18 ou superior (`engines` do `package.json`).
 - git (usado por `conferir_tarefa`).
-- Para rodar contra um cofre de verdade: a pasta de um cofre do Obsidian que já exista (os testes usam um cofre temporário e não precisam dela).
+- Para usar a skill: o MCP do Plane (`plane-projetos-ia`) configurado no cliente.
+- Para rodar o MCP legado contra um cofre de verdade: a pasta de um cofre do Obsidian que já exista (os testes usam um cofre temporário e não precisam dela).
 
 ## Instalação e testes (na raiz do repositório)
 
@@ -18,17 +19,17 @@
 
 Não há etapa de build: o código roda direto de `mcp-tarefas-projetos/`.
 
-## Rodar o servidor
+## Rodar o MCP legado
 
-`node mcp-tarefas-projetos/server.js` (MCP por stdin/stdout). O Claude Code inicia o servidor pelo plugin, o Codex pela [configuração local do projeto](../../README.md#4-instalar-no-codex) e o Antigravity pelo [`mcp_config.json`](../../README.md#5-instalar-no-antigravity).
+`node mcp-tarefas-projetos/server.js` (MCP por stdin/stdout). O plugin não o registra: registre à mão no cliente ([README](../../README.md#mcp-legado-do-obsidian-fora-do-plugin)).
 
 ## Variáveis de ambiente
 
-O Claude Code usa `mcpServers.tarefas-projetos.env` em `.claude-plugin/plugin.json`. O Codex usa `mcp_servers.tarefas-projetos.env` em `.codex/config.toml`. O Antigravity usa `mcpServers.tarefas-projetos.env` em `~/.gemini/config/mcp_config.json` (ou no `mcp_config.json` de um plugin em `.agents/plugins/`).
+A skill não usa variável de ambiente. As abaixo são do MCP legado, definidas no registro dele no cliente.
 
 | Variável | Obrigatória | Para quê |
 |---|---|---|
-| `OBSIDIAN_VAULT` | No Codex, configure explicitamente | Pasta existente do cofre. No plugin do Claude Code (via `userConfig.obsidian_vault`) e no Antigravity, pode ficar em branco para detectar o cofre aberto no Obsidian |
+| `OBSIDIAN_VAULT` | Só no MCP legado | Pasta existente do cofre. Fora do Codex, pode ficar em branco para detectar o cofre aberto no Obsidian |
 | `TAREFAS_CLIENTE` | Não | Sobrescreve a detecção automática do cliente (`claude`, `codex` ou `antigravity`) usada para filtrar `ia_recomendada` na ficha |
 
 ## Skill

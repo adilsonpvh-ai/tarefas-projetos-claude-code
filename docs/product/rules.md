@@ -1,6 +1,21 @@
 # Regras
 
-Fonte: código do MCP e skill na versão 4.0.0. Este doc é normativo: mudar uma regra aqui exige aprovação, e o código passa a seguir o doc.
+Fonte: skill na versão 5.0.0 e, nas regras 1 a 18, o código do MCP legado. Este doc é normativo: mudar uma regra aqui exige aprovação, e o código passa a seguir o doc.
+
+## Cards no Plane (skill, ADR 0007)
+
+Valem para o plugin. **Garantidas só pela skill:** nenhum código impede.
+
+- P1. Workspace `projetos-ia`, conferido antes da primeira chamada; outro slug ou MCP indisponível: para, sem gravar em outro lugar.
+- P2. Um projeto por sistema, achado pelo `identifier` ou pela linha `Origem:`; criar só com ok. Card só no projeto do repositório atual.
+- P3. Próxima tarefa: primeiro as em andamento, depois a fila por prioridade e número; dependência aberta é pulada; card-pai com sub-item aberto não é executado.
+- P4. Nada é gravado no Plane sem ok; o ok de um card vale até o fim dele. Card `Done` ou `Cancelled` não é alterado sem pedido.
+- P5. Antes de executar: ficha, pergunta de aprovação e parada.
+- P6. `Done` só com evidência de todos os critérios, testes rodados e commit `fecha <ID>` (card sem código: com a confirmação do usuário). Card do `/puxar-plane` fica em "Em revisão" até o merge.
+- P7. Commit só com pedido, citando o card.
+- P8. Um card = uma etapa; só etapa confirmada vira card; nome não se repete; o prompt segue as 9 seções do esqueleto.
+
+As regras 1 a 18, abaixo, são do MCP legado, que saiu do plugin.
 
 ## Fila
 
@@ -34,13 +49,15 @@ Fonte: código do MCP e skill na versão 4.0.0. Este doc é normativo: mudar uma
 
 ## Permissões
 
+Na skill, o alcance é o da chave do MCP do Plane configurado no cliente. O resto desta seção é do MCP legado.
+
 Não há papéis. Sem o Plane, não há credencial. O alcance é o do usuário do sistema operacional sobre a pasta do cofre (`OBSIDIAN_VAULT`); a regra 8 limita a sessão vinculada ao projeto do próprio repositório; sem vínculo, ela só grava no projeto selecionado.
 
 ## Glossário
 
 | Termo | Definição | Nome no código | Não confundir com |
 |---|---|---|---|
-| Card | Arquivo `SIGLA-NN - Título.md` na pasta do projeto, no cofre do Obsidian | `item`, `task` | Projeto |
+| Card | Item de trabalho do Plane (no MCP legado, arquivo `SIGLA-NN - Título.md` do cofre) | `item`, `task` | Projeto |
 | SIGLA-N | ID do card e nome do arquivo: sigla do projeto + número (maior número existente + 1) | `tar`, `numero` | — |
 | Projeto | Sistema analisado; é uma pasta do cofre com o nome dele e um `_projeto.md` | `projeto`, `projectId` | Este repositório |
 | Etapa | Uma unidade de trabalho; vira um card | — | Tarefa dentro do prompt (seção TAREFAS) |

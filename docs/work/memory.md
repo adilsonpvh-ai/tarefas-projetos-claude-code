@@ -2,6 +2,10 @@
 
 ## Armadilhas vigentes
 
+- Desde a 5.0.0 os cards ficam no Plane (ADR 0007) e o plugin não leva o MCP do cofre: as armadilhas de cofre, `fechar_tarefa` e `server.js` abaixo são do MCP legado, e o mod fica inerte.
+- Plane self-hosted: sem PQL, relações dão 404, páginas fora da API, 429 em lote. O editor corta o `<pre>` na primeira linha em branco quando o card é salvo na interface.
+- O ok antes de executar e o fechamento só com commit são texto da skill, sem trava em código.
+- O Segundo Cérebro ainda lê siglas e cards concluídos do cofre, não do Plane.
 - A skill não é declarada no plugin (ADR 0001): o hook `SessionStart` a copia para `~/.claude/skills/tarefas-projetos/` (ADR 0006), sobrescrevendo edições feitas lá. Ele copia a versão do plugin instalado: num clone com mudança não publicada, a próxima sessão repõe a versão antiga.
 - `${user_config.*}` não é substituído em skill pessoal. Informação de configuração que a skill precisa sai do MCP (ex.: as opções do projeto, em `opcoes_projeto`).
 - A versão fica em quatro lugares: `.claude-plugin/plugin.json`, `package.json`, `server.js` (`McpServer`) e o `package-lock.json` (`npm install --package-lock-only` atualiza).
@@ -43,3 +47,4 @@
 2026-12-22 [decisão] Nome dos arquivos vira `SIGLA-NN - Título.md` (v4.2.0); `SIGLA-00 - Diagnóstico.md` nasce com o projeto (opção A do usuário).
 2026-12-22 [decisão] Cards mudam de subpasta com o status (v4.5.0): uma subpasta por status (A fazer, Em andamento, Concluída, Arquivada), criadas com o projeto; o frontmatter manda se o card for movido à mão.
 2026-12-26 [descoberta] Com as ferramentas MCP à mão, o modelo pulava a skill em 2 de 3 pedidos. A descrição nova mais a linha nas instruções do servidor levaram a 6 de 6 (v4.16.0); o efeito de cada uma em separado não foi medido. O avaliador de gatilho do skill-creator não serve aqui (0 disparos com as duas descrições); meça com `claude -p` num cofre descartável e `disableAllHooks`.
+2026-12-27 [decisão] Cards passam para o Plane, pela skill e pelo MCP do Plane; o MCP do cofre sai do plugin (ADR 0007, v5.0.0). Sem migração.

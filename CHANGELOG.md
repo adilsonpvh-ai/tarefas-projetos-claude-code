@@ -2,6 +2,14 @@
 
 ## Em desenvolvimento
 
+## 5.0.0 · 2026-12-27
+
+- **Os cards passam a ficar no Plane.** A skill lê, cria, confere e fecha cards no workspace `projetos-ia` pelo MCP do Plane (`plane-projetos-ia`), configurado no cliente. ADR 0007.
+- **O plugin não leva mais o MCP do Obsidian** nem pede cofre ou chave. Saem as 16 ferramentas; o código continua no repositório.
+- **A troca automática de modelo e nível para de acontecer:** use `/model` e `/effort`.
+- **As travas viram texto da skill:** o ok antes de executar e o fechamento só com commit não são mais impostos por código.
+- **Sem migração:** cards que só existem no cofre continuam lá.
+
 ## 4.16.0 · 2026-12-26
 
 - **A skill se instala e se atualiza sozinha no Claude Code.** Um hook `SessionStart` do plugin copia `skill/tarefas-projetos/` para `~/.claude/skills/` quando algo muda (ADR 0006). Edições feitas direto nessa pasta são sobrescritas.

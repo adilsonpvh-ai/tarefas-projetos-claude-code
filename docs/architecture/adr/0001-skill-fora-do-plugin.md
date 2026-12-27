@@ -1,5 +1,5 @@
 # 0001 · Skill instalada como skill pessoal, fora do plugin
-Status: Aceito (a cópia manual no Claude Code foi superada pelo ADR 0006)
+Status: Aceito (a cópia manual no Claude Code foi superada pelo ADR 0006; o MCP saiu do plugin no ADR 0007)
 Data: 2026-12-12
 Escopo: global
 

@@ -5,10 +5,16 @@
 - A suíte `node:test` em `mcp-tarefas-projetos/test.mjs` cobre fila, aprovações, recomendações por cliente, escopo por repositório, persistência no cofre, evidência no Git e instalador da skill. Os testes que acessam o disco usam cofres e repositórios temporários. Falhas de disco são simuladas com `comFalha` e `syncBuiltinESMExports`.
 - Rodar: `npm test`.
 - Mudança em `obsidian.js` que mexe no markdown do card (`buildBody`, `lePrompt`, `parseCriterios`, `trocaCriterios`, `fmLe`, `fmEscreve`) precisa de teste de ida e volta, inclusive com card editado à mão no Obsidian. Formato em `architecture/trd.md`, "Formato dos arquivos no cofre".
-- No teste de integração, o cliente do SDK sobe `server.js` por stdio, confere a versão e o conjunto de ferramentas e chama `proxima_tarefa` em um projeto fictício com fila vazia. O CI roda esse teste em Windows e Linux, com Node.js 18 e 22, pelo próprio `npm test`.
-- Rode `claude plugin validate .` e `claude plugin test .` localmente com o CLI do Claude Code. O workflow provisiona Node.js e o teste do mod precisa do executor `claude-code/testing`, fornecido pela CLI. A checagem do mod fica manual até haver provisionamento desse CLI no runner.
+- No teste de integração, o cliente do SDK sobe `server.js` por stdio, confere a versão e o conjunto de ferramentas e chama `proxima_tarefa` em um projeto fictício com fila vazia. Os testes rodam na máquina local, pelo `npm test`; o workflow `test` do GitHub fica desativado, então Linux e Node.js 18 e 22 não têm cobertura automática.
+- Rode `claude plugin validate .` e `claude plugin test .` localmente com o CLI do Claude Code. O teste do mod precisa do executor `claude-code/testing`, fornecido pela CLI.
+
+## Skill
+
+Mudança na descrição ou no fluxo da skill: meça com `claude -p`, `disableAllHooks` e um MCP do Plane falso, nunca o Plane real. Confira que a skill é carregada sem ser chamada e que nada é gravado antes do ok.
 
 ## Matriz de clientes
+
+As execuções abaixo são anteriores à 5.0.0, com o MCP no plugin.
 
 Execução em 2026-12-23, Windows NT 10.0.26300, Node.js 26.13.1, MCP 4.13.0. Os três comandos do instalador da skill foram executados com `SKILLS_DIR` apontando para destinos temporários distintos. A instalação partiu de pasta vazia, a reversão restaurou a skill do commit `30a1f25` e a atualização repôs a cópia atual. O conteúdo foi comparado por hash em cada etapa.
 
@@ -37,7 +43,7 @@ Sem medição de cobertura e sem linter configurados. Checagem mínima: `node --
 ## Critério de pronto
 
 - `npm test` passa, incluindo descoberta e chamada pelo MCP via stdio.
-- Ferramenta nova ou alterada: tabela "O que faz" do `README.md` e `architecture/trd.md` atualizados.
+- Ferramenta nova ou alterada: `architecture/trd.md` atualizado.
 - Mudança de status: `architecture/fluxos.md` atualizado.
 - Versão nova: `version` igual em `.claude-plugin/plugin.json`, `package.json` e `package-lock.json`, e entrada no `CHANGELOG.md`. O servidor usa `versao.js` para ler `package.json`.
 - Mudou a skill: no Claude Code o hook atualiza a cópia na próxima sessão depois de publicar; para testar antes, ou em Codex e Antigravity, use os comandos em [Setup](../00-getting-started/setup.md#skill).

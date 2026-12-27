@@ -596,12 +596,9 @@ test('a versão é uma só: package.json = plugin.json, e o servidor não a repe
   assert.doesNotMatch(readFileSync(new URL('./server.js', import.meta.url), 'utf8'), /version: '\d/, 'versão fixa no server.js');
 });
 
-test('o plugin pede o cofre e, opcionalmente, o Plane, com a chave no keychain', () => {
+test('o plugin leva só as skills, sem MCP nem configuração', () => {
   const p = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8'));
-  assert.deepEqual(Object.keys(p.userConfig), ['obsidian_vault', 'plane_api_key', 'plane_base_url', 'plane_workspace']);
-  assert.ok(Object.values(p.userConfig).every((c) => c.required === false), 'nada é obrigatório');
-  assert.equal(p.userConfig.plane_api_key.sensitive, true);
-  assert.deepEqual(Object.keys(p.mcpServers['tarefas-projetos'].env), ['OBSIDIAN_VAULT', 'PLANE_API_KEY', 'PLANE_BASE_URL', 'PLANE_WORKSPACE']);
+  assert.ok(!('mcpServers' in p) && !('userConfig' in p), 'o plugin não leva o MCP do Obsidian (ADR 0007)');
 });
 
 test('com escopo do repositório, nenhuma ferramenta lê nem grava card de outro projeto', async () => {
@@ -1327,15 +1324,14 @@ test('o esqueleto da skill passa na exigência de títulos do criar_tarefa', () 
   for (const sec of cofre.SECOES_PROMPT) assert.match(skill, new RegExp(`^${sec}\\s*$`, 'm'), sec);
 });
 
-test('a skill cabe no limite de descrição e todas as ferramentas que ela cita existem no servidor', async () => {
-  const skill = lerSkill('SKILL.md');
+test('a skill é do Plane, cabe no limite de descrição e não manda usar o cofre', async () => {
+  const skill = ['SKILL.md', 'references/esqueleto-prompt.md', 'references/plane-orca.md', 'references/tela.md'].map(lerSkill).join('\n');
   const descricao = skill.match(/^description: (.*)$/m)[1];
   assert.ok(descricao.length < 1024, `descrição com ${descricao.length} caracteres`);
   assert.match(descricao, /SEMPRE/, 'a descrição precisa dizer quando usar, não só o que faz');
+  assert.match(skill, /`plane-projetos-ia`/);
   const { ferramentas } = await import('../mcp-tarefas-projetos/tools.js');
-  const linha = skill.split('\n').find((l) => l.startsWith('Conduz a fila'));
-  const citadas = [...linha.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]);
-  assert.deepEqual(citadas.sort(), Object.keys(ferramentas).sort());
+  for (const nome of Object.keys(ferramentas)) assert.ok(!skill.includes(`\`${nome}`), `a skill ainda cita ${nome}`);
 });
 
 test('o instalador separa --quieto do destino e de --codex/--antigravity', async () => {

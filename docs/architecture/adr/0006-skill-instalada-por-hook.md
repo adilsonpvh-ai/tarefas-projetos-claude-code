@@ -1,5 +1,5 @@
 # 0006 · Instalar a skill pessoal por um hook SessionStart do plugin
-Status: Aceito
+Status: Aceito (as instruções do servidor MCP saíram com o ADR 0007)
 Data: 2026-12-26
 Escopo: global
 

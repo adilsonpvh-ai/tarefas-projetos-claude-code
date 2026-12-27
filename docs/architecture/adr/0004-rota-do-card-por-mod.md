@@ -1,5 +1,5 @@
 # 0004 · Trocar modelo e esforço pelo card com um mod no plugin
-Status: Aceito
+Status: Aceito (sem efeito no plugin desde o ADR 0007, que tirou o MCP)
 Data: 2026-12-23
 Escopo: global
 
