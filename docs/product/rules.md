@@ -8,8 +8,8 @@ Valem para o plugin. **Garantidas só pela skill:** nenhum código impede.
 
 - P1. Workspace `projetos-ia`, conferido antes da primeira chamada; outro slug ou MCP indisponível: para, sem gravar em outro lugar.
 - P2. Um projeto por sistema, achado pelo `identifier` ou pela linha `Origem:`; criar só com ok. Card só no projeto do repositório atual.
-- P3. Próxima tarefa: primeiro as em andamento, depois a fila por prioridade e número; dependência aberta é pulada; card-pai com sub-item aberto não é executado.
-- P4. Nada é gravado no Plane sem ok; o ok de um card vale até o fim dele. Card `Done` ou `Cancelled` não é alterado sem pedido.
+- P3. Próxima tarefa: primeiro as em andamento, depois a fila pela `Onda NN` e número; dependência aberta é pulada; item com sub-itens fica fora da ordem.
+- P4. Nada é apagado, nenhum estado é criado, e nada é gravado no Plane sem ok; o ok de um card vale até o fim dele. Card `Done` ou `Cancelled` não é alterado sem pedido.
 - P5. Antes de executar: ficha, pergunta de aprovação e parada.
 - P6. `Done` só com evidência de todos os critérios, testes rodados e commit `fecha <ID>` (card sem código: com a confirmação do usuário). Card do `/puxar-plane` fica em "Em revisão" até o merge.
 - P7. Commit só com pedido, citando o card.

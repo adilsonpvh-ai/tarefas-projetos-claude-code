@@ -2,6 +2,10 @@
 
 ## Em desenvolvimento
 
+## 5.0.1 · 2026-12-27
+
+- **A skill segue as regras da pasta de análise:** diagnóstico `SIGLA-00` por comentários datados, etiquetas `Área:`, `Esp:` e `Prompt:`, fila por `Onda NN` e número, sem criar estado e sem apagar nada. O prompt ganha a seção "Regras gerais".
+
 ## 5.0.0 · 2026-12-27
 
 - **Os cards passam a ficar no Plane.** A skill lê, cria, confere e fecha cards no workspace `projetos-ia` pelo MCP do Plane (`plane-projetos-ia`), configurado no cliente. ADR 0007.

@@ -1,6 +1,6 @@
 {
   "name": "tarefas-projetos",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "Skills para a fila de cards dos projetos no Plane: próxima tarefa, criar cards com prompt pronto, conferir no git e fechar. A skill se instala sozinha.",
   "author": {
     "name": "adilsonpvh-ai",

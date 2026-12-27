@@ -37,6 +37,8 @@ Pare e pergunte se: referência não existir; precisar editar fora da lista; exi
 - [ ] [condição verificável por comando ou na tela]
 # VALIDAÇÃO
 [Comandos.] Não desative testes nem silencie erros para passar.
+# REGRAS GERAIS
+Sem commit nem push sem pedido. Nunca leia `.env`. Use dados fictícios. Pare após 2 falhas iguais.
 # COMMITS
 Só commite se o usuário pedir. Então cite o card: `TAR-N descrição` e `fecha TAR-N` no commit final. Sem pedido, não commite.
 # AVISO NO CHAT
@@ -51,9 +53,10 @@ Liste `arquivo:linha` alterados, o que mudou e por quê, skills usadas e pendên
 ## Formato do card no Plane (`description_html`)
 
 ```html
-<p><strong>Problema:</strong> [problema, impacto e evidência]</p>
-<p><strong>Depende de:</strong> [IDs ou nenhuma]</p>
 <p><strong>IA recomendada:</strong> [Modelo · Nível]</p>
+<p><strong>Onde:</strong> [arquivo ou tela]</p>
+<p><strong>Depende de:</strong> [IDs ou nenhuma]</p>
+<p><strong>Problema:</strong> [problema, impacto e evidência]</p>
 <pre><code>[prompt no esqueleto acima, com &lt; &gt; &amp; escapados]</code></pre>
 <h3>Critérios de aceite</h3>
 <ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>[critério]</p></li></ul>
@@ -63,7 +66,7 @@ Não deixe linha em branco dentro do `<pre>`: ao salvar o card pela interface, o
 
 ## Redação do conteúdo
 
-Cada seção é redigida com a skill `prompt-master` (ver seção 2 da skill). Ela só entra no conteúdo: o esqueleto, a ordem das 9 seções e o marcador `TAR-N` são fixos. O aviso "COM PENDÊNCIA" e o "Pare e pergunte" existem para o executor não seguir em frente com lacuna escondida.
+Cada seção é redigida com a skill `prompt-master` (ver seção 2 da skill). Ela só entra no conteúdo: o esqueleto, a ordem das seções e o marcador `TAR-N` são fixos. O aviso "COM PENDÊNCIA" e o "Pare e pergunte" existem para o executor não seguir em frente com lacuna escondida.
 
 ## IA recomendada
 
