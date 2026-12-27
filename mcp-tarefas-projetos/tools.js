@@ -39,7 +39,7 @@ const tool = (name, description, shape, fn) => tool0(name, description, shape, !
 const avisoIgnoradas = (ids) => (ids.length ? { dependencias_ignoradas: ids } : {});
 
 const iaShape = z.string(); // formato "<Modelo> · <Nível>" (um cliente ou vários separados por " | "), conferido por exigeIA
-const formatoIA = 'Use "<Modelo> · <Nível>" para um cliente ou os três separados por " | ", ex.: "Sonnet 5.5 · High | GPT-6.2 Sol · High | Gemini 4 Neon · High" (famílias Claude, GPT e Gemini/Orchestrator; nível: Low, Medium, High, XHigh ou Max).';
+const formatoIA = 'Use "<Modelo> · <Nível>" para um cliente ou os três separados por " | ", ex.: "Sonnet 5.6 · High | GPT-6.2 Sol · High | Gemini 4 Neon · High" (famílias Claude, GPT e Gemini/Orchestrator; nível: Low, Medium, High, XHigh ou Max).';
 const exigeIA = (v) => { if (!parseIA(v).ok) throw new Error(`IA recomendada inválida ("${v ?? ''}"). ${formatoIA}`); };
 
 // Portão: o prompt de um card "A fazer" só sai de iniciar_tarefa (depois do ok do usuário); ler_tarefa e proxima_tarefa devolvem só a orientação.
@@ -300,7 +300,7 @@ tool('ler_tarefa', 'Lê um card pelo ID (SIGLA-N): propriedades, critérios de a
 tool('iniciar_tarefa', 'Aprova e inicia o card: marca "Em andamento" e devolve o prompt, que nenhuma outra ferramenta libera num card "A fazer". Só aceita card "A fazer", em sessão vinculada ao projeto do card, com aprovado: true (o usuário viu antes_de_executar e deu o ok), com as dependências "Concluída" ou "Arquivada" e com IA recomendada válida (modelo · nível).', {
   tar: z.string(),
   aprovado: z.boolean().describe('true só depois que o usuário deu o ok à orientação; sem isso a ferramenta recusa.'),
-  ia_recomendada: iaShape.optional().describe('Só para card sem IA recomendada válida: modelo e nível pela tabela da skill, ex.: "Sonnet 5.5 · High". É gravado no card.'),
+  ia_recomendada: iaShape.optional().describe('Só para card sem IA recomendada válida: modelo e nível pela tabela da skill, ex.: "Sonnet 5.6 · High". É gravado no card.'),
 }, async ({ tar, aprovado, ia_recomendada }) => {
   if (aprovado !== true) throw new Error('Sem aprovado: true não inicio. Mostre antes_de_executar.apresentar ao usuário e espere o ok.');
   if (ia_recomendada) exigeIA(ia_recomendada);

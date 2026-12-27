@@ -1320,7 +1320,29 @@ test('card novo atualiza o andamento e tira o projeto de Concluído mesmo quando
   assert.match(readFileSync(join(dir, 'Sistema A', 'AAA-00 - Diagnóstico.md'), 'utf8'), /\| AAA-02 \| E2 · b \| A fazer \|/);
 });
 
+const lerSkill = (rel) => readFileSync(new URL(`../skill/tarefas-projetos/${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+
 test('o esqueleto da skill passa na exigência de títulos do criar_tarefa', () => {
-  const skill = readFileSync(new URL('../skill/tarefas-projetos/SKILL.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const skill = lerSkill('references/esqueleto-prompt.md');
   for (const sec of cofre.SECOES_PROMPT) assert.match(skill, new RegExp(`^${sec}\\s*$`, 'm'), sec);
+});
+
+test('a skill cabe no limite de descrição e todas as ferramentas que ela cita existem no servidor', async () => {
+  const skill = lerSkill('SKILL.md');
+  const descricao = skill.match(/^description: (.*)$/m)[1];
+  assert.ok(descricao.length < 1024, `descrição com ${descricao.length} caracteres`);
+  assert.match(descricao, /SEMPRE/, 'a descrição precisa dizer quando usar, não só o que faz');
+  const { ferramentas } = await import('../mcp-tarefas-projetos/tools.js');
+  const linha = skill.split('\n').find((l) => l.startsWith('Conduz a fila'));
+  const citadas = [...linha.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]);
+  assert.deepEqual(citadas.sort(), Object.keys(ferramentas).sort());
+});
+
+test('o instalador separa --quieto do destino e de --codex/--antigravity', async () => {
+  const { analisarArgs, destinoPara } = await import('../scripts/instalar-skill.mjs');
+  assert.deepEqual(analisarArgs(['--quieto']), { alvo: undefined, quieto: true });
+  assert.deepEqual(analisarArgs(['--quieto', '--codex']), { alvo: '--codex', quieto: true });
+  assert.deepEqual(analisarArgs(['C:/tmp/skills']), { alvo: 'C:/tmp/skills', quieto: false });
+  // endsWith: no Windows o resolve() põe a letra da unidade na frente.
+  assert.ok(destinoPara(analisarArgs(['--quieto']).alvo, {}, '/casa').replace(/\\/g, '/').endsWith('/casa/.claude/skills/tarefas-projetos'));
 });

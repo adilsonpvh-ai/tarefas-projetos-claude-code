@@ -9,7 +9,7 @@
 | `mcp-tarefas-projetos/obsidian.js` | Acesso ao cofre (arquivos `.md`, sem rede): lista e cria projetos (`_projeto.md`), lê e grava cards (`SIGLA-NN - Título.md`, frontmatter e corpo markdown), numera o card novo, troca status e critérios. |
 | `mcp-tarefas-projetos/plane.js` | Cópia opcional dos cards no Plane e sincronização de status (ADR 0005). |
 | `mcp-tarefas-projetos/queue.js` | `pickNext`: função pura que escolhe a próxima tarefa liberada. |
-| `skill/tarefas-projetos/SKILL.md` | Fluxo compartilhado entre Claude Code, Codex e Antigravity. Instalada como skill pessoal (ADR 0001 para o Claude Code). |
+| `skill/tarefas-projetos/SKILL.md` | Fluxo compartilhado entre Claude Code, Codex e Antigravity. Instalada como skill pessoal; no Claude Code, pelo hook `SessionStart` do plugin (ADR 0001 e 0006). |
 | `hooks/register.ts` | Mod do Claude Code: troca modelo e esforço da sessão pela IA recomendada do card (ADR 0004). |
 | `scripts/segundo-cerebro.mjs` | Instala os hooks pessoais de início de solicitação e fim de resposta no Codex e Claude Code. Usa as siglas e os cards concluídos do cofre das tarefas e grava memórias em `Segundo Cérebro/Projetos`, no mesmo cofre ou no indicado em `~/.codex/segundo-cerebro/cofres.json`. |
 | `.claude-plugin/` | `plugin.json` (MCP e `userConfig`) e `marketplace.json` (este repo é o marketplace `adilsonpvh-ai`). |

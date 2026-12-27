@@ -40,4 +40,4 @@ Sem medição de cobertura e sem linter configurados. Checagem mínima: `node --
 - Ferramenta nova ou alterada: tabela "O que faz" do `README.md` e `architecture/trd.md` atualizados.
 - Mudança de status: `architecture/fluxos.md` atualizado.
 - Versão nova: `version` igual em `.claude-plugin/plugin.json`, `package.json` e `package-lock.json`, e entrada no `CHANGELOG.md`. O servidor usa `versao.js` para ler `package.json`.
-- Mudou `SKILL.md`: atualizar a cópia pessoal pelos comandos em [Setup](../00-getting-started/setup.md#skill).
+- Mudou a skill: no Claude Code o hook atualiza a cópia na próxima sessão depois de publicar; para testar antes, ou em Codex e Antigravity, use os comandos em [Setup](../00-getting-started/setup.md#skill).

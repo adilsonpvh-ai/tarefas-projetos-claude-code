@@ -2,6 +2,13 @@
 
 ## Em desenvolvimento
 
+## 4.16.0 · 2026-12-26
+
+- **A skill se instala e se atualiza sozinha no Claude Code.** Um hook `SessionStart` do plugin copia `skill/tarefas-projetos/` para `~/.claude/skills/` quando algo muda (ADR 0006). Edições feitas direto nessa pasta são sobrescritas.
+- **A skill é carregada sem ser chamada.** Descrição reescrita com os pedidos do dia a dia e, nas instruções do servidor MCP, a ordem de carregar a skill antes das ferramentas. Em 3 pedidos num cofre descartável, passou de 1 para 3 de 3.
+- **Skill mais curta.** O esqueleto do prompt, o Plane e a verificação de tela foram para `references/` e só são lidos quando usados.
+- **IA recomendada atualizada** para Sonnet 5.6.
+
 ## 4.15.1 · 2026-12-26
 
 - **Partes para o Orca conferidas antes de ir para o Plane.** O bloco JSON do card, que pode ser editado à mão, agora é validado (agente, onda e partes) e os valores entram escapados no HTML. Card inválido não é enviado e o motivo aparece na resposta.

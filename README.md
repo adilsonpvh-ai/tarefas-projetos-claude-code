@@ -20,13 +20,13 @@ Cada sistema analisado é uma **pasta** do cofre, com o nome do projeto; cada et
 | `proxima_tarefa` | Retoma primeiro um card "Em andamento" (interrompido ou PARCIAL); senão, devolve a próxima tarefa "A fazer" com todas as dependências concluídas. Não muda o status. De card "A fazer" traz só `antes_de_executar.apresentar` (ficha com modelo, nível, problema, escopo e critérios); o prompt só sai de `iniciar_tarefa`, que também recusa, pelo ID, card com dependência pendente, inexistente ou em ciclo. |
 | `ler_tarefa` | Lê um card pelo ID (`APP-12`), com `antes_de_executar` se estiver "A fazer" ou "Em andamento". Card "A fazer" vem sem o prompt (`prompt_bloqueado`). Não muda o status. |
 | `iniciar_tarefa` | Portão de aprovação: com `aprovado: true` (o usuário viu a ficha e deu o ok), põe o card "Em andamento" e devolve o prompt. Só funciona em sessão vinculada ao projeto do card. Exige IA recomendada válida (`<Modelo> · <Nível>`); card antigo sem ela recebe uma em `ia_recomendada`. |
-| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>` para um cliente ou os três separados por ` \| `, ex.: `Sonnet 5.5 · High \| GPT-6.2 Sol · High \| Gemini 4 Neon · High`; na ficha, o servidor exibe somente a do cliente em uso). |
+| `criar_tarefa` | Cria o card com problema, prompt, critérios e validação; troca o marcador `TAR-N` do prompt pelo ID real; exige `ia_recomendada` (`<Modelo> · <Nível>` para um cliente ou os três separados por ` \| `, ex.: `Sonnet 5.6 · High \| GPT-6.2 Sol · High \| Gemini 4 Neon · High`; na ficha, o servidor exibe somente a do cliente em uso). |
 | `conferir_tarefa` | Confere no git (somente leitura) os commits da branch atual (HEAD) que citam o ID do card e os arquivos tocados. |
 | `fechar_tarefa` | Marca critérios atendidos e muda o status conforme o veredito. CONCLUIDA exige `repo` e um commit alcançável do HEAD com `fecha SIGLA-N`; `sem_commit: true` dispensa (card sem código). |
 
 O plugin também leva a skill `prompt-master` ([nidhinjs/prompt-master](https://github.com/nidhinjs/prompt-master), MIT, em `skills/prompt-master/`): ela redige o conteúdo dos prompts dos cards em todo projeto, sem instalar nada à parte.
 
-A skill `tarefas-projetos` ensina o Claude a usar a fila: próxima tarefa, criar, conferir e comparar telas. Ela é instalada à parte, como skill pessoal, para o comando ser só `/tarefas-projetos` (passo 4 da instalação).
+A skill `tarefas-projetos` ensina o Claude a usar a fila: próxima tarefa, criar, conferir e comparar telas. No Claude Code o plugin a instala e atualiza sozinho como skill pessoal, para o comando ser só `/tarefas-projetos`; o Claude a carrega quando o pedido é sobre tarefa ou card, sem precisar chamá-la.
 
 ## Requisitos
 
@@ -80,9 +80,9 @@ No Claude Code:
 1. `/plugin marketplace add adilsonpvh-ai/tarefas-projetos-claude-code`
 2. `/plugin install tarefas-projetos@adilsonpvh-ai`
 3. Na janela de configuração, a **Pasta do cofre do Obsidian** é opcional: em branco, o plugin usa o cofre aberto no Obsidian.
-4. Instale a skill como skill pessoal, para o comando aparecer só como `/tarefas-projetos` (skill dentro de plugin sempre vira `/tarefas-projetos:tarefas-projetos`). No Git Bash:
+4. A skill se instala sozinha: na primeira sessão aberta depois de instalar ou atualizar o plugin, um hook a copia para `~/.claude/skills/tarefas-projetos/`. Se `/tarefas-projetos` não aparecer, abra outra sessão. Para forçar à mão (Git Bash):
    `node ~/.claude/plugins/marketplaces/adilsonpvh-ai/scripts/instalar-skill.mjs`
-   Ele diz se a skill foi instalada, atualizada ou já estava igual. **Rode de novo depois de cada `/plugin marketplace update adilsonpvh-ai`** (no repositório clonado, `npm run instalar-skill`). Para outro destino: `SKILLS_DIR=<pasta>` ou a pasta como argumento.
+   Ele diz se a skill foi instalada, atualizada ou já estava igual. Edições feitas direto na pasta instalada são sobrescritas: mude em `skill/tarefas-projetos/`. Para outro destino: `SKILLS_DIR=<pasta>`.
 5. Rode `/reload-plugins` e confira em `/mcp`.
 
 Para mudar a configuração depois: `/plugin` > tarefas-projetos > configurar.
@@ -169,7 +169,7 @@ No repositório do sistema, peça ao Claude Code, ao Codex ou ao Antigravity:
 
 ## Modelo e nível automáticos (Claude Code)
 
-Cada card traz uma IA recomendada (ex.: `Sonnet 5.5 · High`). Quando o Claude mostra a ficha e você responde "ok", a sessão passa para esse modelo e esse nível e volta ao seu quando o card é fechado. Vale a família do modelo (Haiku, Sonnet, Opus, Fable), não o número da versão. Não há nada a configurar.
+Cada card traz uma IA recomendada (ex.: `Sonnet 5.6 · High`). Quando o Claude mostra a ficha e você responde "ok", a sessão passa para esse modelo e esse nível e volta ao seu quando o card é fechado. Vale a família do modelo (Haiku, Sonnet, Opus, Fable), não o número da versão. Não há nada a configurar.
 
 - `/model` ou `/effort` durante o card vence: a troca automática para até o card fechar.
 - Se você responder outra coisa que não "ok", só essa resposta roda no modelo do card.

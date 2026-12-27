@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Uso: npm run instalar-skill [-- <pasta de destino> | --codex | --antigravity]. SKILLS_DIR também pode definir o destino.
+// Uso: npm run instalar-skill [-- <pasta de destino> | --codex | --antigravity] [--quieto]. SKILLS_DIR também pode definir o destino.
+// --quieto (usado pelo hook SessionStart): só fala quando instala ou atualiza.
 import { cp, mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -38,7 +39,13 @@ export async function instalarSkill(origem = ORIGEM, destino = destinoPara()) {
   return { resultado: existia ? 'atualizada' : 'instalada', destino };
 }
 
+// Separa a opção --quieto do destino ou do --codex/--antigravity.
+export function analisarArgs(argv) {
+  return { alvo: argv.find((a) => a !== '--quieto'), quieto: argv.includes('--quieto') };
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { resultado, destino } = await instalarSkill(ORIGEM, destinoPara(process.argv[2]));
-  console.log(`Skill tarefas-projetos ${resultado}: ${destino}`);
+  const { alvo, quieto } = analisarArgs(process.argv.slice(2));
+  const { resultado, destino } = await instalarSkill(ORIGEM, destinoPara(alvo));
+  if (!quieto || resultado !== 'já atualizada') console.log(`Skill tarefas-projetos ${resultado}: ${destino}`);
 }

@@ -33,4 +33,4 @@ O Claude Code usa `mcpServers.tarefas-projetos.env` em `.claude-plugin/plugin.js
 
 ## Skill
 
-A mesma fonte em `skill/tarefas-projetos/` atende aos três clientes. Para instalar ou atualizar a cópia pessoal, rode `npm run instalar-skill` no Claude Code (ADR 0001), `npm run instalar-skill -- --codex` no Codex ou `npm run instalar-skill -- --antigravity` no Antigravity (ou via `npx skills add ./skill/tarefas-projetos --skill tarefas-projetos -a <cliente> -g`).
+A mesma fonte em `skill/tarefas-projetos/` atende aos três clientes. No Claude Code o hook `SessionStart` do plugin instala e atualiza a cópia pessoal (ADR 0006); num clone, rode `npm run instalar-skill`, e nos outros clientes `npm run instalar-skill -- --codex` no Codex ou `npm run instalar-skill -- --antigravity` no Antigravity (ou via `npx skills add ./skill/tarefas-projetos --skill tarefas-projetos -a <cliente> -g`).

@@ -57,5 +57,5 @@ Para ensaiar a reversão do Codex ou do Antigravity, use um clone e um cofre des
 
 ### O que NÃO é revertido
 - Arquivos criados ou alterados no cofre pela versão com defeito (cards novos, status, critérios marcados, notas "O que falta"): confira no Obsidian ou no git do cofre, se houver.
-- A skill pessoal já copiada: copie de novo depois da reversão.
+- A skill pessoal já copiada: no Claude Code o hook a recopia na próxima sessão com o plugin revertido (versões anteriores à 4.16.0 não têm o hook: copie à mão). Nos outros clientes, copie de novo.
 - A cópia de uso, até o próximo `git pull`.

@@ -2,7 +2,7 @@
 
 ## Armadilhas vigentes
 
-- A skill não vem no plugin (ADR 0001): depois de mudar `skill/tarefas-projetos/SKILL.md`, copie para `~/.claude/skills/tarefas-projetos/`.
+- A skill não é declarada no plugin (ADR 0001): o hook `SessionStart` a copia para `~/.claude/skills/tarefas-projetos/` (ADR 0006), sobrescrevendo edições feitas lá. Ele copia a versão do plugin instalado: num clone com mudança não publicada, a próxima sessão repõe a versão antiga.
 - `${user_config.*}` não é substituído em skill pessoal. Informação de configuração que a skill precisa sai do MCP (ex.: as opções do projeto, em `opcoes_projeto`).
 - A versão fica em quatro lugares: `.claude-plugin/plugin.json`, `package.json`, `server.js` (`McpServer`) e o `package-lock.json` (`npm install --package-lock-only` atualiza).
 - `fechar_tarefa` aceita reabrir card Concluída (`reabrir: true`) e não confere os critérios: em `CONCLUIDA` o código só exige `fecha SIGLA-N` no HEAD (ou `sem_commit: true`); o resto está só na skill.
@@ -42,3 +42,4 @@
 2026-12-22 [decisão] Troca do Plane pelo cofre do Obsidian (ADR 0003, v4.0.0): `plane.js` sai, `obsidian.js` entra; cada projeto é uma pasta com `_projeto.md` e um `SIGLA-N.md` por card; só `OBSIDIAN_VAULT` é configuração (acabaram chave, URL, workspace e keychain). As 11 ferramentas, a fila, o ID `SIGLA-N` e os 4 status continuam. Cards do Plane não foram migrados: o cofre começa vazio. Marcador do repositório: `Obsidian: SIGLA`. Perde a UI de board do Plane; ganha arquivos legíveis e versionáveis. Edição simultânea do mesmo card não tem trava.
 2026-12-22 [decisão] Nome dos arquivos vira `SIGLA-NN - Título.md` (v4.2.0); `SIGLA-00 - Diagnóstico.md` nasce com o projeto (opção A do usuário).
 2026-12-22 [decisão] Cards mudam de subpasta com o status (v4.5.0): uma subpasta por status (A fazer, Em andamento, Concluída, Arquivada), criadas com o projeto; o frontmatter manda se o card for movido à mão.
+2026-12-26 [descoberta] Com as ferramentas MCP à mão, o modelo pulava a skill em 2 de 3 pedidos. A descrição nova mais a linha nas instruções do servidor levaram a 6 de 6 (v4.16.0); o efeito de cada uma em separado não foi medido. O avaliador de gatilho do skill-creator não serve aqui (0 disparos com as duas descrições); meça com `claude -p` num cofre descartável e `disableAllHooks`.

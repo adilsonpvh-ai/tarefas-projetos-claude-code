@@ -8,6 +8,7 @@ import { VERSAO } from './versao.js';
 // Instruções do protocolo MCP, disponíveis também quando a skill ainda não foi carregada.
 const INSTRUCOES = [
   `Servidor tarefas-projetos v${VERSAO}.`,
+  'Carregue a skill tarefas-projetos, se ela estiver na sua lista de skills, ANTES de chamar qualquer ferramenta deste servidor (próxima tarefa, card por ID, criar, conferir ou fechar), mesmo que o pedido não a cite: ela tem o passo a passo que estas instruções só resumem.',
   'Antes de executar qualquer card ("faça o APP-12", "o próximo", "os em andamento"), leia sem iniciar: ler_tarefa(tar) ou proxima_tarefa(projeto), que por padrão não mudam o status.',
   'Mostre antes_de_executar.apresentar e espere o ok do usuário antes de iniciar_tarefa, executar ou editar. Card "A fazer": só iniciar_tarefa libera o prompt.',
   'Preencha <MODELO ATUAL> e <DISPONIBILIDADE>. O servidor já filtra antes_de_executar.apresentar para mostrar apenas a IA recomendada do cliente desta sessão (não liste modelos de outros clientes). Se a recomendação estiver indisponível, informe uma equivalente disponível na sessão e ajuste a instrução de troca de modelo. No Claude Code a troca de modelo e nível é automática depois do ok (mod do plugin): não peça /model nem /effort, a menos que o modelo não mude.',
